@@ -1,0 +1,42 @@
+{
+    "case_id": "6768",
+    "target_company": "志強-KY",
+    "documents": [
+      {
+        "file": "company_summary.md",
+        "document_type": "research_framing",
+        "source_entity": "6768 志強-KY",
+        "extract_signals": false
+      },
+      {
+        "file": "monthly_revenue_summary.md",
+        "document_type": "monthly_revenue",
+        "source_entity": "6768 志強-KY",
+        "extract_signals": true
+      },
+      {
+        "file": "adidas_summary.md",
+        "document_type": "brand_news",
+        "source_entity": "Adidas",
+        "extract_signals": false
+      },
+      {
+        "file": "nike_summary.md",
+        "document_type": "brand_news",
+        "source_entity": "Nike",
+        "extract_signals": false
+      },
+      {
+        "file": "asics_summary.md",
+        "document_type": "brand_news",
+        "source_entity": "Asics",
+        "extract_signals": false
+      },
+      {
+        "file": "brooks_summary.md",
+        "document_type": "brand_news",
+        "source_entity": "Brooks",
+        "extract_signals": false
+      }
+    ]
+  }
