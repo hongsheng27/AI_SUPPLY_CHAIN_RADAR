@@ -32,6 +32,21 @@ def format_metric(signal):
         parts.append(f"QoQ {qoq}%")
     return " / ".join(parts)
 
+EVIDENCE_WEIGHTS = {
+    "direct_evidence": 3,
+    "indirect_inference": 2,
+    "speculation": 1,
+}
+
+DOCUMENT_TYPE_WEIGHTS = {
+    "monthly_revenue": 3,
+    "brand_news": 2,
+    "research_framing": 0,
+}
+
+def calculate_signal_weight(document_type, evidence_level):
+    return DOCUMENT_TYPE_WEIGHTS[document_type] + EVIDENCE_WEIGHTS[evidence_level]
+
 stat_documents = []
 for document in documents:
     if document.get("extract_signals"):
@@ -92,15 +107,20 @@ lines.append("")
 
 for doc in stat_documents:
     source_file = doc["source_file"]
+    document_type = doc["document_type"]
     signals = doc["signals"]
     lines.append(f"## {source_file}")
     lines.append("")
     
     for signal in signals:
+        signal_weight = calculate_signal_weight(
+            document_type,
+            signal["evidence_level"]
+        )
         lines.append(
             f"- {signal['entity']} / {signal['signal_type']} / "
             f"{signal['direction']} / {signal['evidence_level']} / "
-            f"confidence: {signal['confidence']}"
+            f"confidence: {signal['confidence']} / weight: {signal_weight}"
         )
         lines.append(f"  - 摘要：{signal['summary_zh']}")
         metric_text = format_metric(signal)
