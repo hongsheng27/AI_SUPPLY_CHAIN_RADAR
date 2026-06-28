@@ -1,8 +1,14 @@
 # AI Supply Chain Radar
 
-AI Supply Chain Radar is a supply-chain-aware AI research system for tracking how real industry documents support or weaken AI infrastructure investment theses.
+AI Supply Chain Radar is a source-grounded AI system that turns a user's rough
+AI-infrastructure investment narrative into a set of explicit, testable assumptions,
+then tracks whether real supply-chain documents support or weaken each one.
 
-The project is built as a resume-ready AI application, one small vertical slice at a time. It is not a buy/sell recommendation tool.
+It surfaces per-assumption evidence and gaps. It deliberately does NOT issue an
+overall verdict on whether the thesis is "true", and it is not a buy/sell tool —
+the conclusion stays with the user, who reads the evidence.
+
+The project is built as a resume-ready AI application, one small vertical slice at a time.
 
 ## Current Status
 
@@ -116,6 +122,9 @@ LLM structured output
 Claude tool use
 Citation grounding
 SourceDocument vs ExtractedSignal modeling
+Narrative decomposition into testable assumptions
+Mapping a single signal to a single assumption (support / weaken / neutral)
+Reporting missing evidence (assumptions with no signals)
 Graph-guided retrieval
 RAG with citations
 Evaluation

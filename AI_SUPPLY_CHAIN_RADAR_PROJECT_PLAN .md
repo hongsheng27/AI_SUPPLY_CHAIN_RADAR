@@ -71,7 +71,10 @@ It should be presented as:
 
 ### One-sentence Product Description
 
-AI Supply Chain Radar helps users track whether an AI infrastructure investment thesis is being supported or weakened by real supply-chain data, company updates, industry news, and financial documents.
+AI Supply Chain Radar turns a user's rough AI-infrastructure investment narrative
+into a set of explicit, testable assumptions, then tracks whether real supply-chain
+documents support or weaken each one. It surfaces per-assumption evidence and gaps;
+the overall judgment of whether the thesis holds is left to the user, not produced by the AI.
 
 ### Core User Problem
 
@@ -98,6 +101,20 @@ The product should help users answer:
 ---
 
 ## 2. Product Philosophy
+### Treat Every Narrative as a Hypothesis
+
+A user enters a rough narrative in natural language (e.g. "PCB makers are raising
+capex, so downstream equipment/inspection suppliers may benefit"). The system does
+NOT agree with it. It decomposes the narrative into explicit assumptions, then attaches
+real source-grounded signals to each assumption as support / weaken / neutral, and
+flags assumptions that have NO evidence at all.
+
+Hard boundary — the product stops at the per-assumption evidence layer.
+The AI does NOT roll signals up into an overall verdict on the thesis
+(no AI-generated "supported / weakening / contradicted" status). Rolling many
+pieces of evidence into one judgment is exactly where LLMs are least reliable.
+The evidence table and the missing-evidence list are the output; the conclusion
+is the user's to draw.
 
 ### Build Thesis Tracking, Not Buy/Sell Advice
 
@@ -109,12 +126,13 @@ The product must not provide:
 - Stop-loss prices
 - Personalized investment advice
 - “Hot stock” recommendations
+- An AI-generated overall verdict on whether the thesis is true
 
 The product should provide:
 
 - Source-grounded research summaries
 - Supply-chain context
-- Thesis support / weaken / neutral classification
+- Per-assumption support / weaken / neutral evidence mapping (not a thesis-level verdict)
 - Confidence labels
 - Missing information
 - Evidence and citations
@@ -1008,18 +1026,23 @@ Company View:
 Supply Chain View:
 ...
 
-Thesis Impact:
-Support / Weaken / Neutral / Unclear
+Per-Assumption Evidence:
+- Assumption A: 3 supporting signals (primary, direct)
+- Assumption B: 1 weakening signal (secondary)
+- Assumption C: 0 signals — missing evidence
 
 Evidence:
 1. Source A
 2. Source B
 
-Confidence:
+Confidence (per signal):
 Medium
 
 Missing Information:
 ...
+
+Note: the system presents per-assumption evidence and gaps. It does NOT roll
+these into an overall thesis verdict — that judgment is left to the user.
 ```
 
 ### Step 7: Evaluation
@@ -1137,9 +1160,12 @@ Used signals:
 - peer_comparison
 - capacity_constraint
 
-Final classification:
-- Thesis impact: Neutral to Support
-- Confidence: Medium
+Per-assumption evidence:
+- "CSP capex strong": 3 supporting signals (primary)
+- "downstream supplier benefit": 0 direct signals — missing evidence
+- "order conversion confirmed": 1 weakening signal (secondary)
+
+(No overall thesis verdict is generated; the user reads the evidence and decides.)
 ```
 
 ### Evaluation Page
@@ -1246,7 +1272,18 @@ When implementing core AI features, agents must explain the design in simple ter
 
 ## 10. 8-week Plan
 
-This is Version B, but prioritized.  
+This is Version B, but prioritized.
+> Roadmap amendment (post-narrative-framing):
+> - Narrative intake + AI decomposition is folded INTO Week 4 alongside the source
+>   workspace (both are light; the user already knows frontend).
+> - Graph-guided RAG stays mid-stage (Weeks 5-6); it is the key differentiator and
+>   must not be pushed to the end.
+> - Evaluation is preserved (Week 7) and runs together with thesis validation:
+>   the per-assumption mapping produces the labeled cases evaluation needs.
+> - Week 8 becomes the monitoring dashboard + portfolio packaging.
+> The technical ordering of the original 8 weeks is intentionally kept; only the
+> product meaning of Week 4 changes.
+
 The first 4–6 weeks should finish the highest-resume-value core.
 
 ### Week 1 — Prepared Real Dataset + AI Extraction Prototype

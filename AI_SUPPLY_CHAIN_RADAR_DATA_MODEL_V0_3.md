@@ -5,6 +5,24 @@
 > This schema is designed for learn-by-building. It is not final forever, but it should be stable enough for the first MVP.
 
 ---
+## 0. Changelog (v0.3 → v0.4)
+
+Product reframed to narrative validation. Two schema-level consequences:
+
+```text
+1. InvestmentThesis now stores the user's raw narrative and a workflow lifecycle status
+   (draft / confirmed / archived). This status is a USER workflow state, NOT an AI verdict.
+
+2. Deliberate non-field: there is NO AI-computed "overall thesis verdict"
+   (no supported/weakening/contradicted column). The support/weaken picture is DERIVED
+   at read time from the ThesisImpact rows attached to each assumption — never written
+   by the LLM as a synthesized judgment. This keeps the AI on tasks it is reliable at
+   (decompose, map one signal to one assumption, report missing evidence) and off the
+   multi-evidence synthesis it is weak at.
+```
+
+All v0.3 tables are unchanged except InvestmentThesis below. Nothing on the
+extraction layer (SourceDocument, ExtractionRun, ExtractedSignal, PromptVersion) changes.
 
 ## 0. Changelog (v0.2 → v0.3)
 
@@ -463,6 +481,16 @@ support
 weaken
 neutral
 unclear
+```
+
+### thesis_status
+
+Workflow lifecycle of a thesis. NOT an AI judgment of support/weaken.
+
+```text
+draft       # narrative captured, AI decomposition done, not yet confirmed by user
+confirmed   # user reviewed the decomposition and confirmed the thesis for tracking
+archived    # no longer tracked
 ```
 
 ### evaluation_result
@@ -967,6 +995,8 @@ description: text, nullable
 related_node_id: uuid, nullable, foreign key -> SupplyChainNode.id
 created_at: datetime
 updated_at: datetime
+raw_narrative: text, nullable          # the user's original rough narrative, pre-decomposition
+status: thesis_status, default draft    # workflow lifecycle ONLY, not an AI support verdict
 ```
 
 ### Example
@@ -1017,6 +1047,13 @@ Assumptions:
 This prevents the product from being a vague summary tool.
 
 The system can classify whether new signals support or weaken specific assumptions.
+
+> v0.4: the per-assumption support/weaken/missing picture is DERIVED from the
+> ThesisImpact rows pointing at this assumption (>=1 support and 0 weaken looks
+> supported; 0 ThesisImpact rows = missing evidence). It is NOT stored as an
+> AI-written verdict column on the assumption.
+> This derivation is computed in a read-time service/query, NOT cached as a
+> column. Do not add a status column to ThesisAssumption.
 
 ---
 
