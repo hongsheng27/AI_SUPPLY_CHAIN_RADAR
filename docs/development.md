@@ -59,7 +59,19 @@ refactor(providers): move LLM selection into provider factory
 
 ## Commit Body
 
-Use bullets to explain what changed and why.
+Use a commit body when the commit includes meaningful implementation work,
+multiple files, or a learning milestone.
+
+The body should:
+
+- Use bullet points.
+- Start each bullet with an imperative verb, such as `Add`, `Update`, `Document`, `Validate`, `Refactor`, or `Ignore`.
+- Describe concrete changes, not vague outcomes.
+- Mention the main technical artifact or behavior changed.
+- Keep each bullet focused on one action.
+- Avoid duplicating the subject line.
+- Avoid generic bullets like `Update files`, `Fix stuff`, or `Make improvements`.
+- Include verification or documentation work when it is part of the commit.
 
 Example:
 
@@ -73,6 +85,33 @@ feat(backend): add structured signal extraction pipeline
 - Add CLI script for source-based extraction with evidence grounding
 - Add AI pipeline and data source documentation
 ```
+
+Good example:
+
+```text
+feat(persistence): add week 2 database persistence slice
+
+- Add SQLAlchemy database setup with SQLite-backed local storage
+- Add SourceDocument and ExtractedSignal ORM models with foreign key linkage
+- Add table creation script for local persistence setup
+- Add SourceDocument-only insert script for database session practice
+- Add end-to-end persistence script for mock and Claude extraction outputs
+- Document Week 2 learning notes, run commands, and SQLite join validation
+- Ignore local SQLite database artifacts
+```
+
+Weak example:
+
+```text
+feat(persistence): add week 2 database persistence slice
+
+- Add database stuff
+- Update docs
+- Fix scripts
+```
+
+The body should let a future reader understand what actually changed without
+opening the diff first.
 
 ## AI-Assisted Commit Flow
 
