@@ -6,28 +6,33 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-The first extraction prototype is complete:
+The Week 2 database persistence slice is complete:
 
 ```text
 real source excerpt + source metadata
--> Claude tool use
+-> Claude or mock tool use
 -> Pydantic validation
 -> evidence_text grounding
--> validated ExtractedSignal JSON
+-> SourceDocument row
+-> ExtractedSignal row linked by source_document_id
 ```
 
 The current sample uses a TSMC 2025 Annual Report excerpt about continued investment in leading edge and advanced packaging facilities.
 
-## Run The Extraction Prototype
+## Run The Persistence Slice
 
-Install dependencies in the project virtual environment, then run one of:
+Install dependencies in the project virtual environment, create local SQLite tables, then run one of:
 
 ```bash
-LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.extract_one_signal
+.venv/bin/python -m backend.scripts.create_tables
 ```
 
 ```bash
-LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.extract_one_signal
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.persist_one_signal
+```
+
+```bash
+LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.persist_one_signal
 ```
 
 For Claude mode, `.env` must include:
@@ -36,12 +41,20 @@ For Claude mode, `.env` must include:
 ANTHROPIC_API_KEY=...
 ```
 
-Optional source overrides:
+To inspect stored signals and their source documents:
 
 ```bash
-.venv/bin/python -m backend.scripts.extract_one_signal \
-  --source backend/app/data/sources/tsmc_advanced_packaging_2025_excerpt.txt \
-  --metadata backend/app/data/sources/tsmc_advanced_packaging_2025_metadata.json
+sqlite3 ai_supply_chain_radar.db "
+SELECT
+  extracted_signals.id,
+  extracted_signals.source_document_id,
+  source_documents.title,
+  extracted_signals.company,
+  extracted_signals.signal_type
+FROM extracted_signals
+JOIN source_documents
+  ON extracted_signals.source_document_id = source_documents.id;
+"
 ```
 
 ## Key Files
@@ -54,9 +67,16 @@ docs/data-sources.md
 docs/development.md
 docs/learning/README.md
 docs/learning/week-01.md
+docs/learning/week-02.md
+backend/app/core/database.py
+backend/app/models/source_document.py
+backend/app/models/extracted_signal.py
 backend/app/schemas/extracted_signal.py
 backend/app/services/extraction_service.py
 backend/scripts/extract_one_signal.py
+backend/scripts/create_tables.py
+backend/scripts/insert_one_source_document.py
+backend/scripts/persist_one_signal.py
 ```
 
 ## Architecture Snapshot
@@ -73,6 +93,9 @@ backend/app/ai/providers/
 
 backend/app/services/
   Application logic that composes prompts, providers, and validation
+
+backend/app/models/
+  SQLAlchemy database models for persisted source documents and extracted signals
 
 backend/app/data/sources/
   Prepared real source excerpts and metadata fixtures
@@ -102,12 +125,13 @@ See `docs/learning/README.md` for the collaboration workflow.
 
 ## Next Milestone
 
-The next milestone is database storage:
+The next milestone is making persistence more production-like:
 
 ```text
-SourceDocument row
--> run extraction
--> ExtractedSignal row
+PostgreSQL
+-> Alembic migrations
+-> duplicate handling / source identity
+-> API layer for persisted signals
 ```
 
-This will introduce PostgreSQL, SQLAlchemy, Alembic, and the first persistent storage path for extracted signals.
+SQLite and SQLAlchemy now provide the local learning path. PostgreSQL, Alembic, and API routes can be added after the persistence model stabilizes.
