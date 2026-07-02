@@ -1478,65 +1478,77 @@ SQL-based supply-chain knowledge graph.
 
 ---
 
-### Week 4 — Source Workspace + Minimal Frontend
+### Week 4 — Multi-source / Multi-signal Extraction Pipeline
 
 Goal:
 
-Create the first usable product flow.
+Integrate multi-document, multi-signal extraction into the clean v0.4 architecture.
 
 Build:
 
 ```text
-Next.js frontend skeleton
-Source document list
-Add source form
-Source detail page
-Extract button
-Extracted signal table
-Company page
-Node page
+Extract multiple ExtractedSignal rows from one SourceDocument using a JSON array prompt
+Grounding validation: each evidence_text must be a verbatim substring of the source text
+Grounding-failed signals are not written to official data, but are preserved in logs or run raw_output
+Minimal ExtractionRun: one source document = one ExtractionRun with source_document_id and raw_output = many ExtractedSignal rows
+Minimal dedupe within the same source/run using (company, node, signal_type)
+Cross-source duplicates are marked for review, not deleted, so multi-source evidence is preserved
+Case folder runner that reads multiple files and runs the same extraction flow per source
+Map signal company/node back to Week 3 graph
+Company match uses name / name_en / ticker exact match
+Node match uses node.name exact match
+CompanyAlias is deferred
+Mock provider returns multi-signal output so the pipeline can run without calling the LLM API
+Original Week 4 source workspace / minimal frontend work is moved to Week 8
 ```
 
 Learn:
 
 ```text
-Frontend-backend integration
-API design
-Minimal product UI
+Multi-signal structured extraction
+Grounding validation
+ExtractionRun as the unit of one model call
+Dedupe vs preserving multi-source evidence
+Graph mapping from extracted text to structured company/node records
 ```
 
 Agent can help with:
 
 ```text
-Next.js pages
-shadcn UI tables/forms
-API client functions
-Loading states
+Case folder runner boilerplate
+Pydantic list/container schema boilerplate
+Mock provider multi-signal output
+Persistence boilerplate for multiple ExtractedSignal rows
+Basic logging for failed grounded signals
 ```
 
 User must understand:
 
 ```text
-How frontend triggers the AI pipeline
-How product UI reveals technical pipeline
+Why one document can contain multiple business signals
+Why evidence_text grounding reduces hallucination
+Why one source document should have one ExtractionRun with many signals
+Why cross-source duplicates should be reviewed before deletion
+How extracted company/node strings map back to the supply-chain graph
 ```
 
 Completion criteria:
 
 ```text
-User can paste a real source, click extract, and see structured signals in UI.
+Given a multi-file case folder, each file is saved as a SourceDocument, each SourceDocument gets its own ExtractionRun, each run can produce multiple grounded ExtractedSignal rows, and each signal is mapped to company/node graph context when possible.
 ```
 
 Docs to update:
 
 ```text
-docs/demo-script.md
+docs/ai-pipeline.md
+AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md
 ```
 
 Resume value:
 
 ```text
-End-to-end AI application flow.
+Grounded multi-signal extraction pipeline over multi-source business documents.
 ```
 
 ---
@@ -1621,6 +1633,8 @@ Build RAG context
 Generate answer with citations
 Return confidence and missing information
 Why This Answer trace
+Frontend Ask page (UI moved to Week 8; this week only builds backend Ask logic and trace)
+Answer card UI (UI moved to Week 8; this week only defines response shape)
 ```
 
 Learn:
@@ -1637,8 +1651,8 @@ Agent can help with:
 ```text
 Endpoint wiring
 Prompt template
-Frontend Ask page
-Answer card UI
+Backend Ask logic
+Trace response schema
 ```
 
 User must understand:
@@ -1652,7 +1666,7 @@ How citations reduce hallucination
 Completion criteria:
 
 ```text
-User can ask a company-specific question and receive a supply-chain-aware answer with citations and trace.
+Backend can answer a company-specific question with supply-chain-aware context, citations, missing information, and a trace explaining which graph and document evidence was used.
 ```
 
 Docs to update:
@@ -1670,11 +1684,11 @@ Graph-guided RAG using a supply-chain knowledge graph.
 
 ---
 
-### Week 7 — Evaluation Dashboard
+### Week 7 — Evaluation + Thesis Validation
 
 Goal:
 
-Show AI engineering maturity.
+Show AI engineering maturity by evaluating extraction and validating thesis assumptions at the evidence level.
 
 Build:
 
@@ -1684,7 +1698,12 @@ EvaluationCase model
 Run extraction evaluation
 Compare expected vs actual
 Metrics table
-Failure analysis page
+InvestmentThesis / ThesisAssumption / ThesisImpact persistence
+Map ExtractedSignal rows to thesis assumptions as support / weaken / neutral
+Missing-evidence report for assumptions with zero matching signals
+Use per-assumption thesis labels as evaluation material; evaluation and thesis validation run together
+Failure analysis page (UI moved to Week 8)
+No AI-generated overall thesis verdict; this week only evaluates and validates at the per-assumption level
 ```
 
 Learn:
@@ -1694,14 +1713,18 @@ LLM evaluation
 Failure analysis
 Prompt iteration
 Citation coverage
+Per-assumption thesis validation
+Missing-evidence analysis
 ```
 
 Agent can help with:
 
 ```text
-Evaluation table UI
 Comparison script
 Metrics calculation
+Thesis impact boilerplate
+Missing-evidence report formatting
+Evaluation data scaffolding
 ```
 
 User must understand:
@@ -1710,12 +1733,14 @@ User must understand:
 Why AI output needs evaluation
 What failure cases reveal
 How to improve prompts based on errors
+Why thesis validation should stop at per-assumption evidence mapping
+Why the AI should not synthesize an overall thesis verdict
 ```
 
 Completion criteria:
 
 ```text
-Evaluation dashboard shows extraction accuracy, citation coverage, and failed cases.
+Evaluation results show extraction accuracy, citation coverage, failed cases, and per-assumption thesis evidence status without producing an AI overall thesis verdict.
 ```
 
 Docs to update:
@@ -1727,20 +1752,25 @@ docs/evaluation.md
 Resume value:
 
 ```text
-Evaluation dashboard for LLM extraction and citation quality.
+Evaluation and per-assumption thesis validation for LLM-generated investment research signals.
 ```
 
 ---
 
-### Week 8 — Weekly Report + Portfolio Packaging
+### Week 8 — Frontend 集中週 + Portfolio Packaging
 
 Goal:
 
-Make the project resume-ready.
+Finish the delayed frontend in one focused week and make the project resume-ready.
 
 Build:
 
 ```text
+Source workspace: source list / add form / source detail / signal table
+Company page / node page
+Ask page + answer card connected to Week 6 backend
+Evaluation dashboard UI connected to Week 7 evaluation results
+Main dashboard + UI polish
 Weekly report generator
 Dashboard thesis status
 README
@@ -1748,6 +1778,7 @@ Architecture diagram
 Demo video script
 Resume bullet points
 Polish UI
+Because the user has three years of frontend experience, concentrating UI work after the backend is stable is more efficient than spreading UI across earlier weeks
 ```
 
 Learn:
@@ -1756,6 +1787,8 @@ Learn:
 Technical writing
 System design explanation
 Demo storytelling
+Frontend integration over stable backend APIs
+Product packaging
 ```
 
 Agent can help with:
@@ -1763,6 +1796,9 @@ Agent can help with:
 ```text
 README draft
 Diagram draft
+Source workspace UI
+Ask page UI
+Evaluation dashboard UI
 UI polish
 Demo script
 Resume bullet refinement
@@ -1773,12 +1809,13 @@ User must understand:
 ```text
 How to explain the system clearly in an interview
 How to describe design tradeoffs
+How frontend surfaces the AI pipeline, graph context, RAG trace, and evaluation results
 ```
 
 Completion criteria:
 
 ```text
-Project can be shown in a 3–5 minute demo and added to resume.
+Project can be shown in a 3–5 minute demo with source ingestion, signal extraction, graph-guided RAG, evaluation, and polished product UI.
 ```
 
 Docs to update:
@@ -1792,7 +1829,7 @@ docs/demo-script.md
 Resume value:
 
 ```text
-Complete AI application project with data pipeline, graph-guided RAG, evaluation, and product demo.
+Complete AI application project with data pipeline, graph-guided RAG, evaluation, frontend UI, and product demo.
 ```
 
 ---
