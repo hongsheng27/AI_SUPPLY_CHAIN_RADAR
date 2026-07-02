@@ -233,6 +233,39 @@ TSMC 為什麼不只是 TSMC 這一家公司，
 而是 Advanced Node / CoWoS / AI Chip Demand 這條供應鏈 graph 的一部分。
 ```
 
+## 本週實作決策
+
+`AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md` 仍然是長期 schema 的主要參考。
+
+Week 3 目前實作的是最小可執行 graph subset：
+
+```text
+Company
+SupplyChainNode
+CompanyNodeExposure
+SupplyChainNodeRelation
+```
+
+本週刻意保留的簡化：
+
+```text
+- 使用 integer primary key，先不切 UUID。
+- 使用 SQLite，先不切 PostgreSQL / pgvector。
+- base graph edge 不加 source_document_id。
+- 先不做 CompanyAlias。
+- 先不做 proposed graph update workflow。
+```
+
+`source_document_id` 比較適合未來的 AI-proposed edge / review workflow：
+
+```text
+LLM 從文件提出候選 graph edge
+-> 保存 source document / evidence text
+-> 使用者確認後再進入正式 base graph
+```
+
+所以 Week 3 的 base graph 先維持 curated graph，不假裝每條關係都來自單一 source document。
+
 ## 本週預計新增或修改的檔案
 
 - `backend/app/models/company.py`
@@ -243,7 +276,6 @@ TSMC 為什麼不只是 TSMC 這一家公司，
 - `backend/scripts/seed_supply_chain_graph.py`
 - `backend/scripts/query_company_graph_context.py`
 - `docs/learning/week-03.md`
-- `docs/supply-chain-graph.md`
 
 ## 建議使用者手打的部分
 

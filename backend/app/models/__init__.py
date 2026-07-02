@@ -1,4 +1,15 @@
+from backend.app.models.company import Company
+from backend.app.models.company_node_exposure import CompanyNodeExposure
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.source_document import SourceDocument
+from backend.app.models.supply_chain_node import SupplyChainNode
+from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
 
-__all__ = ["ExtractedSignal", "SourceDocument"]
+__all__ = [
+    "Company",
+    "CompanyNodeExposure",
+    "ExtractedSignal",
+    "SourceDocument",
+    "SupplyChainNode",
+    "SupplyChainNodeRelation",
+]
