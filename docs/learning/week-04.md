@@ -23,6 +23,15 @@ multi-file case folder
 
 本週先做 AI extraction pipeline，不做 frontend、不做 RAG、不做 embedding、不做 pgvector。
 
+## Week 4 schema 取捨紀錄
+
+權威 data model 以 UUID 作為正式主鍵設計；目前 learning codebase 仍使用
+SQLite + integer primary key。Week 4 先沿用現有 int id，避免在
+`ExtractionRun` 這一步同時引入全專案 id migration。
+
+這是暫時的 learning-path 取捨，不是修改 data model 權威設計。之後切到
+PostgreSQL / Alembic 時，應該再統一評估是否遷移到 UUID。
+
 ## 今天要做什麼
 
 1. 理解為什麼一份文件應該能抽多個 signals。
@@ -208,6 +217,39 @@ Week 4 的價值不是 UI，
 而是把 AI extraction 從 toy one-signal demo
 升級成可追蹤、可驗證、可落地的 multi-signal pipeline。
 ```
+
+## 目前完成紀錄
+
+已完成：
+
+```text
+ExtractionRun model
+MultiSignalExtractionResult Pydantic container
+multi-signal extraction prompt / tool schema
+mock provider multi-signal output
+grounding service
+dedupe service
+exact graph mapping service
+case folder runner
+SourceDocument / ExtractionRun / ExtractedSignal persistence
+running -> success / failed ExtractionRun lifecycle
+failed-run validation with --force-invalid-output
+```
+
+目前 runner 可執行：
+
+```bash
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.extract_case_folder backend/app/data/sources
+```
+
+失敗路徑驗證：
+
+```bash
+.venv/bin/python -m backend.scripts.extract_case_folder --force-invalid-output backend/app/data/sources
+```
+
+失敗路徑應保留 `ExtractionRun.status = failed` 和 `error_message`，但不寫入正式
+`ExtractedSignal`。
 
 ## 本週預計新增或修改的檔案
 

@@ -92,6 +92,12 @@ class ExtractedSignalCreate(BaseModel):
     )
 
 
+class MultiSignalExtractionResult(BaseModel):
+    signals: list[ExtractedSignalCreate] = Field(
+        default_factory=list,
+        description="List of distinct supply-chain signals extracted from one source document.",
+    )
+
+
 class ExtractedSignal(ExtractedSignalCreate):
     """Validated AI extraction output for the Week 1 prototype."""
-

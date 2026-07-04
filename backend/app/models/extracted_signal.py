@@ -14,6 +14,21 @@ class ExtractedSignal(Base):
     source_document: Mapped["SourceDocument"] = relationship(
         back_populates="extracted_signals"
     )
+    extraction_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("extraction_runs.id"),
+        nullable=True,
+    )
+    extraction_run: Mapped["ExtractionRun | None"] = relationship(
+        back_populates="extracted_signals"
+    )
+    company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("companies.id"),
+        nullable=True,
+    )
+    node_id: Mapped[int | None] = mapped_column(
+        ForeignKey("supply_chain_nodes.id"),
+        nullable=True,
+    )
     company: Mapped[str | None] = mapped_column(nullable=True)
     supply_chain_node: Mapped[str | None] = mapped_column(nullable=True)
     signal_type: Mapped[str]
@@ -25,4 +40,3 @@ class ExtractedSignal(Base):
     salience: Mapped[str]
     time_horizon: Mapped[str]
     evidence_text: Mapped[str | None] = mapped_column(nullable=True)
-

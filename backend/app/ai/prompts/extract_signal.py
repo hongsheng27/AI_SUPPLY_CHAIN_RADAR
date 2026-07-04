@@ -1,14 +1,26 @@
-from backend.app.schemas.extracted_signal import ExtractedSignalCreate
+from backend.app.schemas.extracted_signal import MultiSignalExtractionResult
 
 
-EXTRACT_SIGNAL_TOOL_NAME = "extract_signal"
+EXTRACT_SIGNAL_TOOL_NAME = "extract_signals"
+# temporary match with seed node
+ALLOWED_SUPPLY_CHAIN_NODES = [
+    "CSP Capex",
+    "AI Chip Demand",
+    "Advanced Node",
+    "CoWoS / Advanced Packaging",
+    "HBM",
+    "ABF Substrate",
+    "PCB / CCL",
+    "AI Server ODM",
+    "Power / Cooling",
+]
 
 
 def build_extract_signal_tool() -> dict:
-    schema = ExtractedSignalCreate.model_json_schema()
+    schema = MultiSignalExtractionResult.model_json_schema()
     return {
         "name": EXTRACT_SIGNAL_TOOL_NAME,
-        "description": "Extract one supply-chain signal from a real industry source text.",
+        "description": "Extract distinct supply-chain signals from a real industry source text.",
         "input_schema": schema,
     }
 
@@ -16,6 +28,7 @@ def build_extract_signal_tool() -> dict:
 def build_extract_signal_prompt(
     source_text: str,
     source_metadata: dict | None,
+    allowed_nodes_text = "\n".join(f"- {node}" for node in ALLOWED_SUPPLY_CHAIN_NODES)
 ) -> str:
     metadata_text = source_metadata or {}
     return f"""You extract structured supply-chain intelligence for an AI infrastructure research system.
@@ -25,16 +38,26 @@ Rules:
 - Do not invent companies, sources, numbers, or quotes.
 - If a field cannot be determined, use "unknown" or null.
 - Use source metadata for document context such as source_name, title, related_company, and related_node.
+- Extract multiple distinct signals when the source contains multiple business developments.
+- Return a JSON object with a "signals" array.
+- Each item in "signals" must represent one distinct supply-chain signal.
+- Do not duplicate signals with the same company, supply_chain_node, and signal_type.
+- If the source contains no clear signal, return an empty signals array.
 - evidence_text must be one exact contiguous substring copied from Source text.
 - Do not combine evidence_text from multiple parts of the source.
 - Do not paraphrase, shorten, normalize punctuation, change spaces, or replace symbols in evidence_text.
 - If no exact quote is available, set evidence_text to null.
-- Extract exactly one most important signal.
 - Do not provide investment advice, target prices, or buy/sell recommendations.
 
-Source metadata:
-{metadata_text}
+<allowed_supply_chain_nodes>
+{allowed_nodes_text}
+</allowed_supply_chain_nodes>
 
-Source text:
+<source_metadata>
+{metadata_text}
+</source_metadata>
+
+<source_text>
 {source_text}
+</source_text>
 """

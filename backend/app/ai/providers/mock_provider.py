@@ -12,15 +12,32 @@ class MockProvider(LLMProvider):
         tool_name: str,
     ) -> dict[str, Any]:
         return {
-            "company": "TSMC",
-            "supply_chain_node": "Advanced Packaging",
-            "signal_type": "capacity_expansion",
-            "sentiment": "positive",
-            "summary": "TSMC will continue investing in leading edge and advanced packaging facilities in Taiwan over the next several years.",
-            "confidence_level": "high",
-            "evidence_level": "primary",
-            "evidence_directness": "direct",
-            "salience": "high",
-            "time_horizon": "long_term",
-            "evidence_text": "We will continue to invest in leading edge and advanced packaging facilities in Taiwan over the next several years across several locations",
+            "signals": [
+                {
+                    "company": "TSMC",
+                    "supply_chain_node": "CoWoS / Advanced Packaging",
+                    "signal_type": "capacity_expansion",
+                    "sentiment": "positive",
+                    "summary": "TSMC will continue investing in leading edge and advanced packaging facilities in Taiwan over the next several years.",
+                    "confidence_level": "high",
+                    "evidence_level": "primary",
+                    "evidence_directness": "direct",
+                    "salience": "high",
+                    "time_horizon": "long_term",
+                    "evidence_text": "We will continue to invest in leading edge and advanced packaging facilities in Taiwan over the next several years across several locations",
+                },
+                {
+                    "company": "TSMC",
+                    "supply_chain_node": "Advanced Node",
+                    "signal_type": "capex_increase",
+                    "sentiment": "positive",
+                    "summary": "TSMC plans continued investment in leading edge facilities, indicating sustained advanced-node capital intensity.",
+                    "confidence_level": "medium",
+                    "evidence_level": "primary",
+                    "evidence_directness": "direct",
+                    "salience": "medium",
+                    "time_horizon": "long_term",
+                    "evidence_text": "We will continue to invest in leading edge and advanced packaging facilities in Taiwan over the next several years across several locations",
+                },
+            ]
         }

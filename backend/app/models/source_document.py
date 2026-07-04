@@ -12,7 +12,9 @@ class SourceDocument(Base):
     url: Mapped[str | None] = mapped_column(nullable=True)
     published_at: Mapped[str | None] = mapped_column(nullable=True)
     raw_text: Mapped[str]
-
+    extraction_runs: Mapped[list["ExtractionRun"]] = relationship(
+        back_populates="source_document"
+    )
     extracted_signals: Mapped[list["ExtractedSignal"]] = relationship(
         back_populates="source_document"
     )

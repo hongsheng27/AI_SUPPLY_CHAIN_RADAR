@@ -12,7 +12,11 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-The Week 2 database persistence slice is complete:
+Week 4 is in progress. The project now has the Week 2 extraction persistence
+slice, the Week 3 SQL-based supply-chain graph layer, and the Week 4
+multi-source / multi-signal extraction runner.
+
+Week 2 persistence:
 
 ```text
 real source excerpt + source metadata
@@ -23,29 +27,62 @@ real source excerpt + source metadata
 -> ExtractedSignal row linked by source_document_id
 ```
 
+Week 3 graph:
+
+```text
+MVP companies
+-> supply-chain nodes
+-> company-node exposure rows
+-> upstream/downstream node relationships
+-> query script for company graph context
+```
+
+Week 4 extraction runner:
+
+```text
+case folder
+-> one SourceDocument per file
+-> one ExtractionRun per SourceDocument
+-> multi-signal Pydantic validation
+-> evidence_text grounding
+-> same-run dedupe
+-> exact company/node graph mapping
+-> grounded ExtractedSignal rows
+```
+
 The current sample uses a TSMC 2025 Annual Report excerpt about continued investment in leading edge and advanced packaging facilities.
 
-## Run The Persistence Slice
+Schema note: the authoritative data model uses UUID primary keys. The current
+learning codebase still uses SQLite with integer primary keys, so Week 4 keeps
+the existing int id style for `ExtractionRun` and related foreign keys. This is a
+temporary learning-path choice; PostgreSQL / Alembic migration work should
+revisit UUID alignment later.
 
-Install dependencies in the project virtual environment, create local SQLite tables, then run one of:
+## Run The Local Slices
+
+Install dependencies in the project virtual environment, then create local SQLite tables:
 
 ```bash
 .venv/bin/python -m backend.scripts.create_tables
 ```
 
-```bash
-LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.persist_one_signal
-```
+The old Week 1-2 one-signal extraction scripts have been removed because Week 4
+replaces them with a multi-source / multi-signal runner.
+
+To run the current mock extraction pipeline:
 
 ```bash
-LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.persist_one_signal
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.extract_case_folder backend/app/data/sources
 ```
 
-For Claude mode, `.env` must include:
+To verify failed-run tracking:
 
-```text
-ANTHROPIC_API_KEY=...
+```bash
+.venv/bin/python -m backend.scripts.extract_case_folder --force-invalid-output backend/app/data/sources
 ```
+
+The failure-path command is expected to raise a validation error while leaving a
+failed `ExtractionRun` row with `error_message`.
 
 To inspect stored signals and their source documents:
 
@@ -54,6 +91,9 @@ sqlite3 ai_supply_chain_radar.db "
 SELECT
   extracted_signals.id,
   extracted_signals.source_document_id,
+  extracted_signals.extraction_run_id,
+  extracted_signals.company_id,
+  extracted_signals.node_id,
   source_documents.title,
   extracted_signals.company,
   extracted_signals.signal_type
@@ -61,6 +101,16 @@ FROM extracted_signals
 JOIN source_documents
   ON extracted_signals.source_document_id = source_documents.id;
 "
+```
+
+To seed and inspect the Week 3 supply-chain graph:
+
+```bash
+.venv/bin/python -m backend.scripts.seed_supply_chain_graph
+```
+
+```bash
+.venv/bin/python -m backend.scripts.query_company_graph_context TSMC
 ```
 
 ## Key Files
@@ -74,15 +124,26 @@ docs/development.md
 docs/learning/README.md
 docs/learning/week-01.md
 docs/learning/week-02.md
+docs/learning/week-03.md
+docs/learning/week-04.md
 backend/app/core/database.py
+backend/app/models/company.py
+backend/app/models/company_node_exposure.py
+backend/app/models/extraction_run.py
 backend/app/models/source_document.py
 backend/app/models/extracted_signal.py
+backend/app/models/supply_chain_node.py
+backend/app/models/supply_chain_node_relation.py
 backend/app/schemas/extracted_signal.py
 backend/app/services/extraction_service.py
-backend/scripts/extract_one_signal.py
+backend/app/services/grounding.py
+backend/app/services/dedupe.py
+backend/app/services/graph_mapping.py
 backend/scripts/create_tables.py
 backend/scripts/insert_one_source_document.py
-backend/scripts/persist_one_signal.py
+backend/scripts/extract_case_folder.py
+backend/scripts/seed_supply_chain_graph.py
+backend/scripts/query_company_graph_context.py
 ```
 
 ## Architecture Snapshot
@@ -101,7 +162,7 @@ backend/app/services/
   Application logic that composes prompts, providers, and validation
 
 backend/app/models/
-  SQLAlchemy database models for persisted source documents and extracted signals
+  SQLAlchemy database models for source documents, extracted signals, companies, nodes, and graph relationships
 
 backend/app/data/sources/
   Prepared real source excerpts and metadata fixtures
@@ -134,13 +195,13 @@ See `docs/learning/README.md` for the collaboration workflow.
 
 ## Next Milestone
 
-The next milestone is making persistence more production-like:
+The next milestone is finishing Week 4 documentation and then moving toward Week 5 chunking / embedding:
 
 ```text
-PostgreSQL
--> Alembic migrations
--> duplicate handling / source identity
--> API layer for persisted signals
+DocumentChunk
+-> chunking function
+-> embedding provider abstraction
+-> pgvector-backed retrieval
 ```
 
-SQLite and SQLAlchemy now provide the local learning path. PostgreSQL, Alembic, and API routes can be added after the persistence model stabilizes.
+SQLite and SQLAlchemy now provide the local learning path. PostgreSQL, Alembic, and API routes can be added after the core extraction and graph workflow stabilizes.

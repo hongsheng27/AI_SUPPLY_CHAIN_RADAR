@@ -3,12 +3,15 @@ from backend.app.models.company_node_exposure import CompanyNodeExposure
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
+from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
+
 
 __all__ = [
     "Company",
     "CompanyNodeExposure",
     "ExtractedSignal",
+    "ExtractionRun",
     "SourceDocument",
     "SupplyChainNode",
     "SupplyChainNodeRelation",

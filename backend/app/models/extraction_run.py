@@ -1,0 +1,36 @@
+from datetime import datetime
+
+from sqlalchemy import JSON, ForeignKey, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from backend.app.core.database import Base
+
+
+class ExtractionRun(Base):
+    __tablename__ = "extraction_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_document_id: Mapped[int] = mapped_column(
+        ForeignKey("source_documents.id")
+    )
+    source_document: Mapped["SourceDocument"] = relationship(
+        back_populates="extraction_runs"
+    )
+
+    model_provider: Mapped[str]
+    model_name: Mapped[str]
+    input_token_count: Mapped[int | None] = mapped_column(nullable=True)
+    output_token_count: Mapped[int | None] = mapped_column(nullable=True)
+    status: Mapped[str]
+    raw_output: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(nullable=True)
+
+    extracted_signals: Mapped[list["ExtractedSignal"]] = relationship(
+        back_populates="extraction_run"
+    )
+
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
