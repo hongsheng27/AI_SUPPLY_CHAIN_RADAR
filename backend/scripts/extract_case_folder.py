@@ -124,6 +124,13 @@ def main() -> None:
                 print(f"- source_document_id: {source_document.id}")
                 print(f"- extraction_run_id: {extraction_run.id}")
 
+                usage = getattr(provider, "last_usage", None)
+                if usage is not None:
+                    extraction_run.input_token_count = usage["input_tokens"]
+                    extraction_run.output_token_count = usage["output_tokens"]
+                    print(f"- input tokens: {usage['input_tokens']}")
+                    print(f"- output tokens: {usage['output_tokens']}")
+
                 for signal in deduped:
                     company, node = map_signal_to_graph(db, signal)
                     company_status = (

@@ -7,12 +7,14 @@ from backend.app.ai.providers.base import LLMProvider
 
 
 class ClaudeProvider(LLMProvider):
-    def __init__(self, *, model: str = "claude-haiku-4-5") -> None:
-        self.model = model
+    def __init__(self, *, model: str | None = None) -> None:
+        self.model = model or os.environ.get("ANTHROPIC_MODEL", "claude-haiku-4-5")
+        self.max_tokens = int(os.environ.get("ANTHROPIC_MAX_TOKENS", "1200"))
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if not api_key:
             raise RuntimeError("ANTHROPIC_API_KEY is required to call Claude.")
         self.client = Anthropic(api_key=api_key)
+        self.last_usage: dict[str, int] | None = None
 
     def generate_tool_input(
         self,
@@ -23,11 +25,15 @@ class ClaudeProvider(LLMProvider):
     ) -> dict[str, Any]:
         response = self.client.messages.create(
             model=self.model,
-            max_tokens=1200,
+            max_tokens=self.max_tokens,
             tools=[tool],
             tool_choice={"type": "tool", "name": tool_name},
             messages=[{"role": "user", "content": prompt}],
         )
+        self.last_usage = {
+            "input_tokens": response.usage.input_tokens,
+            "output_tokens": response.usage.output_tokens,
+        }
 
         for block in response.content:
             if getattr(block, "type", None) == "tool_use" and block.name == tool_name:

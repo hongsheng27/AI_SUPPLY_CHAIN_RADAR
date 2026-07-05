@@ -3,6 +3,8 @@ from typing import Any
 
 
 class LLMProvider(ABC):
+    last_usage: dict[str, int] | None = None
+
     @abstractmethod
     def generate_tool_input(
         self,
@@ -12,4 +14,3 @@ class LLMProvider(ABC):
         tool_name: str,
     ) -> dict[str, Any]:
         """Return the input object produced by the selected LLM tool."""
-

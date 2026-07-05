@@ -4,6 +4,8 @@ from backend.app.ai.providers.base import LLMProvider
 
 
 class MockProvider(LLMProvider):
+    last_usage = None
+
     def generate_tool_input(
         self,
         *,

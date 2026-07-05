@@ -12,7 +12,7 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-Week 4 is in progress. The project now has the Week 2 extraction persistence
+Week 4 is complete. The project now has the Week 2 extraction persistence
 slice, the Week 3 SQL-based supply-chain graph layer, and the Week 4
 multi-source / multi-signal extraction runner.
 
@@ -195,7 +195,7 @@ See `docs/learning/README.md` for the collaboration workflow.
 
 ## Next Milestone
 
-The next milestone is finishing Week 4 documentation and then moving toward Week 5 chunking / embedding:
+The next milestone is Week 5 chunking / embedding:
 
 ```text
 DocumentChunk
