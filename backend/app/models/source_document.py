@@ -18,3 +18,6 @@ class SourceDocument(Base):
     extracted_signals: Mapped[list["ExtractedSignal"]] = relationship(
         back_populates="source_document"
     )
+    document_chunks: Mapped[list["DocumentChunk"]] = relationship(
+        back_populates="source_document"
+    )

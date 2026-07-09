@@ -2,3 +2,5 @@ anthropic==0.109.2
 pydantic==2.13.4
 python-dotenv==1.2.2
 SQLAlchemy==2.0.51
+psycopg[binary]
+pgvector

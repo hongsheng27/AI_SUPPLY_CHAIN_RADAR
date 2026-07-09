@@ -1,0 +1,141 @@
+from dataclasses import dataclass
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from backend.app.models.document_chunk import DocumentChunk
+from backend.app.models.source_document import SourceDocument
+from backend.app.rag.embeddings import EmbeddingProvider
+
+
+@dataclass
+class RetrievedChunk:
+    chunk_id: int
+    source_document_id: int
+    source_title: str
+    source_url: str | None
+    published_at: str | None
+    chunk_index: int
+    content: str
+    score: float
+
+
+def dot_product(left: list[float], right: list[float]) -> float:
+    if len(left) != len(right):
+        raise ValueError("Embedding vectors must have the same length")
+
+    return sum(left_value * right_value for left_value, right_value in zip(left, right))
+
+
+def search_document_chunks_local(
+    *,
+    db: Session,
+    query: str,
+    provider: EmbeddingProvider,
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    if top_k <= 0:
+        raise ValueError("top_k must be greater than 0")
+
+    query_embedding = provider.embed_text(query, input_type="query")
+
+    rows = db.execute(
+        select(DocumentChunk, SourceDocument)
+        .join(
+            SourceDocument,
+            SourceDocument.id == DocumentChunk.source_document_id,
+        )
+        .where(DocumentChunk.embedding.is_not(None))
+        .order_by(DocumentChunk.id)
+    ).all()
+
+    scored_chunks: list[RetrievedChunk] = []
+
+    for chunk, source_document in rows:
+        if chunk.embedding is None:
+            continue
+
+        score = dot_product(query_embedding, chunk.embedding)
+
+        scored_chunks.append(
+            RetrievedChunk(
+                chunk_id=chunk.id,
+                source_document_id=source_document.id,
+                source_title=source_document.title,
+                source_url=source_document.url,
+                published_at=source_document.published_at,
+                chunk_index=chunk.chunk_index,
+                content=chunk.content,
+                score=score,
+            )
+        )
+
+    return sorted(
+        scored_chunks,
+        key=lambda item: item.score,
+        reverse=True,
+    )[:top_k]
+
+
+def format_pgvector_literal(vector: list[float]) -> str:
+    return "[" + ",".join(str(value) for value in vector) + "]"
+
+
+def search_document_chunks_pgvector(
+    *,
+    db: Session,
+    query: str,
+    provider: EmbeddingProvider,
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    if top_k <= 0:
+        raise ValueError("top_k must be greater than 0")
+
+    query_embedding = provider.embed_text(query, input_type="query")
+    query_embedding_literal = format_pgvector_literal(query_embedding)
+
+    rows = db.execute(
+        text(
+            """
+            SELECT
+                document_chunks.id AS chunk_id,
+                document_chunks.source_document_id AS source_document_id,
+                source_documents.title AS source_title,
+                source_documents.url AS source_url,
+                source_documents.published_at AS published_at,
+                document_chunks.chunk_index AS chunk_index,
+                document_chunks.content AS content,
+                document_chunks.embedding <=> CAST(:query_embedding AS vector) AS distance
+            FROM document_chunks
+            JOIN source_documents
+                ON source_documents.id = document_chunks.source_document_id
+            WHERE document_chunks.embedding IS NOT NULL
+            ORDER BY document_chunks.embedding <=> CAST(:query_embedding AS vector)
+            LIMIT :top_k
+            """
+        ),
+        {
+            "query_embedding": query_embedding_literal,
+            "top_k": top_k,
+        },
+    ).mappings()
+
+    retrieved_chunks: list[RetrievedChunk] = []
+
+    for row in rows:
+        distance = float(row["distance"])
+
+        retrieved_chunks.append(
+            RetrievedChunk(
+                chunk_id=row["chunk_id"],
+                source_document_id=row["source_document_id"],
+                source_title=row["source_title"],
+                source_url=row["source_url"],
+                published_at=row["published_at"],
+                chunk_index=row["chunk_index"],
+                content=row["content"],
+                score=1.0 - distance,
+            )
+        )
+
+    return retrieved_chunks
