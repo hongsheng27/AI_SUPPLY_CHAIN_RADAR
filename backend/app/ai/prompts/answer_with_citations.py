@@ -1,0 +1,72 @@
+from backend.app.schemas.ask import AnswerWithCitationsResult, GraphContextItem
+
+
+ANSWER_WITH_CITATIONS_TOOL_NAME = "answer_with_citations"
+
+
+def build_graph_context_text(graph_context: list[GraphContextItem]) -> str:
+    if not graph_context:
+        return "No graph context was detected."
+
+    return "\n".join(
+        f"- {item.kind.value}: {item.name} ({item.relationship})"
+        for item in graph_context
+    )
+
+
+def build_answer_with_citations_tool() -> dict:
+    schema = AnswerWithCitationsResult.model_json_schema()
+    return {
+        "name": ANSWER_WITH_CITATIONS_TOOL_NAME,
+        "description": "Answer a supply-chain research question using only retrieved cited context.",
+        "input_schema": schema,
+    }
+
+
+def build_answer_with_citations_prompt(
+    *,
+    question: str,
+    graph_context: list[GraphContextItem],
+    rag_context: str,
+) -> str:
+    graph_context_text = build_graph_context_text(graph_context)
+
+    return f"""
+You are AI Supply Chain Radar, a source-grounded supply-chain research assistant.
+
+User question:
+{question}
+
+Supply-chain graph context used:
+{graph_context_text}
+
+Retrieved source context:
+{rag_context}
+
+Rules:
+- Answer only using the retrieved source context above.
+- Cite factual claims using source ids exactly as shown, such as [S1] or [S2].
+- Do not invent source ids or cite sources not present in the retrieved context.
+- If the retrieved context is insufficient, say what is missing in missing_information.
+- Distinguish direct evidence about the detected company from related supply-chain context.
+- Retrieved context may include both direct evidence and related supply-chain context; do not treat every retrieved source as direct evidence.
+- For company-specific questions, only say a source supports a claim about that company if the source explicitly mentions the company; otherwise label it as related context or omit it.
+- Do not provide buy/sell recommendations, target prices, or personalized investment advice.
+- Do not produce an overall investment thesis verdict.
+- Keep the answer concise and research-focused.
+
+Return a JSON object with this shape:
+{{
+"answer": "string",
+"citations": [
+    {{
+    "citation_id": "S1",
+    "source_document_id": 1,
+    "chunk_id": 1,
+    "excerpt": "short supporting excerpt"
+    }}
+],
+"confidence": "high | medium | low | unknown",
+"missing_information": ["string"]
+}}
+""".strip()

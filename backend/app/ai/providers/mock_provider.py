@@ -13,6 +13,33 @@ class MockProvider(LLMProvider):
         tool: dict[str, Any],
         tool_name: str,
     ) -> dict[str, Any]:
+        if tool_name == "answer_with_citations":
+            return {
+                "answer": (
+                    "The retrieved sources indicate that TSMC continued expanding "
+                    "advanced packaging capacity, including CoWoS, and continued "
+                    "investing in advanced packaging facilities in Taiwan. [S1] [S2]"
+                ),
+                "citations": [
+                    {
+                        "citation_id": "S1",
+                        "source_document_id": 3,
+                        "chunk_id": 6,
+                        "excerpt": "continued to expand advanced packaging capacity, including CoWoS",
+                    },
+                    {
+                        "citation_id": "S2",
+                        "source_document_id": 2,
+                        "chunk_id": 5,
+                        "excerpt": "continue to invest in leading edge and advanced packaging facilities",
+                    },
+                ],
+                "confidence": "medium",
+                "missing_information": [
+                    "The current retrieved sources do not quantify the exact CoWoS capacity increase."
+                ],
+            }
+
         return {
             "signals": [
                 {

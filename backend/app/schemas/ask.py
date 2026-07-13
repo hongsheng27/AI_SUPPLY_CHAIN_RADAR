@@ -1,0 +1,72 @@
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+
+class AnswerConfidence(StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    UNKNOWN = "unknown"
+
+
+class Citation(BaseModel):
+    source_document_id: int
+    chunk_id: int
+    title: str
+    url: str | None = None
+    excerpt: str = Field(min_length=1)
+
+
+class GraphContextKind(StrEnum):
+    DETECTED_COMPANY = "detected_company"
+    EXPOSED_NODE = "exposed_node"
+    UPSTREAM_NODE = "upstream_node"
+    DOWNSTREAM_NODE = "downstream_node"
+    PEER_COMPANY = "peer_company"
+
+
+class GraphContextItem(BaseModel):
+    kind: GraphContextKind
+    name: str
+    relationship: str
+
+
+class RetrievedChunk(BaseModel):
+    chunk_id: int
+    source_document_id: int
+    title: str
+    score: float
+    content_preview: str
+
+
+class WhyThisAnswerTrace(BaseModel):
+    detected_entity: str | None = None
+    graph_context_used: list[str] = Field(default_factory=list)
+    retrieved_sources: list[str] = Field(default_factory=list)
+    chunks_used: list[int] = Field(default_factory=list)
+
+
+class AskResponse(BaseModel):
+    question: str
+    answer: str
+    citations: list[Citation] = Field(default_factory=list)
+    confidence: AnswerConfidence = AnswerConfidence.UNKNOWN
+    missing_information: list[str] = Field(default_factory=list)
+    graph_context_used: list[GraphContextItem] = Field(default_factory=list)
+    retrieved_chunks: list[RetrievedChunk] = Field(default_factory=list)
+    why_this_answer: WhyThisAnswerTrace
+
+
+class AnswerCitation(BaseModel):
+    citation_id: str
+    source_document_id: int
+    chunk_id: int
+    excerpt: str = Field(min_length=1)
+
+
+class AnswerWithCitationsResult(BaseModel):
+    answer: str = Field(min_length=1)
+    citations: list[AnswerCitation] = Field(default_factory=list)
+    confidence: AnswerConfidence = AnswerConfidence.UNKNOWN
+    missing_information: list[str] = Field(default_factory=list)

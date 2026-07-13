@@ -12,10 +12,11 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-Week 5 is complete. The project now has the Week 2 extraction persistence
+Week 6 is complete. The project now has the Week 2 extraction persistence
 slice, the Week 3 SQL-based supply-chain graph layer, the Week 4
 multi-source / multi-signal extraction runner, and the Week 5 retrieval layer
-backed by PostgreSQL, pgvector, and Voyage embeddings.
+backed by PostgreSQL, pgvector, and Voyage embeddings, plus the Week 6
+graph-guided Ask backend with citations and trace output.
 
 Week 2 persistence:
 
@@ -61,6 +62,19 @@ SourceDocument.raw_text
 -> pgvector HNSW cosine index
 -> query embedding
 -> pgvector top-k chunk retrieval with source metadata
+```
+
+Week 6 graph-guided Ask backend:
+
+```text
+user question
+-> exact-match company detection
+-> supply-chain graph expansion
+-> graph-guided pgvector retrieval
+-> cited RAG context
+-> Claude or mock structured answer
+-> Pydantic validation
+-> AskResponse with citations, confidence, missing information, and trace
 ```
 
 The current sample data includes a Yang Po / PCB equipment source excerpt and
@@ -148,6 +162,24 @@ To run pgvector retrieval:
   --top-k 3
 ```
 
+To run graph-guided Ask with citations:
+
+```bash
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.ask_question \
+  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
+  --embedding-provider voyage \
+  --top-k 3
+```
+
+To smoke test the same Ask flow with Claude:
+
+```bash
+LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.ask_question \
+  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
+  --embedding-provider voyage \
+  --top-k 3
+```
+
 To verify failed-run tracking:
 
 ```bash
@@ -201,6 +233,8 @@ docs/learning/week-02.md
 docs/learning/week-03.md
 docs/learning/week-04.md
 docs/learning/week-05.md
+docs/learning/week-06.md
+docs/learning/week-07.md
 backend/app/core/database.py
 backend/app/models/company.py
 backend/app/models/company_node_exposure.py
@@ -211,19 +245,24 @@ backend/app/models/extracted_signal.py
 backend/app/models/supply_chain_node.py
 backend/app/models/supply_chain_node_relation.py
 backend/app/rag/chunking.py
+backend/app/rag/context_builder.py
 backend/app/rag/embeddings.py
 backend/app/rag/retrieval.py
+backend/app/schemas/ask.py
 backend/app/schemas/extracted_signal.py
+backend/app/ai/prompts/answer_with_citations.py
 backend/app/services/extraction_service.py
 backend/app/services/grounding.py
 backend/app/services/dedupe.py
 backend/app/services/graph_mapping.py
+backend/app/services/ask_service.py
 backend/scripts/create_tables.py
 backend/scripts/insert_one_source_document.py
 backend/scripts/extract_case_folder.py
 backend/scripts/chunk_source_documents.py
 backend/scripts/embed_document_chunks.py
 backend/scripts/search_document_chunks.py
+backend/scripts/ask_question.py
 backend/scripts/seed_supply_chain_graph.py
 backend/scripts/query_company_graph_context.py
 ```
@@ -247,13 +286,31 @@ backend/app/models/
   SQLAlchemy database models for source documents, extracted signals, companies, nodes, graph relationships, and document chunks
 
 backend/app/rag/
-  Chunking, embedding providers, and retrieval logic
+  Chunking, embedding providers, retrieval logic, and RAG context formatting
 
 backend/app/data/sources/
   Prepared real source excerpts and metadata fixtures
 
 backend/scripts/
   Development scripts for running small pipeline slices
+```
+
+## Current Limitations
+
+The Week 6 Ask MVP intentionally uses exact-match single-company detection. It
+matches `Company.name`, `Company.name_en`, or `Company.ticker`, then expands
+graph context for the first detected company only.
+
+Future hardening:
+
+```text
+support multi-company / multi-entity questions
+use CompanyAlias-backed matching
+dedupe merged graph context
+handle comparison-style answers
+compare question-only retrieval vs graph-guided retrieval, then add merge/rerank if graph context dilutes direct evidence
+align seeded graph relation_type / exposure_type values with the authoritative enum
+add Alembic baseline migrations for pgvector schema setup
 ```
 
 ## Learning Workflow
@@ -280,16 +337,16 @@ See `docs/learning/README.md` for the collaboration workflow.
 
 ## Next Milestone
 
-The next milestone is Week 6 graph-guided RAG:
+The next milestone is Week 7 evaluation + thesis validation:
 
 ```text
-company/entity detection
--> supply-chain graph expansion
--> pgvector retrieval over related chunks
--> cited answer generation
--> confidence, missing information, and why-this-answer trace
+EvaluationCase / EvaluationRun / EvaluationResult
+-> manually labeled extraction cases
+-> extraction accuracy and citation coverage
+-> InvestmentThesis / ThesisAssumption / ThesisImpact
+-> per-assumption support / weaken / neutral mapping
+-> missing-evidence report
 ```
 
-Before or during Week 6, introduce Alembic migrations to formalize the current
-PostgreSQL schema, including `CREATE EXTENSION vector`,
-`document_chunks.embedding vector(1024)`, and the HNSW index.
+The AI must still stop at the per-assumption evidence layer and must not produce
+an overall investment thesis verdict.

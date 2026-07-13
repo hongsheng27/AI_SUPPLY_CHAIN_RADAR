@@ -2,8 +2,8 @@
 
 ## Current Scope
 
-Week 5 builds the retrieval layer that Week 6 graph-guided RAG will use. It does
-not generate final answers yet.
+Week 5 built the retrieval layer. Week 6 adds the graph-guided Ask backend that
+uses this retrieval layer to generate source-grounded answers with citations.
 
 ```text
 SourceDocument.raw_text
@@ -11,6 +11,8 @@ SourceDocument.raw_text
 -> Voyage embeddings
 -> PostgreSQL + pgvector storage
 -> top-k chunk retrieval with source metadata
+-> cited RAG context
+-> structured answer with citations, confidence, missing information, and trace
 ```
 
 The retrieval output is intentionally source-aware. Every returned chunk includes
@@ -127,21 +129,110 @@ The local Python similarity path remains as a baseline:
 
 The local backend is not the production retrieval path.
 
-## Week 6 Handoff
+## Graph-Guided Ask
 
-Week 6 should build on this layer:
+The Week 6 Ask flow is:
 
 ```text
 user question
--> company/entity detection
+-> exact-match company/entity detection
 -> supply-chain graph expansion
--> metadata-aware pgvector retrieval
--> cited answer generation
--> confidence, missing information, and why-this-answer trace
+-> graph-guided retrieval query
+-> pgvector retrieval
+-> cited RAG context
+-> Claude or mock structured answer
+-> Pydantic validation
+-> AskResponse
 ```
 
-The AI must not generate an overall investment thesis verdict. Answers should
-stay at the source-grounded evidence and per-assumption evidence layer.
+Company detection currently matches:
+
+```text
+Company.name
+Company.name_en
+Company.ticker
+```
+
+Graph expansion currently includes:
+
+```text
+detected company
+company exposed nodes
+upstream nodes
+downstream nodes
+peer companies sharing exposed nodes
+```
+
+The graph context is appended to the retrieval query. This widens retrieval
+beyond literal company mentions while still preserving the original user
+question.
+
+## Citation Grounding
+
+Retrieved chunks are converted into cited context before being sent to the LLM:
+
+```text
+[Source S1]
+source_document_id: ...
+chunk_id: ...
+title: ...
+score: ...
+content:
+...
+```
+
+The answer prompt requires the model to cite only source ids present in the
+provided context. The backend then maps `S1`, `S2`, etc. back to
+`SourceDocument` and `DocumentChunk` metadata for the final `AskResponse`.
+
+Important distinction:
+
+```text
+retrieved chunk != direct evidence
+```
+
+Retrieval may include both direct evidence and related supply-chain context. For
+company-specific questions, a source should only be treated as direct evidence
+for that company if it explicitly mentions the company. Otherwise it should be
+labeled as related context or omitted from the answer.
+
+The AI must not generate buy/sell recommendations, target prices, personalized
+investment advice, or an overall investment thesis verdict.
+
+## Ask Script
+
+Run the graph-guided Ask flow with mock LLM output:
+
+```bash
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.ask_question \
+  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
+  --embedding-provider voyage \
+  --top-k 3
+```
+
+Run a Claude smoke test:
+
+```bash
+LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.ask_question \
+  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
+  --embedding-provider voyage \
+  --top-k 3
+```
+
+The expected response includes:
+
+```text
+answer
+citations
+confidence
+missing_information
+graph_context_used
+retrieved_chunks
+why_this_answer
+```
+
+`why_this_answer` is a system trace, not chain-of-thought. It records the
+detected entity, graph context used, retrieved sources, and chunk ids used.
 
 ## Hardening TODO
 
@@ -155,3 +246,14 @@ document_chunks_embedding_hnsw_idx
 ```
 
 Also revisit UUID primary key alignment with the authoritative data model.
+
+Additional Ask hardening:
+
+```text
+support multi-company / multi-entity questions
+use CompanyAlias-backed matching
+dedupe merged graph context
+handle comparison-style answers
+add score thresholds or source-type filters when retrieval returns weak context
+align seeded graph relation_type / exposure_type values with the authoritative enum
+```
