@@ -4,20 +4,27 @@ from sqlalchemy import JSON, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.core.database import Base
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from backend.app.models.extracted_signal import ExtractedSignal
+    from backend.app.models.source_document import SourceDocument
 
 
 class ExtractionRun(Base):
     __tablename__ = "extraction_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    source_document_id: Mapped[int] = mapped_column(
-        ForeignKey("source_documents.id")
-    )
+    source_document_id: Mapped[int] = mapped_column(ForeignKey("source_documents.id"))
     source_document: Mapped["SourceDocument"] = relationship(
         back_populates="extraction_runs"
     )
 
     model_provider: Mapped[str]
+    prompt_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("prompt_versions.id"),
+        nullable=True,
+    )
     model_name: Mapped[str]
     input_token_count: Mapped[int | None] = mapped_column(nullable=True)
     output_token_count: Mapped[int | None] = mapped_column(nullable=True)

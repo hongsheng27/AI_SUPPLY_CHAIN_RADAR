@@ -4,3 +4,4 @@ python-dotenv==1.2.2
 SQLAlchemy==2.0.51
 psycopg[binary]
 pgvector
+alembic

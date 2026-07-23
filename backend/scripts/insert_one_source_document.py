@@ -1,9 +1,10 @@
+import argparse
 import json
 from pathlib import Path
 
-import backend.app.models
 from backend.app.core.database import SessionLocal
-from backend.app.models.source_document import SourceDocument
+from backend.app.schemas.source_document import SourceDocumentCreate
+from backend.app.services.source_document_service import get_or_create_source_document
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE = (
@@ -15,30 +16,36 @@ DEFAULT_METADATA = (
 
 
 def main() -> None:
-    source_text = DEFAULT_SOURCE.read_text(encoding="utf-8").strip()
-    source_metadata = json.loads(DEFAULT_METADATA.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(
+        description="Validate and import one source document."
+    )
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA)
+    args = parser.parse_args()
 
-    db = SessionLocal()
-    try:
-        source_document = SourceDocument(
-            title=source_metadata["title"],
-            source_type=source_metadata["source_type"],
-            url=source_metadata.get("url"),
-            published_at=source_metadata.get("published_at"),
-            raw_text=source_text,
+    source_text = args.source.read_text(encoding="utf-8").strip()
+    source_metadata = json.loads(args.metadata.read_text(encoding="utf-8"))
+    source = SourceDocumentCreate(
+        title=source_metadata["title"],
+        source_type=source_metadata["source_type"],
+        url=source_metadata.get("url"),
+        published_at=source_metadata.get("published_at"),
+        raw_text=source_text,
+    )
+
+    with SessionLocal.begin() as db:
+        source_document, created = get_or_create_source_document(
+            db=db,
+            source=source,
         )
+        source_id = source_document.id
+        title = source_document.title
+        source_type = source_document.source_type
 
-        db.add(source_document)
-        db.commit()
-        db.refresh(source_document)
-
-        saved_document = db.get(SourceDocument, source_document.id)
-
-        print(f"Saved SourceDocument id={saved_document.id}")
-        print(f"title={saved_document.title}")
-        print(f"source_type={saved_document.source_type}")
-    finally:
-        db.close()
+    action = "Created" if created else "Skipped existing"
+    print(f"{action} SourceDocument id={source_id}")
+    print(f"title={title}")
+    print(f"source_type={source_type}")
 
 
 if __name__ == "__main__":

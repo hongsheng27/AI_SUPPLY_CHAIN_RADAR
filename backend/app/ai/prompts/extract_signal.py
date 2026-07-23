@@ -68,3 +68,15 @@ def build_extract_signal_prompt(
 {source_text}
 </source_text>
 """
+
+
+def build_extract_signal_prompt_template() -> str:
+    return build_extract_signal_prompt(
+        source_text="{{ source_text }}",
+        source_metadata={
+            "title": "{{ title }}",
+            "source_type": "{{ source_type }}",
+            "url": "{{ url }}",
+            "published_at": "{{ published_at }}",
+        },
+    )

@@ -1,0 +1,411 @@
+import json
+
+from dataclasses import dataclass
+
+from backend.app.models.evaluation import EvaluationCase, EvaluationResult
+from backend.app.schemas.evaluation import (
+    EvaluationResultCreate,
+    EvaluationResultStatus,
+)
+from backend.app.schemas.extracted_signal import ExtractedSignalCreate
+from sqlalchemy.orm import Session
+
+from backend.app.services.graph_mapping import map_signal_to_graph
+from backend.app.ai.providers.base import LLMProvider
+from backend.app.models.source_document import SourceDocument
+from backend.app.services.dedupe import dedupe_signals
+from backend.app.services.extraction_service import extract_signals_from_source
+from backend.app.services.grounding import filter_grounded_signals
+
+
+CaseGroupKey = tuple[int | None, str]
+
+
+@dataclass(frozen=True)
+class MappedActualSignal:
+    company_id: int | None
+    node_id: int | None
+    signal: ExtractedSignalCreate
+
+
+@dataclass(frozen=True)
+class CaseEvaluation:
+    case: EvaluationCase
+    actual_index: int | None
+    field_matches: dict[str, bool] | None
+    result: EvaluationResultStatus
+
+
+@dataclass(frozen=True)
+class GroupEvaluation:
+    case_evaluations: list[CaseEvaluation]
+    actual_signals: list[MappedActualSignal]
+    used_indexes: set[int]
+    rejected_signal_count: int
+
+
+EVALUATED_FIELDS = (
+    "company",
+    "node",
+    "signal_type",
+    "sentiment",
+    "evidence_level",
+    "evidence_directness",
+    "salience",
+)
+
+
+def group_evaluation_cases(
+    cases: list[EvaluationCase],
+) -> dict[CaseGroupKey, list[EvaluationCase]]:
+    groups: dict[CaseGroupKey, list[EvaluationCase]] = {}
+
+    for case in cases:
+        key = case.source_document_id, case.input_text
+        if key not in groups:
+            groups[key] = []
+        groups[key].append(case)
+
+    return groups
+
+
+def find_exact_match(
+    case: EvaluationCase,
+    actual_signals: list[MappedActualSignal],
+    used_indexes: set[int],
+) -> int | None:
+    for index, actual in enumerate(actual_signals):
+        if index in used_indexes:
+            continue
+        if (
+            actual.company_id == case.expected_company_id
+            and actual.node_id == case.expected_node_id
+            and actual.signal.signal_type.value == case.expected_signal_type
+        ):
+            return index
+
+    return None
+
+
+def find_company_node_match(
+    case: EvaluationCase,
+    actual_signals: list[MappedActualSignal],
+    used_indexes: set[int],
+) -> int | None:
+    for index, actual in enumerate(actual_signals):
+        if index in used_indexes:
+            continue
+
+        if (
+            actual.company_id == case.expected_company_id
+            and actual.node_id == case.expected_node_id
+        ):
+            return index
+
+    return None
+
+
+def compare_signal_fields(
+    case: EvaluationCase,
+    actual: MappedActualSignal,
+) -> dict[str, bool]:
+    return {
+        "company": actual.company_id == case.expected_company_id,
+        "node": actual.node_id == case.expected_node_id,
+        "signal_type": (actual.signal.signal_type.value == case.expected_signal_type),
+        "sentiment": (actual.signal.sentiment.value == case.expected_sentiment),
+        "evidence_level": (
+            actual.signal.evidence_level.value == case.expected_evidence_level
+        ),
+        "evidence_directness": (
+            actual.signal.evidence_directness.value == case.expected_evidence_directness
+        ),
+        "salience": (actual.signal.salience.value == case.expected_salience),
+    }
+
+
+def classify_field_matches(
+    field_matches: dict[str, bool],
+) -> EvaluationResultStatus:
+    if all(field_matches.values()):
+        return EvaluationResultStatus.PASS
+
+    if field_matches["company"] and field_matches["node"]:
+        return EvaluationResultStatus.PARTIAL
+
+    return EvaluationResultStatus.FAIL
+
+
+def evaluate_case_group(
+    cases: list[EvaluationCase],
+    actual_signals: list[MappedActualSignal],
+) -> tuple[list[CaseEvaluation], set[int]]:
+    used_indexes: set[int] = set()
+    matched_indexes: dict[int, int] = {}
+
+    # 第一輪：所有 cases 優先尋找 exact match。
+    for case_index, case in enumerate(cases):
+        actual_index = find_exact_match(
+            case=case,
+            actual_signals=actual_signals,
+            used_indexes=used_indexes,
+        )
+
+        if actual_index is None:
+            continue
+
+        matched_indexes[case_index] = actual_index
+        used_indexes.add(actual_index)
+
+    # 第二輪：尚未配對的 cases 才使用 fallback match。
+    for case_index, case in enumerate(cases):
+        if case_index in matched_indexes:
+            continue
+
+        actual_index = find_company_node_match(
+            case=case,
+            actual_signals=actual_signals,
+            used_indexes=used_indexes,
+        )
+
+        if actual_index is None:
+            continue
+
+        matched_indexes[case_index] = actual_index
+        used_indexes.add(actual_index)
+
+    evaluations: list[CaseEvaluation] = []
+
+    # 將配對結果轉成 pass / partial / fail。
+    for case_index, case in enumerate(cases):
+        actual_index = matched_indexes.get(case_index)
+
+        if actual_index is None:
+            evaluations.append(
+                CaseEvaluation(
+                    case=case,
+                    actual_index=None,
+                    field_matches=None,
+                    result=EvaluationResultStatus.FAIL,
+                )
+            )
+            continue
+
+        field_matches = compare_signal_fields(
+            case=case,
+            actual=actual_signals[actual_index],
+        )
+
+        evaluations.append(
+            CaseEvaluation(
+                case=case,
+                actual_index=actual_index,
+                field_matches=field_matches,
+                result=classify_field_matches(field_matches),
+            )
+        )
+
+    return evaluations, used_indexes
+
+
+def map_actual_signals(
+    db: Session,
+    signals: list[ExtractedSignalCreate],
+) -> list[MappedActualSignal]:
+    mapped_signals: list[MappedActualSignal] = []
+
+    for signal in signals:
+        company, node = map_signal_to_graph(
+            db=db,
+            signal=signal,
+        )
+
+        mapped_signals.append(
+            MappedActualSignal(
+                company_id=company.id if company is not None else None,
+                node_id=node.id if node is not None else None,
+                signal=signal,
+            )
+        )
+
+    return mapped_signals
+
+
+def evaluate_group_with_provider(
+    db: Session,
+    cases: list[EvaluationCase],
+    source_document: SourceDocument,
+    provider: LLMProvider,
+) -> GroupEvaluation:
+    if not cases:
+        raise ValueError("Evaluation group must contain at least one case.")
+
+    input_text = cases[0].input_text
+    source_document_id = cases[0].source_document_id
+
+    for case in cases:
+        if (
+            case.input_text != input_text
+            or case.source_document_id != source_document_id
+        ):
+            raise ValueError(
+                "All cases in one evaluation group must share "
+                "source_document_id and input_text."
+            )
+
+    extraction_result = extract_signals_from_source(
+        source_text=input_text,
+        source_metadata={
+            "title": source_document.title,
+            "source_type": source_document.source_type,
+            "url": source_document.url,
+            "published_at": source_document.published_at,
+        },
+        provider=provider,
+    )
+
+    grounded_signals, rejected_signals = filter_grounded_signals(
+        source_text=input_text,
+        signals=extraction_result.signals,
+    )
+
+    deduped_signals = dedupe_signals(grounded_signals)
+
+    actual_signals = map_actual_signals(
+        db=db,
+        signals=deduped_signals,
+    )
+
+    case_evaluations, used_indexes = evaluate_case_group(
+        cases=cases,
+        actual_signals=actual_signals,
+    )
+
+    return GroupEvaluation(
+        case_evaluations=case_evaluations,
+        actual_signals=actual_signals,
+        used_indexes=used_indexes,
+        rejected_signal_count=len(rejected_signals),
+    )
+
+
+def persist_group_evaluation(
+    db: Session,
+    evaluation_run_id: int,
+    group: GroupEvaluation,
+) -> list[EvaluationResult]:
+    result_rows: list[EvaluationResult] = []
+
+    for evaluation in group.case_evaluations:
+        actual = (
+            group.actual_signals[evaluation.actual_index]
+            if evaluation.actual_index is not None
+            else None
+        )
+
+        if evaluation.field_matches is None:
+            notes = "No matching actual signal."
+        else:
+            notes = json.dumps(
+                {"field_matches": evaluation.field_matches},
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+
+        result_data = EvaluationResultCreate(
+            evaluation_case_id=evaluation.case.id,
+            evaluation_run_id=evaluation_run_id,
+            actual_company_id=(actual.company_id if actual is not None else None),
+            actual_node_id=(actual.node_id if actual is not None else None),
+            actual_signal_type=(
+                actual.signal.signal_type if actual is not None else None
+            ),
+            actual_sentiment=(actual.signal.sentiment if actual is not None else None),
+            actual_evidence_level=(
+                actual.signal.evidence_level if actual is not None else None
+            ),
+            actual_evidence_directness=(
+                actual.signal.evidence_directness if actual is not None else None
+            ),
+            actual_salience=(actual.signal.salience if actual is not None else None),
+            result=evaluation.result,
+            notes=notes,
+        )
+
+        result_row = EvaluationResult(
+            **result_data.model_dump(mode="json"),
+        )
+        db.add(result_row)
+        result_rows.append(result_row)
+
+    db.flush()
+
+    return result_rows
+
+
+def collect_false_positive_signals(
+    groups: list[GroupEvaluation],
+) -> list[dict]:
+    false_positive_signals = []
+
+    for group in groups:
+        case_ids = [evaluation.case.id for evaluation in group.case_evaluations]
+        source_document_id = group.case_evaluations[0].case.source_document_id
+
+        for index, actual in enumerate(group.actual_signals):
+            if index in group.used_indexes:
+                continue
+
+            false_positive_signals.append(
+                {
+                    "case_ids": case_ids,
+                    "source_document_id": source_document_id,
+                    "company_id": actual.company_id,
+                    "node_id": actual.node_id,
+                    "signal": actual.signal.model_dump(mode="json"),
+                }
+            )
+
+    return false_positive_signals
+
+
+def calculate_evaluation_metrics(
+    groups: list[GroupEvaluation],
+) -> dict[str, int | float]:
+    evaluations = []
+    for group in groups:
+        for evaluation in group.case_evaluations:
+            evaluations.append(evaluation)
+    total_cases = len(evaluations)
+
+    metrics: dict[str, int | float] = {
+        "total_cases": total_cases,
+        "passed_cases": sum(
+            evaluation.result == EvaluationResultStatus.PASS
+            for evaluation in evaluations
+        ),
+        "partial_cases": sum(
+            evaluation.result == EvaluationResultStatus.PARTIAL
+            for evaluation in evaluations
+        ),
+        "failed_cases": sum(
+            evaluation.result == EvaluationResultStatus.FAIL
+            for evaluation in evaluations
+        ),
+        "false_positive_count": sum(
+            len(group.actual_signals) - len(group.used_indexes) for group in groups
+        ),
+        "rejected_signal_count": sum(group.rejected_signal_count for group in groups),
+    }
+
+    for field in EVALUATED_FIELDS:
+        correct_count = sum(
+            evaluation.field_matches is not None and evaluation.field_matches[field]
+            for evaluation in evaluations
+        )
+
+        metrics[f"{field}_accuracy"] = (
+            correct_count / total_cases if total_cases > 0 else 0.0
+        )
+
+    return metrics

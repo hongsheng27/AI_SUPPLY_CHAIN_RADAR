@@ -7,11 +7,12 @@ from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal as ExtractedSignalRow
 from backend.app.models.extraction_run import ExtractionRun
-from backend.app.models.source_document import SourceDocument
+from backend.app.schemas.source_document import SourceDocumentCreate
 from backend.app.services.dedupe import dedupe_signals
 from backend.app.services.extraction_service import extract_signals_from_source
 from backend.app.services.graph_mapping import map_signal_to_graph
 from backend.app.services.grounding import filter_grounded_signals
+from backend.app.services.source_document_service import get_or_create_source_document
 
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -85,13 +86,15 @@ def main() -> None:
         for source_file in source_files:
             source_text = source_file.read_text(encoding="utf-8").strip()
 
-            source_document = SourceDocument(
+            source = SourceDocumentCreate(
                 title=source_file.name,
                 source_type="manual_note",
                 raw_text=source_text,
             )
-            db.add(source_document)
-            db.flush()
+            source_document, source_created = get_or_create_source_document(
+                db=db,
+                source=source,
+            )
 
             extraction_run = ExtractionRun(
                 source_document_id=source_document.id,
@@ -122,6 +125,7 @@ def main() -> None:
                 print(f"- rejected signals: {len(rejected)}")
                 print(f"- deduped signals: {len(deduped)}")
                 print(f"- source_document_id: {source_document.id}")
+                print(f"- source_document_created: {source_created}")
                 print(f"- extraction_run_id: {extraction_run.id}")
 
                 usage = getattr(provider, "last_usage", None)
