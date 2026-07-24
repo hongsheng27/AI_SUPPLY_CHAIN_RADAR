@@ -12,11 +12,10 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-Week 6 is complete. The project now has the Week 2 extraction persistence
-slice, the Week 3 SQL-based supply-chain graph layer, the Week 4
-multi-source / multi-signal extraction runner, and the Week 5 retrieval layer
-backed by PostgreSQL, pgvector, and Voyage embeddings, plus the Week 6
-graph-guided Ask backend with citations and trace output.
+Week 7 backend functionality is complete. The project now includes extraction
+persistence, a SQL-based supply-chain graph, multi-source and multi-signal
+extraction, pgvector retrieval, graph-guided RAG with citations, versioned
+extraction evaluation, and per-assumption thesis evidence tracking.
 
 Week 2 persistence:
 
@@ -77,14 +76,33 @@ user question
 -> AskResponse with citations, confidence, missing information, and trace
 ```
 
+Week 7 evaluation and thesis validation:
+
+```text
+five manually labeled golden cases
+-> PromptVersion v1
+-> versioned EvaluationRun and EvaluationResult rows
+-> exact-match extraction metrics
+-> hand-written InvestmentThesis and ThesisAssumption rows
+-> one ExtractedSignal mapped to one assumption
+-> Pydantic-validated ThesisImpact
+-> application-calculated graph_distance
+-> read-time per-assumption evidence state
+-> missing-evidence report
+```
+
+Runs 7 and 8 are the current exact-match evaluation baseline. Further entity
+resolution, Prompt v2, and model comparison are intentionally deferred until
+after Week 8.
+
 The current sample data includes a Yang Po / PCB equipment source excerpt and
 two TSMC advanced packaging excerpts.
 
 Schema note: the authoritative data model uses UUID primary keys. The current
 learning codebase still uses integer primary keys for continuity with Weeks 2-4.
 PostgreSQL + pgvector is now the official runtime database path; SQLite was only
-used for the earlier learning path. Alembic migrations are the next schema
-hardening step.
+used for the earlier learning path. Alembic now manages the current PostgreSQL
+schema; migration from integer IDs to UUIDs remains future hardening.
 
 ## Run The Local Slices
 
@@ -117,10 +135,10 @@ docker exec ai-radar-postgres psql -U ai_radar -d ai_radar -c \
   "CREATE EXTENSION IF NOT EXISTS vector;"
 ```
 
-Create tables:
+Apply the versioned database migrations:
 
 ```bash
-.venv/bin/python -m backend.scripts.create_tables
+.venv/bin/alembic upgrade head
 ```
 
 The old Week 1-2 one-signal extraction scripts have been removed because Week 4
@@ -218,6 +236,21 @@ To seed and inspect the Week 3 supply-chain graph:
 .venv/bin/python -m backend.scripts.query_company_graph_context TSMC
 ```
 
+To seed and run the Week 7 thesis-validation slice with the deterministic mock
+provider:
+
+```bash
+.venv/bin/python -m backend.scripts.seed_sample_thesis
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.map_thesis_impacts
+.venv/bin/python -m backend.scripts.report_thesis_evidence
+```
+
+The mapping script performs an application-level duplicate check for the
+selected thesis, assumption, and signal before calling the provider. This is
+not a database uniqueness constraint and does not protect against concurrent
+writers. The report derives per-assumption evidence states at read time and
+does not call an LLM or write a verdict back to the database.
+
 ## Key Files
 
 ```text
@@ -226,6 +259,8 @@ AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md
 docs/ai-pipeline.md
 docs/data-sources.md
 docs/development.md
+docs/evaluation.md
+docs/future-iterations.md
 docs/rag-design.md
 docs/learning/README.md
 docs/learning/week-01.md
@@ -235,27 +270,35 @@ docs/learning/week-04.md
 docs/learning/week-05.md
 docs/learning/week-06.md
 docs/learning/week-07.md
+docs/learning/week-08.md
 backend/app/core/database.py
 backend/app/models/company.py
 backend/app/models/company_node_exposure.py
 backend/app/models/document_chunk.py
+backend/app/models/evaluation.py
 backend/app/models/extraction_run.py
 backend/app/models/source_document.py
 backend/app/models/extracted_signal.py
 backend/app/models/supply_chain_node.py
 backend/app/models/supply_chain_node_relation.py
+backend/app/models/thesis.py
 backend/app/rag/chunking.py
 backend/app/rag/context_builder.py
 backend/app/rag/embeddings.py
 backend/app/rag/retrieval.py
 backend/app/schemas/ask.py
+backend/app/schemas/evaluation.py
 backend/app/schemas/extracted_signal.py
+backend/app/schemas/thesis.py
 backend/app/ai/prompts/answer_with_citations.py
+backend/app/ai/prompts/map_thesis_impact.py
 backend/app/services/extraction_service.py
 backend/app/services/grounding.py
 backend/app/services/dedupe.py
 backend/app/services/graph_mapping.py
 backend/app/services/ask_service.py
+backend/app/services/evaluation_service.py
+backend/app/services/thesis_service.py
 backend/scripts/create_tables.py
 backend/scripts/insert_one_source_document.py
 backend/scripts/extract_case_folder.py
@@ -265,13 +308,18 @@ backend/scripts/search_document_chunks.py
 backend/scripts/ask_question.py
 backend/scripts/seed_supply_chain_graph.py
 backend/scripts/query_company_graph_context.py
+backend/scripts/seed_evaluation_cases.py
+backend/scripts/run_evaluation.py
+backend/scripts/seed_sample_thesis.py
+backend/scripts/map_thesis_impacts.py
+backend/scripts/report_thesis_evidence.py
 ```
 
 ## Architecture Snapshot
 
 ```text
 backend/app/schemas/
-  Pydantic request/response and extraction schemas
+  Pydantic request/response, extraction, evaluation, and thesis schemas
 
 backend/app/ai/prompts/
   LLM prompts and Claude tool schemas
@@ -283,7 +331,7 @@ backend/app/services/
   Application logic that composes prompts, providers, and validation
 
 backend/app/models/
-  SQLAlchemy database models for source documents, extracted signals, companies, nodes, graph relationships, and document chunks
+  SQLAlchemy models for sources, signals, graph data, evaluation runs, and thesis evidence
 
 backend/app/rag/
   Chunking, embedding providers, retrieval logic, and RAG context formatting
@@ -310,7 +358,8 @@ dedupe merged graph context
 handle comparison-style answers
 compare question-only retrieval vs graph-guided retrieval, then add merge/rerank if graph context dilutes direct evidence
 align seeded graph relation_type / exposure_type values with the authoritative enum
-add Alembic baseline migrations for pgvector schema setup
+replace integer learning IDs with the authoritative UUID design
+add source-backed bounded multi-hop graph traversal after node resolution
 ```
 
 ## Learning Workflow
@@ -337,16 +386,18 @@ See `docs/learning/README.md` for the collaboration workflow.
 
 ## Next Milestone
 
-The next milestone is Week 7 evaluation + thesis validation:
+The next milestone is Week 8 frontend integration and portfolio packaging:
 
 ```text
-EvaluationCase / EvaluationRun / EvaluationResult
--> manually labeled extraction cases
--> extraction accuracy and citation coverage
--> InvestmentThesis / ThesisAssumption / ThesisImpact
--> per-assumption support / weaken / neutral mapping
--> missing-evidence report
+source workspace and signal table
+-> company and supply-chain node views
+-> Ask page with citations and trace
+-> evaluation dashboard
+-> thesis assumptions with evidence and missing-information states
+-> architecture diagram, README polish, and demo script
 ```
 
-The AI must still stop at the per-assumption evidence layer and must not produce
-an overall investment thesis verdict.
+Deferred entity resolution, Prompt v2, model comparison, prompt-caching
+evaluation, multi-hop graph traversal, and bounded agentic research remain
+post-Week 8 iterations. The product continues to stop at the per-assumption
+evidence layer and does not produce an overall investment thesis verdict.

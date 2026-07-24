@@ -409,7 +409,7 @@ Week 7 的價值不是讓 AI 多講一個答案，
 - `backend/app/services/thesis_service.py`
 - `backend/app/ai/prompts/map_thesis_impact.py`
 - `backend/scripts/seed_evaluation_cases.py`
-- `backend/scripts/run_extraction_evaluation.py`
+- `backend/scripts/run_evaluation.py`
 - `backend/scripts/seed_sample_thesis.py`
 - `backend/scripts/map_thesis_impacts.py`
 - `backend/scripts/report_thesis_evidence.py`
@@ -454,3 +454,119 @@ multi-user workflow
 
 Week 7 只做 evaluation + per-assumption thesis validation backend。Week 8 才把
 evaluation results、Ask answer card、thesis evidence view 做成 frontend demo。
+
+## Implementation Checkpoint — 2026-07-24
+
+### Completed
+
+Extraction evaluation baseline：
+
+```text
+5 manually labeled golden cases
+PromptVersion v1
+Evaluation runner
+Runs 7 and 8 exact-match baseline
+```
+
+這個 baseline 已完成並暫停。它衡量目前包含 exact company / node mapping
+限制的 end-to-end pipeline，不應解讀成純 LLM 能力分數。
+
+Thesis validation slice：
+
+```text
+InvestmentThesis / ThesisAssumption / ThesisImpact migration
+1 sample thesis
+4 hand-written assumptions
+one signal -> one assumption mapping
+Pydantic-validated LLM output
+application-calculated graph_distance
+application-level duplicate pre-check
+read-time evidence-state derivation
+missing-evidence report
+```
+
+目前 sample 只有 assumption 3 有一筆 supporting `ThesisImpact`；其他三個
+assumptions 顯示 `missing_evidence`。這不構成整體 thesis verdict。
+
+### Current Graph-Distance Boundary
+
+```text
+same node_id                         -> direct
+one relation in either direction    -> one_hop
+missing node or no direct relation  -> unclear
+```
+
+目前 `one_hop` 只表示 graph adjacency，不代表因果方向。MVP 不執行 BFS，
+因此不會產生 `multi_hop`。Source-backed path traversal 延後到 Week 8 之後。
+
+### Verification Evidence
+
+```text
+Ruff checks passed
+Alembic current = db72d806c738 (head)
+Alembic check = no new upgrade operations
+five evidence-state branches passed
+mock mapping persistence passed
+second mock run skipped the existing mapping
+missing-evidence report produced the expected four-assumption view
+```
+
+使用者另以 Claude Sonnet 5 親自執行一次不寫入資料庫的 mapping smoke test：
+
+```text
+impact=support
+impact_weight=high
+graph_distance=direct
+confidence_level=high
+input_tokens=2129
+output_tokens=210
+```
+
+這只證明真實 provider、tool use 與 Pydantic validation 路徑可以運作，不是
+模型比較或 quantitative thesis-mapping benchmark。
+
+### Known Limitations
+
+```text
+duplicate prevention is an application-level pre-check, not a DB unique constraint
+concurrent writers could still create duplicate ThesisImpact rows
+the five evidence-state branches are smoke-tested but not yet stored as pytest tests
+the sample maps only one signal to one assumption
+```
+
+### Explicitly Deferred
+
+```text
+CompanyAlias and node resolution
+Prompt v2
+renewed model comparison
+larger evaluation dataset
+prompt-caching evaluation
+directed and source-backed multi-hop traversal
+agentic retrieval
+overall thesis verdict
+```
+
+## Week 7 Closure — 2026-07-24
+
+Status：
+
+```text
+Week 7 agreed engineering scope is closed.
+Week 8 frontend integration and portfolio packaging is the next active scope.
+Post-Week 8 product-validation and agentic topics remain discussion notes only.
+```
+
+Closure records：
+
+```text
+implementation and migration checkpoint -> this file
+extraction and thesis-validation rules -> docs/evaluation.md
+Week 8 active learning plan -> docs/learning/week-08.md
+future product / web / agentic / caching discussion -> docs/future-iterations.md
+Claude provider default Sonnet 5 change -> commit d5bb770
+```
+
+Week 7 closure means不再於 Week 8 順手重開 entity resolution、Prompt v2、BFS、
+mapping evaluation 或真實 web research。這些項目必須依 future roadmap 另外
+review scope 與 SSOT。

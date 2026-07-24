@@ -73,3 +73,19 @@ AI 需要先提供：
 - FastAPI route boilerplate
 - CRUD boilerplate
 - 簡單文件更新
+
+## Real LLM 執行規則
+
+依使用者明確偏好，AI 協作者不得代為執行會呼叫真實 LLM provider 的指令。
+
+AI 可以：
+
+```text
+解釋測試目的
+準備可貼上的指令
+檢查使用者貼回的 output
+執行 mock provider 與不產生 API 費用的本地驗證
+```
+
+真實 Claude 或其他付費 provider 的指令由使用者親自執行。除非使用者日後明確
+撤回這項規則，不能把「幫我準備 LLM 測試」解讀成授權 AI 直接呼叫 API。

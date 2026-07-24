@@ -172,6 +172,103 @@ Signal type 應描述來源文字最直接表達的 business development，不�
 
 只有當 company、node 或 signal type 不同，而且原文分別提供支持時，才建立多筆 golden signals。
 
+## Thesis Evidence Validation
+
+Week 7 的 thesis slice 與 extraction evaluation 是兩個相連但不同的階段：
+
+```text
+SourceDocument
+-> ExtractedSignal
+-> extraction evaluation checks whether the signal is correct
+-> ThesisImpact maps one validated signal to one thesis assumption
+-> read-time report shows evidence and missing-information states
+```
+
+Extraction evaluation 回答：
+
+```text
+模型是否從來源文字抽出正確的 company、node、signal type 與 evidence labels？
+```
+
+Thesis evidence validation 回答：
+
+```text
+這一筆 signal 對這一個 assumption 是 support、weaken、neutral，還是 unclear？
+```
+
+最小 mapping unit 固定為：
+
+```text
+one InvestmentThesis
++ one ThesisAssumption
++ one ExtractedSignal
+-> one ThesisImpact
+```
+
+LLM 只能產生 thesis-relative mapping 欄位：
+
+```text
+impact
+impact_weight
+reason
+confidence_level
+```
+
+`thesis_id`、`assumption_id`、`signal_id` 由應用程式指定；
+`graph_distance` 由供應鏈 graph 計算，不能交給 LLM 自由填寫。
+所有 LLM enum output 都必須經 Pydantic 驗證。
+
+目前 MVP 的 `graph_distance` 語義刻意保持簡單：
+
+```text
+相同 node_id                         -> direct
+兩個 nodes 之間任一方向有一條 relation -> one_hop
+缺少 node_id 或沒有直接 relation        -> unclear
+```
+
+目前的 `one_hop` 是 adjacency distance，不代表已驗證的因果方向。MVP 不做
+BFS、`multi_hop` traversal 或 source-backed path reconstruction；這些工作已列入
+post-Week 8 roadmap。
+
+### Read-Time Evidence State
+
+`ThesisAssumption` 不儲存 support、weaken 或 missing status。顯示狀態由目前
+連結的 `ThesisImpact` rows 即時計算：
+
+```text
+0 impacts                 -> missing_evidence
+support + weaken          -> mixed_evidence
+weaken only               -> challenged_by_current_evidence
+support only              -> supported_by_current_evidence
+neutral / unclear only    -> inconclusive_evidence
+```
+
+`missing_evidence` 表示目前沒有連結到該 assumption 的 evidence，不表示該
+assumption 已被反駁。`inconclusive_evidence` 則表示已有 evidence row，但目前
+無法判斷支持或削弱方向。
+
+### Current Sample Flow
+
+使用 deterministic mock provider 跑通目前的 sample thesis：
+
+```bash
+.venv/bin/python -m backend.scripts.seed_sample_thesis
+LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.map_thesis_impacts
+.venv/bin/python -m backend.scripts.report_thesis_evidence
+```
+
+目前 sample 將一筆 TSMC advanced-packaging capacity-expansion signal 映射到
+「TSMC continues expanding advanced packaging capacity」assumption。其他沒有
+`ThesisImpact` 的 assumptions 顯示為 `missing_evidence`。
+
+這個 sample 證明 end-to-end persistence、Pydantic validation、graph-distance
+calculation 與 read-time reporting 可以運作，但它不是 quantitative thesis-mapping
+benchmark。正式比較 mapping prompt 或模型之前，仍需建立獨立且人工標註的
+representative cases。
+
+系統不會把各 assumptions 的狀態合成整體 thesis verdict，也不會輸出 buy/sell
+建議。
+
 ## Deferred Evaluation Iteration
 
 Runs 7 and 8 are the exact-match pipeline baseline.
