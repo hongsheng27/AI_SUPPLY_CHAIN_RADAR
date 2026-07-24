@@ -13,6 +13,18 @@ class MockProvider(LLMProvider):
         tool: dict[str, Any],
         tool_name: str,
     ) -> dict[str, Any]:
+        if tool_name == "map_thesis_impact":
+            return {
+                "impact": "support",
+                "impact_weight": "high",
+                "reason": (
+                    "The signal directly describes continued advanced packaging "
+                    "capacity expansion, which supports the assumption that TSMC "
+                    "continues expanding that capacity."
+                ),
+                "confidence_level": "high",
+            }
+
         if tool_name == "answer_with_citations":
             return {
                 "answer": (

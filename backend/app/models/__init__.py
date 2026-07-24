@@ -12,6 +12,11 @@ from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
 from backend.app.models.prompt_version import PromptVersion
+from backend.app.models.thesis import (
+    InvestmentThesis,
+    ThesisAssumption,
+    ThesisImpact,
+)
 
 
 __all__ = [
@@ -27,4 +32,7 @@ __all__ = [
     "SupplyChainNode",
     "SupplyChainNodeRelation",
     "PromptVersion",
+    "InvestmentThesis",
+    "ThesisAssumption",
+    "ThesisImpact",
 ]

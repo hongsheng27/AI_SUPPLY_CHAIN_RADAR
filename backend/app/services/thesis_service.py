@@ -1,0 +1,194 @@
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from backend.app.ai.prompts.map_thesis_impact import (
+    THESIS_IMPACT_TOOL_NAME,
+    build_thesis_impact_prompt,
+    build_thesis_impact_tool,
+)
+from backend.app.ai.providers.base import LLMProvider
+from backend.app.models.extracted_signal import ExtractedSignal
+from backend.app.models.supply_chain_node_relation import (
+    SupplyChainNodeRelation,
+)
+from backend.app.models.thesis import (
+    InvestmentThesis,
+    ThesisAssumption,
+    ThesisImpact,
+)
+
+from backend.app.schemas.thesis import (
+    GraphDistance,
+    ThesisImpactCreate,
+    ThesisImpactMappingResult,
+    AssumptionEvidenceState,
+    ThesisImpactType,
+)
+
+from collections.abc import Sequence
+
+
+def build_assumption_context(
+    assumption: ThesisAssumption,
+) -> dict:
+    return {
+        "description": assumption.description,
+        "importance": assumption.importance,
+    }
+
+
+def build_signal_context(
+    signal: ExtractedSignal,
+) -> dict:
+    return {
+        "company": signal.company,
+        "supply_chain_node": signal.supply_chain_node,
+        "signal_type": signal.signal_type,
+        "sentiment": signal.sentiment,
+        "summary": signal.summary,
+        "confidence_level": signal.confidence_level,
+        "evidence_level": signal.evidence_level,
+        "evidence_directness": signal.evidence_directness,
+        "salience": signal.salience,
+        "time_horizon": signal.time_horizon,
+        "evidence_text": signal.evidence_text,
+    }
+
+
+def calculate_graph_distance(
+    *,
+    db: Session,
+    thesis: InvestmentThesis,
+    signal: ExtractedSignal,
+) -> GraphDistance:
+    thesis_node_id = thesis.related_node_id
+    signal_node_id = signal.node_id
+
+    if thesis_node_id is None or signal_node_id is None:
+        return GraphDistance.UNCLEAR
+
+    if thesis_node_id == signal_node_id:
+        return GraphDistance.DIRECT
+
+    relation_id = db.scalar(
+        select(SupplyChainNodeRelation.id)
+        .where(
+            or_(
+                and_(
+                    SupplyChainNodeRelation.from_node_id == signal_node_id,
+                    SupplyChainNodeRelation.to_node_id == thesis_node_id,
+                ),
+                and_(
+                    SupplyChainNodeRelation.from_node_id == thesis_node_id,
+                    SupplyChainNodeRelation.to_node_id == signal_node_id,
+                ),
+            )
+        )
+        .limit(1)
+    )
+
+    if relation_id is not None:
+        return GraphDistance.ONE_HOP
+
+    return GraphDistance.UNCLEAR
+
+
+def map_signal_to_assumption(
+    *,
+    thesis: InvestmentThesis,
+    assumption: ThesisAssumption,
+    signal: ExtractedSignal,
+    provider: LLMProvider,
+) -> ThesisImpactMappingResult:
+    if assumption.thesis_id != thesis.id:
+        raise ValueError("The assumption does not belong to the specified thesis.")
+
+    raw_result = provider.generate_tool_input(
+        prompt=build_thesis_impact_prompt(
+            thesis_title=thesis.title,
+            assumption=build_assumption_context(assumption),
+            signal=build_signal_context(signal),
+        ),
+        tool=build_thesis_impact_tool(),
+        tool_name=THESIS_IMPACT_TOOL_NAME,
+    )
+
+    return ThesisImpactMappingResult.model_validate(raw_result)
+
+
+def build_thesis_impact_input(
+    *,
+    db: Session,
+    thesis: InvestmentThesis,
+    assumption: ThesisAssumption,
+    signal: ExtractedSignal,
+    provider: LLMProvider,
+) -> ThesisImpactCreate:
+    mapping_result = map_signal_to_assumption(
+        thesis=thesis,
+        assumption=assumption,
+        signal=signal,
+        provider=provider,
+    )
+
+    graph_distance = calculate_graph_distance(
+        db=db,
+        thesis=thesis,
+        signal=signal,
+    )
+
+    return ThesisImpactCreate(
+        thesis_id=thesis.id,
+        assumption_id=assumption.id,
+        signal_id=signal.id,
+        graph_distance=graph_distance,
+        **mapping_result.model_dump(mode="json"),
+    )
+
+
+def create_thesis_impact(
+    *,
+    db: Session,
+    thesis: InvestmentThesis,
+    assumption: ThesisAssumption,
+    signal: ExtractedSignal,
+    provider: LLMProvider,
+) -> ThesisImpact:
+    impact_input = build_thesis_impact_input(
+        db=db,
+        thesis=thesis,
+        assumption=assumption,
+        signal=signal,
+        provider=provider,
+    )
+
+    thesis_impact = ThesisImpact(
+        **impact_input.model_dump(mode="json"),
+    )
+    db.add(thesis_impact)
+    db.flush()
+
+    return thesis_impact
+
+
+def derive_assumption_evidence_state(
+    impacts: Sequence[ThesisImpact],
+) -> AssumptionEvidenceState:
+    if not impacts:
+        return AssumptionEvidenceState.MISSING
+
+    impact_types = {ThesisImpactType(impact.impact) for impact in impacts}
+
+    has_support = ThesisImpactType.SUPPORT in impact_types
+    has_weaken = ThesisImpactType.WEAKEN in impact_types
+
+    if has_support and has_weaken:
+        return AssumptionEvidenceState.MIXED
+
+    if has_weaken:
+        return AssumptionEvidenceState.CHALLENGED
+
+    if has_support:
+        return AssumptionEvidenceState.SUPPORTED
+
+    return AssumptionEvidenceState.INCONCLUSIVE
