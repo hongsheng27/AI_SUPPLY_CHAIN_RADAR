@@ -1925,6 +1925,29 @@ No evaluation expansion in these two weeks (resumes after Week 10:
   then the resume XX% numbers and the LinkedIn post)
 ```
 
+### Sequencing Decisions (2026-07-28)
+
+```text
+1. Resume numbers are DOWN-SCOPED to current reality immediately and upgraded
+   only after each milestone is verified in the repo. Never written
+   aspirationally for later backfill. See docs/resume-bullets.md for the
+   current true bullets and the upgrade path.
+
+2. The Week 9 corpus target for the resume claim is 30+ real documents
+   (>= 15 is enough to validate the pipeline; 30+ unlocks the bullet-1 number).
+
+3. Week 11 (evaluation track: 20+ golden cases, citation coverage metric,
+   Prompt v1 -> v2 comparison) is NOT scheduled as a committed week. The user
+   prioritizes interview prep (LeetCode) after Week 10 and will pick up
+   Week 11 and the future-iterations items incrementally as future work.
+
+4. User-simulation review (2026-07-28) confirmed the functional-MVP scope:
+   nothing is added to Weeks 9-10 except surfacing the map-evidence result
+   summary in the Week 10 UI (a near-zero-cost weak notification: "this batch
+   changed assumptions X/Y"). Four experience-layer gaps discovered by the
+   simulation are recorded in docs/future-iterations.md §12.
+```
+
 ---
 
 ## 11. Agent Operating Rules

@@ -816,3 +816,48 @@ agentic multi-source research and citations:
 
 These links are context for future product positioning. They do not change the
 current MVP implementation plan.
+
+## 12. User-Simulation Findings (2026-07-28)
+
+A persona simulation (Taiwan semi-professional retail investor who subscribes
+to 定錨產業筆記, reads filings, and tracks a PCB/wet-process-equipment thesis)
+was run against the Week 9-10 functional-MVP scope. The durable findings:
+
+### 12.1 Roadmap Blind Spots (not previously written anywhere)
+
+```text
+1. Evidence-table export / sharing
+   Retail users who post and discuss want to take the per-assumption evidence
+   table with them. Also a free distribution channel for the portfolio demo.
+
+2. Holdings-first entry point
+   The data model's first-class citizen is the thesis; the user's mental model
+   starts from "my holdings". One holding can relate to several theses.
+   UserWatchlist (P2) exists in the SSOT but has no link to InvestmentThesis.
+
+3. Expiry-driven revalidation UX
+   Assumptions with deadlines ("capacity x1.5 by end of 2026") should carry a
+   due date and enter a "needs revalidation" queue when due. Iteration 7 has
+   the concept (prospective outcome tracking) but this concrete UX was never
+   specified.
+
+4. Notification / monitoring has no owning iteration
+   §8.3 mentions monitoring, but no iteration commits to it. A weak version is
+   nearly free and lands in Week 10: after map-evidence, show "this batch
+   changed the state of assumptions X and Y". A real push/monitoring channel
+   should be slotted around Iteration 7.
+```
+
+### 12.2 Priority Insight from the Simulation
+
+```text
+The simulated user asks for web verification (Iteration 3), but the
+highest-value capabilities for them are period-over-period comparison and
+proactive counterevidence search (Iterations 4/7). When post-MVP work resumes,
+weigh these ahead of raw acquisition breadth.
+
+Position sizing stays out of scope permanently: the product reports evidence
+state CHANGES (supported -> challenged, missing lists, evidence levels); the
+sizing decision belongs to the user. This is both the SSOT reliability
+boundary and the no-investment-advice rule.
+```

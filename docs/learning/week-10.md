@@ -39,6 +39,8 @@
    - theses 頁：新增敘事表單、draft 拆解確認畫面、confirm 與 map-evidence 按鈕
      （皆顯示 provider 模式，同既有 Ask/extract 按鈕慣例）
    - thesis detail：沿用既有 per-assumption evidence 讀取畫面，加上缺口（missing）強調
+   - map-evidence 完成後顯示「本次影響摘要」：哪些 assumption 的證據狀態因這批
+     mapping 改變（弱版提醒，來自 2026-07-28 使用者模擬結論，後端零額外成本）
 
 5. 誠實記錄已知妥協（寫進 docs，不改 schema）
    - decomposition 與 mapping 沒有專屬 run table：raw output 記入 log，
