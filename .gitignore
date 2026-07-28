@@ -6,3 +6,11 @@ outputs/
 .venv/
 *.db
 *.egg-info/
+
+# Full-text corpus (subscription/copyrighted sources stay local; only short
+# excerpts with attribution belong in backend/app/data/sources/)
+backend/app/data/corpus/
+
+# Database dumps must never be committed (they contain raw_text full texts)
+*.sql
+*.dump
