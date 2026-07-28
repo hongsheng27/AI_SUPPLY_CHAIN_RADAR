@@ -1,7 +1,7 @@
 from datetime import date
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SourceType(StrEnum):
@@ -24,3 +24,21 @@ class SourceDocumentCreate(BaseModel):
     url: str | None = None
     published_at: date | None = None
     raw_text: str = Field(min_length=1)
+
+
+class SourceListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int = Field(gt=0)
+    title: str = Field(min_length=1)
+    source_type: SourceType
+    url: str | None = None
+    signal_count: int = Field(ge=0)
+    extraction_run_count: int = Field(ge=0)
+
+
+class SourceListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SourceListItem] = Field(default_factory=list)
+    total: int = Field(ge=0)

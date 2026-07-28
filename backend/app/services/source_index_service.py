@@ -1,0 +1,118 @@
+from dataclasses import dataclass
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.app.models.document_chunk import DocumentChunk
+from backend.app.models.source_document import SourceDocument
+from backend.app.rag.chunking import chunk_text
+from backend.app.rag.embeddings import EmbeddingProvider
+from backend.app.schemas.source_detail import (
+    SearchIndexStatus,
+    SourceSearchIndexRead,
+)
+
+DEFAULT_CHUNK_SIZE = 800
+DEFAULT_CHUNK_OVERLAP = 100
+
+
+@dataclass(frozen=True)
+class SourceIndexOutcome:
+    status: SourceSearchIndexRead
+    created_chunk_count: int
+    newly_embedded_chunk_count: int
+    embedding_provider: str
+    embedding_model: str
+
+
+def get_source_index_status(
+    db: Session,
+    source_id: int,
+) -> SourceSearchIndexRead:
+    chunk_count, embedded_chunk_count = db.execute(
+        select(
+            func.count(DocumentChunk.id),
+            func.count(DocumentChunk.embedding),
+        ).where(
+            DocumentChunk.source_document_id == source_id,
+        )
+    ).one()
+
+    if chunk_count == 0:
+        status = SearchIndexStatus.NOT_INDEXED
+    elif embedded_chunk_count == chunk_count:
+        status = SearchIndexStatus.INDEXED
+    else:
+        status = SearchIndexStatus.PARTIAL
+
+    return SourceSearchIndexRead(
+        status=status,
+        chunk_count=int(chunk_count),
+        embedded_chunk_count=int(embedded_chunk_count),
+    )
+
+
+def index_source_document(
+    *,
+    db: Session,
+    source: SourceDocument,
+    provider: EmbeddingProvider,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    overlap: int = DEFAULT_CHUNK_OVERLAP,
+) -> SourceIndexOutcome:
+    chunks = db.scalars(
+        select(DocumentChunk)
+        .where(DocumentChunk.source_document_id == source.id)
+        .order_by(DocumentChunk.chunk_index)
+    ).all()
+
+    created_chunk_count = 0
+
+    if not chunks:
+        contents = chunk_text(
+            source.raw_text,
+            chunk_size=chunk_size,
+            overlap=overlap,
+        )
+        chunks = [
+            DocumentChunk(
+                source_document_id=source.id,
+                content=content,
+                chunk_index=chunk_index,
+                chunk_metadata={
+                    "source_type": source.source_type,
+                    "published_at": source.published_at,
+                },
+            )
+            for chunk_index, content in enumerate(contents)
+        ]
+        db.add_all(chunks)
+        created_chunk_count = len(chunks)
+
+    newly_embedded_chunk_count = 0
+
+    try:
+        for chunk in chunks:
+            if chunk.embedding is not None:
+                continue
+
+            chunk.embedding = provider.embed_text(
+                chunk.content,
+                input_type="document",
+            )
+            newly_embedded_chunk_count += 1
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    status = get_source_index_status(db, source.id)
+
+    return SourceIndexOutcome(
+        status=status,
+        created_chunk_count=created_chunk_count,
+        newly_embedded_chunk_count=newly_embedded_chunk_count,
+        embedding_provider=provider.__class__.__name__,
+        embedding_model=getattr(provider, "model", "mock"),
+    )

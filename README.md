@@ -12,10 +12,24 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-Week 7 backend functionality is complete. The project now includes extraction
-persistence, a SQL-based supply-chain graph, multi-source and multi-signal
-extraction, pgvector retrieval, graph-guided RAG with citations, versioned
-extraction evaluation, and per-assumption thesis evidence tracking.
+Week 8 non-AI integration and portfolio packaging are complete. The project now
+includes a thin FastAPI API, typed Next.js workspaces, explicit provider-action
+boundaries, stored evaluation drill-down, per-assumption thesis evidence,
+deterministic WeeklyReport persistence, loading/empty/error states, and
+portfolio documentation.
+
+The first post-Week 8 feature is an interactive 3D Graph Explorer at `/graph`.
+It visualizes persisted company exposures and supply-chain node relationships
+with mouse rotation, zoom, node dragging, filters, and a record inspector. Its
+page load is read-only and does not call an AI provider.
+
+The core pipeline remains the Week 2–7 implementation: extraction persistence,
+a SQL-based supply-chain graph, multi-source and multi-signal extraction,
+pgvector retrieval, graph-guided RAG with citations, versioned extraction
+evaluation, and per-assumption thesis evidence tracking.
+
+This is a **closed-corpus engineering MVP / portfolio integration demo**, not a
+validated autonomous research product.
 
 Week 2 persistence:
 
@@ -111,8 +125,11 @@ configured through `.env`:
 
 ```env
 DATABASE_URL=postgresql+psycopg://ai_radar:ai_radar@localhost:5432/ai_radar
+ANTHROPIC_API_KEY=...
 VOYAGE_API_KEY=...
 LLM_PROVIDER=mock
+EMBEDDING_PROVIDER=mock
+ANTHROPIC_MAX_TOKENS=4096
 ```
 
 Start PostgreSQL + pgvector with Docker:
@@ -140,6 +157,41 @@ Apply the versioned database migrations:
 ```bash
 .venv/bin/alembic upgrade head
 ```
+
+Start the Week 8 API and frontend:
+
+```bash
+.venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8010
+```
+
+```bash
+cd frontend
+npm install
+npm run dev -- --port 3001
+```
+
+Open `http://127.0.0.1:3001`. Before pressing Ask, extraction, or search
+indexing, inspect
+`GET http://127.0.0.1:8010/capabilities` or the provider mode displayed beside
+the button. The explicitly labeled Ask, extraction, and `Index for search`
+buttons are the provider triggers. Ask and extraction can call the configured
+LLM; indexing calls the configured embedding provider. Page load, navigation,
+filtering, evaluation, thesis views, and dashboard refreshes call neither
+provider. The `/graph` route is also read-only: it loads the persisted SQL graph
+from `GET http://127.0.0.1:8010/graph`.
+
+Source indexing is an explicit, idempotent action:
+
+```text
+POST /sources/{source_id}/index
+-> create missing DocumentChunk rows
+-> embed only chunks without an embedding
+-> store vector(1024) values in pgvector
+-> derive not_indexed / partial / indexed status at read time
+```
+
+The route requires `X-Confirm-Provider-Action: true`. Reopening a Source detail
+page only reads counts; it does not call Voyage.
 
 The old Week 1-2 one-signal extraction scripts have been removed because Week 4
 replaces them with a multi-source / multi-signal runner.
@@ -262,6 +314,10 @@ docs/development.md
 docs/evaluation.md
 docs/future-iterations.md
 docs/rag-design.md
+docs/architecture.md
+docs/demo-script.md
+docs/frontend-ui-regeneration-prompt.md
+docs/resume-bullets.md
 docs/learning/README.md
 docs/learning/week-01.md
 docs/learning/week-02.md
@@ -282,6 +338,7 @@ backend/app/models/extracted_signal.py
 backend/app/models/supply_chain_node.py
 backend/app/models/supply_chain_node_relation.py
 backend/app/models/thesis.py
+backend/app/models/weekly_report.py
 backend/app/rag/chunking.py
 backend/app/rag/context_builder.py
 backend/app/rag/embeddings.py
@@ -299,6 +356,9 @@ backend/app/services/graph_mapping.py
 backend/app/services/ask_service.py
 backend/app/services/evaluation_service.py
 backend/app/services/thesis_service.py
+backend/app/main.py
+backend/app/api/
+frontend/
 backend/scripts/create_tables.py
 backend/scripts/insert_one_source_document.py
 backend/scripts/extract_case_folder.py
@@ -384,20 +444,55 @@ Evaluation
 
 See `docs/learning/README.md` for the collaboration workflow.
 
-## Next Milestone
-
-The next milestone is Week 8 frontend integration and portfolio packaging:
+## Week 8 Product Surface
 
 ```text
-source workspace and signal table
--> company and supply-chain node views
--> Ask page with citations and trace
--> evaluation dashboard
--> thesis assumptions with evidence and missing-information states
--> architecture diagram, README polish, and demo script
+Dashboard
+-> Source workspace + manual add + explicit extraction and search indexing
+-> Company and supply-chain node graph views
+-> Ask with citations, missing information, and system trace
+-> Evaluation runs and expected-vs-actual drill-down
+-> Per-assumption thesis evidence and missing gaps
+-> Deterministic WeeklyReport
 ```
 
-Deferred entity resolution, Prompt v2, model comparison, prompt-caching
-evaluation, multi-hop graph traversal, and bounded agentic research remain
+See `docs/architecture.md` and `docs/demo-script.md`.
+
+### 2026-07-28 real-provider acceptance smoke
+
+The user-triggered local smoke path verified:
+
+```text
+manually pasted industry report
+-> real Claude multi-signal extraction
+-> Pydantic validation + verbatim signal evidence grounding
+-> explicit Voyage document embedding
+-> pgvector query retrieval
+-> Claude Ask with citations
+-> compound-question abstention for unavailable live price/monthly revenue
+```
+
+The first 1,200-token extraction attempts exposed a false-success risk when a
+Claude response reached `max_tokens`. The runtime now uses a 4,096-token default,
+checks `response.stop_reason`, rejects every non-`tool_use` completion, and
+persists failed-run token usage plus the truncation error. This smoke test does
+not turn the project into a live-web research system: Ask remains closed-corpus
+and does not browse the internet.
+
+## Post-Week 8 Graph Explorer
+
+```text
+persisted companies + supply-chain nodes
+-> GET /graph page-oriented read model
+-> client-only WebGL force graph
+-> rotate, zoom, drag, filter, and inspect
+```
+
+The explorer does not infer relationships. Legacy relationship enum values are
+returned as `unknown` with the original stored value exposed in
+`schema_warning`; legacy edges without `source_document_id` are also labeled.
+
+Deferred entity resolution, Prompt v2, model comparison, prompt caching,
+source-backed multi-hop traversal, and bounded agentic research remain
 post-Week 8 iterations. The product continues to stop at the per-assumption
 evidence layer and does not produce an overall investment thesis verdict.

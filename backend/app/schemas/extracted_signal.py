@@ -91,7 +91,6 @@ class ExtractedSignalCreate(BaseModel):
         description="Short quote or excerpt from the source text supporting the signal.",
     )
 
-
 class MultiSignalExtractionResult(BaseModel):
     signals: list[ExtractedSignalCreate] = Field(
         default_factory=list,

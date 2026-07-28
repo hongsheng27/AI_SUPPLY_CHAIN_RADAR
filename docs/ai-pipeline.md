@@ -11,6 +11,7 @@ case folder
 -> SourceDocument row per file
 -> ExtractionRun row per file, status=running
 -> provider.generate_tool_input(...)
+-> require Claude stop_reason=tool_use
 -> MultiSignalExtractionResult Pydantic validation
 -> ExtractionRun status=success and raw_output saved
 -> evidence_text exact-match grounding
@@ -28,6 +29,33 @@ no ExtractedSignal rows written
 ```
 
 This keeps failed AI calls traceable without polluting official signal data.
+
+## Provider Completion Integrity
+
+Forced tool use constrains the response shape, but does not by itself prove that
+the response completed. A token-limited Claude response can contain partial
+tool input and still end with `stop_reason=max_tokens`.
+
+The provider therefore accepts structured extraction only when:
+
+```text
+response.stop_reason == "tool_use"
+```
+
+`max_tokens` and every other non-`tool_use` reason raise an error. The
+`ExtractionRun` is marked failed while preserving input/output token usage and
+the error message. `ANTHROPIC_MAX_TOKENS` defaults to `4096`; increasing the
+budget reduces truncation risk but does not replace the stop-reason check.
+
+Completion, structure, and evidence are separate boundaries:
+
+```text
+stop_reason check
+-> Pydantic schema validation
+-> evidence_text exact-substring grounding
+-> dedupe and graph mapping
+-> persist official ExtractedSignal rows
+```
 
 Run the local mock pipeline:
 

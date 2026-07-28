@@ -5,3 +5,4 @@ outputs/
 .env
 .venv/
 *.db
+*.egg-info/

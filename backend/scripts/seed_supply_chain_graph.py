@@ -1,10 +1,10 @@
+from sqlalchemy import select
+
 from backend.app.core.database import SessionLocal
 from backend.app.models.company import Company
-from backend.app.models.supply_chain_node import SupplyChainNode
-from sqlalchemy import select
 from backend.app.models.company_node_exposure import CompanyNodeExposure
+from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
-
 
 COMPANIES = [
     {
@@ -275,12 +275,12 @@ RELATIONS = [
     ("CSP Capex", "AI Chip Demand", "drives"),
     ("AI Chip Demand", "Advanced Node", "drives"),
     ("AI Chip Demand", "HBM", "drives"),
-    ("Advanced Node", "CoWoS / Advanced Packaging", "requires"),
-    ("HBM", "CoWoS / Advanced Packaging", "requires"),
+    ("Advanced Node", "CoWoS / Advanced Packaging", "depends_on"),
+    ("HBM", "CoWoS / Advanced Packaging", "depends_on"),
     ("CoWoS / Advanced Packaging", "ABF Substrate", "pulls_through"),
     ("ABF Substrate", "PCB / CCL", "pulls_through"),
     ("PCB / CCL", "AI Server ODM", "supplies"),
-    ("AI Server ODM", "Power / Cooling", "requires"),
+    ("AI Server ODM", "Power / Cooling", "depends_on"),
     ("PCB Wet Process Equipment", "PCB / CCL", "upstream_of"),
     ("PCB Wet Process Equipment", "ABF Substrate", "upstream_of"),
 ]
@@ -350,7 +350,6 @@ def create_relation(
         select(SupplyChainNodeRelation).where(
             SupplyChainNodeRelation.from_node_id == from_node.id,
             SupplyChainNodeRelation.to_node_id == to_node.id,
-            SupplyChainNodeRelation.relation_type == relation_type,
         )
     )
 

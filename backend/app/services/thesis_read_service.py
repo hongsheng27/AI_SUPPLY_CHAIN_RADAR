@@ -1,0 +1,204 @@
+from collections import defaultdict
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.app.models import (
+    Company,
+    ExtractedSignal,
+    InvestmentThesis,
+    SourceDocument,
+    SupplyChainNode,
+    ThesisAssumption,
+    ThesisImpact,
+)
+from backend.app.schemas.workspace import (
+    ThesisAssumptionRead,
+    ThesisDetailResponse,
+    ThesisImpactRead,
+    ThesisListItem,
+    ThesisListResponse,
+    TraceableSignalRead,
+)
+from backend.app.services.thesis_service import (
+    derive_assumption_evidence_state,
+)
+
+BOUNDARY_NOTE = (
+    "This view reports evidence per assumption and missing gaps. It does not "
+    "produce an overall thesis verdict, score, position, or target price."
+)
+
+
+def list_theses(db: Session) -> ThesisListResponse:
+    theses = db.scalars(
+        select(InvestmentThesis).order_by(InvestmentThesis.id.desc())
+    ).all()
+    items = []
+    for thesis in theses:
+        assumptions = db.scalars(
+            select(ThesisAssumption)
+            .where(ThesisAssumption.thesis_id == thesis.id)
+            .order_by(ThesisAssumption.id)
+        ).all()
+        impact_counts = dict(
+            db.execute(
+                select(
+                    ThesisImpact.assumption_id,
+                    func.count(ThesisImpact.id),
+                )
+                .where(
+                    ThesisImpact.thesis_id == thesis.id,
+                    ThesisImpact.assumption_id.is_not(None),
+                )
+                .group_by(ThesisImpact.assumption_id)
+            ).all()
+        )
+        items.append(
+            ThesisListItem(
+                id=thesis.id,
+                title=thesis.title,
+                status=thesis.status,
+                assumption_count=len(assumptions),
+                missing_evidence_count=sum(
+                    impact_counts.get(assumption.id, 0) == 0
+                    for assumption in assumptions
+                ),
+            )
+        )
+    return ThesisListResponse(items=items, total=len(items))
+
+
+def _impact_read(
+    impact: ThesisImpact,
+    signal: ExtractedSignal,
+    source: SourceDocument,
+    company_name: str | None,
+    node_name: str | None,
+) -> ThesisImpactRead:
+    return ThesisImpactRead(
+        id=impact.id,
+        signal_id=signal.id,
+        impact=impact.impact,
+        impact_weight=impact.impact_weight,
+        graph_distance=impact.graph_distance,
+        reason=impact.reason,
+        confidence_level=impact.confidence_level,
+        signal=TraceableSignalRead(
+            id=signal.id,
+            source_document_id=source.id,
+            source_title=source.title,
+            source_url=source.url,
+            extraction_run_id=signal.extraction_run_id,
+            company_id=signal.company_id,
+            company_name=company_name,
+            node_id=signal.node_id,
+            node_name=node_name,
+            signal_type=signal.signal_type,
+            sentiment=signal.sentiment,
+            summary=signal.summary,
+            confidence_level=signal.confidence_level,
+            evidence_level=signal.evidence_level,
+            evidence_directness=signal.evidence_directness,
+            salience=signal.salience,
+            time_horizon=signal.time_horizon,
+            evidence_text=signal.evidence_text,
+        ),
+    )
+
+
+def get_thesis_detail(
+    db: Session,
+    thesis_id: int,
+) -> ThesisDetailResponse | None:
+    thesis_row = db.execute(
+        select(InvestmentThesis, SupplyChainNode.name)
+        .outerjoin(
+            SupplyChainNode,
+            SupplyChainNode.id == InvestmentThesis.related_node_id,
+        )
+        .where(InvestmentThesis.id == thesis_id)
+    ).one_or_none()
+    if thesis_row is None:
+        return None
+    thesis, related_node_name = thesis_row
+
+    assumption_rows = db.execute(
+        select(ThesisAssumption, SupplyChainNode.name)
+        .outerjoin(
+            SupplyChainNode,
+            SupplyChainNode.id == ThesisAssumption.related_node_id,
+        )
+        .where(ThesisAssumption.thesis_id == thesis_id)
+        .order_by(ThesisAssumption.id)
+    ).all()
+
+    impact_rows = db.execute(
+        select(
+            ThesisImpact,
+            ExtractedSignal,
+            SourceDocument,
+            Company.name,
+            SupplyChainNode.name,
+        )
+        .join(
+            ExtractedSignal,
+            ExtractedSignal.id == ThesisImpact.signal_id,
+        )
+        .join(
+            SourceDocument,
+            SourceDocument.id == ExtractedSignal.source_document_id,
+        )
+        .outerjoin(Company, Company.id == ExtractedSignal.company_id)
+        .outerjoin(
+            SupplyChainNode,
+            SupplyChainNode.id == ExtractedSignal.node_id,
+        )
+        .where(ThesisImpact.thesis_id == thesis_id)
+        .order_by(ThesisImpact.id)
+    ).all()
+
+    orm_impacts_by_assumption: dict[int, list[ThesisImpact]] = defaultdict(list)
+    read_impacts_by_assumption: dict[int, list[ThesisImpactRead]] = defaultdict(list)
+    unassigned_impacts = []
+    for impact, signal, source, company_name, node_name in impact_rows:
+        impact_read = _impact_read(
+            impact,
+            signal,
+            source,
+            company_name,
+            node_name,
+        )
+        if impact.assumption_id is None:
+            unassigned_impacts.append(impact_read)
+        else:
+            orm_impacts_by_assumption[impact.assumption_id].append(impact)
+            read_impacts_by_assumption[impact.assumption_id].append(impact_read)
+
+    assumptions = [
+        ThesisAssumptionRead(
+            id=assumption.id,
+            description=assumption.description,
+            related_node_id=assumption.related_node_id,
+            related_node_name=assumption_node_name,
+            importance=assumption.importance,
+            evidence_state=derive_assumption_evidence_state(
+                orm_impacts_by_assumption[assumption.id],
+            ),
+            impacts=read_impacts_by_assumption[assumption.id],
+        )
+        for assumption, assumption_node_name in assumption_rows
+    ]
+
+    return ThesisDetailResponse(
+        id=thesis.id,
+        title=thesis.title,
+        description=thesis.description,
+        related_node_id=thesis.related_node_id,
+        related_node_name=related_node_name,
+        raw_narrative=thesis.raw_narrative,
+        status=thesis.status,
+        assumptions=assumptions,
+        unassigned_impacts=unassigned_impacts,
+        boundary_note=BOUNDARY_NOTE,
+    )

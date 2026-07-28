@@ -67,6 +67,115 @@ renewed model comparison
 原始任務書的 20 cases 是 portfolio target；目前產品必須誠實顯示實際的 5
 cases，不得為了畫面好看而捏造資料。
 
+### 2026-07-27 Integration Checkpoint
+
+以下非 AI 核心 integration 已完成：
+
+```text
+FastAPI health / capabilities / sources / companies / nodes / ask /
+evaluation / theses / dashboard / reports routes
+typed Next.js API clients and Server Actions
+Source manual add, explicit extraction, and idempotent search indexing
+Company and directional node graph views
+Ask answer / citations / missing information / Why This Answer UI
+stored evaluation run and expected-vs-actual drill-down
+per-assumption evidence and missing-evidence view
+deterministic WeeklyReport model, migration, generator, and page
+loading / empty / error / responsive states
+architecture, demo script, resume bullets, README
+```
+
+仍保留給使用者逐步理解與說明的 AI 核心：
+
+```text
+extraction prompt and structured tool schema
+evidence grounding and dedupe
+graph-guided retrieval query construction
+citation filtering and response composition
+evaluation matching / metrics limitations
+per-assumption impact mapping and evidence-state semantics
+```
+
+實際 provider 模式透過 read-only `GET /capabilities` 顯示。Ask、extraction 與
+`Index for search` 按鈕明確顯示 configured provider；只有按鈕提交會觸發
+action，page load 永不呼叫 provider。FastAPI provider routes 仍要求
+confirmation header。
+
+### 2026-07-28 Real-provider Acceptance Checkpoint
+
+使用者手動貼入一篇產業週報後，已走完真實 provider 路徑：
+
+```text
+real Claude extraction
+-> 8 raw signals
+-> grounding / dedupe
+-> 7 persisted ExtractedSignal rows
+-> explicit Voyage document embedding, 1024 dimensions
+-> pgvector query retrieval
+-> Claude Ask with local citations
+```
+
+這次驗收另外確認：
+
+```text
+Source detail 顯示 not_indexed / partial / indexed 與 chunk counts
+重複 indexing 只處理缺少 embedding 的 chunks
+Signal card 顯示 Company / SupplyChainNode 名稱而不只 ID
+Answer 使用安全 Markdown renderer，不執行 raw HTML
+複合問題可回答 corpus 內的訂單能見度
+今日股價與最新月營收因 corpus 不足而明確 abstain
+系統沒有使用 web search
+```
+
+最初 `ANTHROPIC_MAX_TOKENS=1200` 的測試揭露 false-success 風險：Claude 因
+`max_tokens` 截斷時，部分 tool input 仍可能被解析。修正後：
+
+```text
+default max tokens = 4096
+success requires response.stop_reason == "tool_use"
+max_tokens and every non-tool_use stop reason fail the ExtractionRun
+failed run still persists input/output token usage and error detail
+```
+
+驗收時 backend test suite 為 29 passed；Week 8 changed-file Ruff、frontend
+lint 與 production build 皆通過。全 backend Ruff 仍包含既有歷史檔案的 lint
+debt，不列為本次 Week 8 regression。
+
+### 2026-07-28 MVP Closure Record
+
+八週 MVP 到此收尾。這個 checkpoint 代表功能、教學與 portfolio 文件完成，
+不是 production launch approval。
+
+關閉前保留以下環境與重現邊界：
+
+```text
+real-provider smoke 的產業週報、Source ID、Run ID 與 embeddings
+只存在目前本機 PostgreSQL，不是 migration 或 seed fixture
+
+API keys 只應保留在 ignored .env，不得寫入文件或 Git
+
+重新建立資料庫後，必須手動加入 source、執行 extraction，
+再按 Index for search，才能重現該次真實 Ask 路徑
+```
+
+Frontend 的最後一次 `npm audit --omit=dev` 回報 production dependency tree
+仍有 3 個 high-severity transitive advisories。沒有執行 `npm audit fix --force`，
+因為建議修復會造成破壞性的 Next.js 版本變更。正式部署前必須重新 audit 並以
+相容的 dependency upgrade 處理。
+
+八週後仍明確 deferred：
+
+```text
+authentication / authorization / production hardening
+automated source acquisition and web search
+counterevidence workflow and human review
+CompanyAlias / fuzzy entity resolution
+deterministic per-subquestion retrieval
+exact-substring validation for model-written citation excerpts
+source-backed bounded multi-hop traversal
+overall thesis verdict, score, buy/sell, or target price
+```
+
 ### Product-MVP Naming Boundary
 
 完成 Week 8 代表：
@@ -76,9 +185,10 @@ closed-corpus engineering MVP
 portfolio integration demo
 ```
 
-它仍不代表已完成 real-world product validation。目前 corpus 是預先人工選定，
-persisted `ThesisImpact` 是 Mock fixture，real-provider smoke 也只 mapping 一筆
-預選 signal。
+它仍不代表已完成 real-world product validation。目前大部分 corpus 是預先人工
+選定，persisted `ThesisImpact` 是 Mock fixture。Real-provider smoke 已涵蓋一篇
+手動加入的產業週報、真實 extraction / embedding / Ask 與部分問題 abstention，
+但沒有驗證自動 primary-source acquisition 或 counterevidence workflow。
 
 在 Post-Week 8 完成至少一個包含 external primary-source acquisition、
 counterevidence、source snapshot、run provenance 與 human review 的 bounded
@@ -162,7 +272,8 @@ archived
 ### 3. Real LLM 必須由使用者明確觸發
 
 Page load、route change、dashboard refresh 不得自動呼叫付費 LLM。開發與 demo
-預設使用 stored results、read-only endpoints 或 mock provider。
+預設使用 stored results、read-only endpoints 或 mock provider。Embedding 也是
+provider action：只有使用者按下 `Index for search` 才能建立缺少的 vectors。
 
 ### 4. Source traceability 不能被 UI 隱藏
 
@@ -255,6 +366,17 @@ evidence_text and source link
 第一版只支援 manual metadata、pasted text、URL + selected excerpt，不做 crawler。
 Extraction 必須由使用者按下明確 action，不能在 page load 自動執行。
 
+Indexing 也是獨立 action：
+
+```text
+SourceDocument text
+-> create missing DocumentChunk rows
+-> embed only chunks without vectors
+-> persist pgvector embedding
+```
+
+Source detail page load 只計算 index status，不呼叫 embedding provider。
+
 核心觀念：
 
 ```text
@@ -316,6 +438,18 @@ chunk IDs and previews
 
 這是 system trace，不是 chain-of-thought。Citation URL 為空時，仍應透過
 `source_document_id` 連回本地 source detail。
+
+目前 Ask 是 closed-corpus RAG：
+
+```text
+one question submission
+-> one query embedding
+-> one top-k retrieval set
+-> one grounded LLM response
+```
+
+複合問題可以由 LLM 排版成多段回答，但尚未逐題拆分並各自 retrieval。Corpus
+沒有的即時資訊要列入 missing information，不能自動上網或用模型記憶補答。
 
 ### Step 6 — Evaluation Dashboard
 
@@ -558,7 +692,8 @@ resume bullet wording
 能解釋 evaluation dashboard 的分母與限制
 能解釋 missing evidence 不等於 weaken
 能解釋 workflow status 不等於 AI verdict
-能指出哪些 actions 會產生 LLM 費用
+能指出 Ask / extraction 會產生 LLM 費用，indexing 會產生 embedding 費用
+能解釋 stop_reason 為何是 structured extraction 的完成條件
 能在 3–5 分鐘內講完問題、架構與 tradeoffs
 ```
 
@@ -571,6 +706,9 @@ response-schema validation
 404 / validation error behavior
 read endpoints do not mutate data
 Ask automated tests use mock provider
+source indexing is explicit and idempotent
+Claude max_tokens completion is rejected
+failed ExtractionRun persists usage and error
 thesis endpoint preserves derived evidence states
 evaluation endpoint returns stored metrics
 page-load endpoints never call a real LLM
@@ -599,6 +737,16 @@ no unexpected real LLM call
 all citations/source links resolve
 ```
 
+仍需誠實揭露的 hardening：
+
+```text
+citation IDs 已限制為 retrieved records
+model-written citation excerpt 尚未強制驗證為 chunk 的 exact substring
+compound questions 尚未逐題 decomposition / retrieval
+CompanyAlias / fuzzy entity resolution 尚未實作
+Ask 不包含 web search
+```
+
 ## 建議的小步驟順序
 
 ```text
@@ -607,17 +755,18 @@ all citations/source links resolve
 3. source detail endpoint and signal table
 4. manual source-create endpoint and form
 5. explicit extraction action
-6. company detail endpoint and page
-7. node detail endpoint and page
-8. Ask endpoint and answer card
-9. Why This Answer panel
-10. evaluation endpoint and dashboard
-11. thesis evidence endpoint and page
-12. dashboard summary endpoint and page
-13. deterministic WeeklyReport and page
-14. loading / empty / error / responsive polish
-15. architecture doc and demo script
-16. README and resume bullets
+6. explicit idempotent source-index action
+7. company detail endpoint and page
+8. node detail endpoint and page
+9. Ask endpoint and answer card
+10. Why This Answer panel
+11. evaluation endpoint and dashboard
+12. thesis evidence endpoint and page
+13. dashboard summary endpoint and page
+14. deterministic WeeklyReport and page
+15. loading / empty / error / responsive polish
+16. architecture doc and demo script
+17. README and resume bullets
 ```
 
 每完成一個 endpoint 先以 backend test 或 curl 驗證；每完成一個 page 先驗證 API
@@ -658,6 +807,7 @@ API read models 可以新增 Pydantic response classes，但 UI convenience fiel
 ```text
 可以手動新增 real SourceDocument
 可以查看 source 與 linked ExtractedSignal
+可以明確觸發並查看 source search-index status
 可以查看 company exposure 與 node relations
 可以看到 cited AskResponse 與 system trace
 可以查看 stored evaluation metrics 與 failures

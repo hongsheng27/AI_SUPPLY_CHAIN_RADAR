@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #f1efe8;
+  --panel: #fbfaf5;
+  --ink: #1c2a23;
+  --muted: #68736d;
+  --line: #d8dbd3;
+  --accent: #a6ee59;
+  --accent-strong: #4a7941;
+  --support: #2d7252;
+  --weaken: #a94f3f;
+  --missing: #a36c16;
+  --source: #356b8d;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-support: var(--support);
+  --color-weaken: var(--weaken);
+  --color-missing: var(--missing);
+  --color-source: var(--source);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--canvas);
+  scroll-padding-top: 5rem;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(166, 238, 89, 0.45);
+  color: var(--ink);
+}
+
+.radar-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+.eyebrow {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.semantic-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.semantic-chip--support {
+  border-color: rgba(45, 114, 82, 0.2);
+  background: rgba(45, 114, 82, 0.09);
+  color: var(--support);
+}
+
+.semantic-chip--source {
+  border-color: rgba(53, 107, 141, 0.2);
+  background: rgba(53, 107, 141, 0.09);
+  color: var(--source);
+}
+
+.semantic-chip--missing {
+  border-color: rgba(163, 108, 22, 0.22);
+  background: rgba(163, 108, 22, 0.1);
+  color: var(--missing);
+}
