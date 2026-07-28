@@ -1834,6 +1834,99 @@ Complete AI application project with data pipeline, graph-guided RAG, evaluation
 
 ---
 
+## 10.5 Post-Week 8 Roadmap — Week 9-10 Functional MVP (Confirmed 2026-07-28)
+
+> Context: Weeks 1-8 are complete, but the product owner judged the result an
+> engineering integration demo rather than a functional MVP: part of the corpus
+> was placeholder-grade, and the Week 7 thesis flow used hand-written seeds and
+> a single manually mapped signal (see `docs/future-iterations.md` §1.1).
+>
+> Decision: complete the FUNCTIONAL loop first on real subscription research
+> notes (定錨產業筆記 reports). Accuracy may be poor; features must be complete.
+> Evaluation expansion, entity resolution, Prompt v2, and web research stay
+> deferred until after Week 10.
+>
+> Detailed plans: `docs/learning/week-09.md` and `docs/learning/week-10.md`.
+> No SSOT schema change is required or permitted in these two weeks.
+
+### Week 9 — Real Anchor-Corpus Batch Pipeline
+
+Goal:
+
+```text
+Replace the sample corpus with a batch of real 定錨 reports and make
+multi-file upload -> batch extraction -> batch indexing -> RAG ask
+a complete flow in the product UI.
+```
+
+Build:
+
+```text
+Corpus/copyright boundary: full texts live in git-ignored backend/app/data/corpus/;
+  the tracked sources folder holds only short attributed excerpts (done 2026-07-28,
+  including removing 2493.txt from git history)
+定錨 metadata conventions (industry_report / zh_tw / taiwan / source URL)
+Multi-file upload UI creating one SourceDocument per file
+POST /sources/extract-all and /sources/index-all as explicit provider actions
+  with per-file failure isolation and idempotent re-runs
+Seed expansion for 定錨-covered companies (揚博, 臻鼎-KY, 勝宏, Ibiden, 南電, 景碩...)
+Chinese-corpus sanity checks for chunking, embedding, and verbatim grounding
+```
+
+Completion criteria:
+
+```text
+>= 15 real 定錨 reports uploaded from the local corpus folder, batch-extracted
+(one ExtractionRun per file, failures isolated), batch-indexed, and answerable
+in Chinese through Ask with citations that link back to source detail.
+```
+
+### Week 10 — Thesis End-to-End: Narrative -> Decompose -> Confirm -> Batch Evidence
+
+Goal:
+
+```text
+Upgrade the Week 7 seed-and-script thesis flow into a complete UI workflow:
+paste a raw narrative -> AI decomposes it into draft assumptions -> user
+confirms -> batch-map the whole corpus -> per-assumption evidence and gaps.
+```
+
+Build:
+
+```text
+decompose_narrative prompt + tool schema (core AI logic, user-typed)
+POST /theses (store raw_narrative, status=draft)
+POST /theses/{id}/decompose (explicit provider action, writes draft assumptions)
+POST /theses/{id}/confirm (user workflow action only, draft -> confirmed)
+POST /theses/{id}/map-evidence: batch mapping over all signals x assumptions,
+  reusing the existing single-pair service, duplicate check, and
+  application-computed graph_distance, with cost estimation before real runs
+Thesis UI: narrative form, decomposition review, evidence + missing-gap report
+Honest debt note: decomposition/mapping run provenance stays deferred
+```
+
+Completion criteria:
+
+```text
+A real 定錨-based narrative pasted in the UI produces confirmed assumptions,
+batch evidence mapping completes over the corpus (mock end-to-end; one real
+Claude run executed by the user), and thesis detail shows per-assumption
+support / weaken / mixed / missing with no overall verdict anywhere.
+```
+
+### Boundaries Kept
+
+```text
+No AI overall thesis verdict (SSOT v0.4 hard boundary)
+No web research or external acquisition (future-iterations Iteration 3)
+No SSOT schema changes; integer IDs and known schema debt stay as-is
+No evaluation expansion in these two weeks (resumes after Week 10:
+  20+ golden cases, citation coverage, Prompt v1 -> v2 comparison,
+  then the resume XX% numbers and the LinkedIn post)
+```
+
+---
+
 ## 11. Agent Operating Rules
 
 Future agents working on this project must follow these rules.
@@ -2057,6 +2150,27 @@ The project is resume-ready when it can demonstrate:
 9. The README explains architecture and tradeoffs.
 10. A 3–5 minute demo can clearly show product value and technical depth.
 ```
+
+### Post-Week 8 Functional-MVP Addendum (2026-07-28)
+
+The Week 1-8 checklist above is complete, but the project is only a functional
+MVP when it also demonstrates, on real subscription research notes:
+
+```text
+11. A user can batch-upload many real 定錨 reports and run one-click batch
+    extraction and indexing with per-file failure isolation.
+12. Ask answers Chinese questions over that real corpus with citations.
+13. A user can paste a raw narrative, review and confirm AI-decomposed
+    assumptions, and batch-map the corpus to them.
+14. Thesis detail shows per-assumption support / weaken / mixed / missing —
+    still with no AI overall verdict.
+15. No copyrighted full text is tracked in git; the public repo carries only
+    short attributed excerpts and metadata.
+```
+
+Accuracy quality is explicitly NOT part of this functional definition; it is
+addressed by the deferred evaluation track (20+ cases, citation coverage,
+Prompt v1 -> v2) after Week 10.
 
 ---
 
