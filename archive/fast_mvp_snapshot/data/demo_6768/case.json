@@ -1,7 +1,0 @@
-{
-  "target_company": "6768 志強-KY",
-  "report_title": "6768 志強-KY 供應鏈研究報告",
-  "description": "以志強-KY 為 demo，觀察國際運動品牌端需求、庫存與訂單訊號。",
-  "watch_brands": ["Adidas", "Brooks", "Asics", "Nike"],
-  "industry_focus": ["running shoes", "footwear", "sportswear supply chain"]
-}
