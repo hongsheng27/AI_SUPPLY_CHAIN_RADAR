@@ -11,8 +11,16 @@ function evidenceClass(state: string) {
   if (state === "supported_by_current_evidence")
     return "semantic-chip--support";
   if (state === "challenged_by_current_evidence")
-    return "border-weaken/20 bg-weaken/8 text-weaken";
+    return "semantic-chip--weaken";
+  if (state === "mixed_evidence") return "semantic-chip--mixed";
+  if (state === "inconclusive_evidence") return "semantic-chip--neutral";
   return "semantic-chip--missing";
+}
+
+function impactClass(impact: string) {
+  if (impact === "support") return "semantic-chip--support";
+  if (impact === "weaken") return "semantic-chip--weaken";
+  return "semantic-chip--neutral";
 }
 
 export default async function ThesisDetailPage(
@@ -54,6 +62,14 @@ export default async function ThesisDetailPage(
         {thesis.boundary_note}
       </div>
 
+      <div className="mt-4 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
+        Design sample: this thesis and its assumptions are hand-seeded rows, and
+        any persisted impact was produced by a mock provider fixture. The
+        narrative → decomposition → batch evidence-mapping loop is fully
+        designed (docs/learning/week-10.md) but not implemented; the project is
+        paused at the Week 9 baseline.
+      </div>
+
       <section className="mt-8 space-y-5">
         {thesis.assumptions.map((assumption, index) => (
           <article
@@ -83,7 +99,9 @@ export default async function ThesisDetailPage(
                 {assumption.impacts.map((impact) => (
                   <div key={impact.id}>
                     <div className="flex flex-wrap gap-2 text-xs">
-                      <span className="semantic-chip semantic-chip--support">
+                      <span
+                        className={`semantic-chip ${impactClass(impact.impact)}`}
+                      >
                         {impact.impact}
                       </span>
                       <span className="semantic-chip semantic-chip--source">
