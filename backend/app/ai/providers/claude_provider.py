@@ -10,9 +10,6 @@ class ClaudeProvider(LLMProvider):
     def __init__(self, *, model: str | None = None) -> None:
         self.model = model or os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
         self.max_tokens = int(os.environ.get("ANTHROPIC_MAX_TOKENS", "16384"))
-        self.temperature = float(os.environ.get("ANTHROPIC_TEMPERATURE", "1"))
-        if not 0 <= self.temperature <= 1:
-            raise ValueError("ANTHROPIC_TEMPERATURE must be between 0 and 1.")
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if not api_key:
             raise RuntimeError("ANTHROPIC_API_KEY is required to call Claude.")
@@ -33,7 +30,6 @@ class ClaudeProvider(LLMProvider):
         response = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
-            temperature=self.temperature,
             tools=[tool],
             tool_choice={"type": "tool", "name": tool_name},
             messages=[{"role": "user", "content": prompt}],

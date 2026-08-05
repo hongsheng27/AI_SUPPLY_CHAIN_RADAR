@@ -1498,12 +1498,17 @@ Both are pre-existing and outside the Week 10 scope.
 
 ```text
 14.6.1 ANTHROPIC_TEMPERATURE=0 would break every Claude call
-       claude_provider.py:13-15 reads ANTHROPIC_TEMPERATURE (default "1") and
-       :36 passes it unconditionally. Claude Sonnet 5 rejects non-default
-       sampling parameters with a 400. It works today only because 1 is the
-       default value. Setting 0 to make extraction more deterministic -- a very
-       natural thing to try -- would break all Claude calls.
-       Fix: pass the parameter only when it is non-default, or drop it.
+       [RESOLVED 2026-08-05] The temperature parameter and the
+       ANTHROPIC_TEMPERATURE env var were removed from claude_provider.py.
+       Claude Sonnet 5 rejects any non-default sampling parameter with a 400,
+       so no working non-default use of the env var existed; dropping the
+       parameter entirely is the documented migration path. run_evaluation.py
+       still records the field via getattr(provider, "temperature", None) and
+       now persists None, keeping past run parameters comparable.
+       Original record: claude_provider.py:13-15 read ANTHROPIC_TEMPERATURE
+       (default "1") and :36 passed it unconditionally; it worked only because
+       1 was the default value, and setting 0 to make extraction more
+       deterministic would have broken all Claude calls.
 
 14.6.2 Sonnet 5 thinks by default; thinking tokens bill as output
        claude_provider.py:33-40 does not pass `thinking`. On Claude Sonnet 5,
