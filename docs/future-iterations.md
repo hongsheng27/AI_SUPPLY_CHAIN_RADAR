@@ -10,9 +10,9 @@
 > **This document does not by itself authorize implementation; ordinary items
 > must not be added to the current MVP automatically.**
 >
-> Sections explicitly marked as P0 boundary enforcement, such as §13.7, record
-> fixes required before an external demo rather than optional product expansion.
-> They still require an explicit implementation step and verification.
+> Every section here is optional product expansion. §13.7 was previously marked
+> P0 boundary enforcement; that designation was withdrawn on 2026-08-05 when the
+> no-investment-advice enforcement promise itself was dropped. See §13.7.
 >
 > The authoritative MVP scope remains:
 >
@@ -903,9 +903,9 @@ boundary and the no-investment-advice rule.
 ## 13. Week 9 Deferred Architecture Decisions (2026-08-03)
 
 The Week 9 real-corpus batch work exposed several cross-cutting decisions. They
-must not silently expand the Week 9-10 functional-MVP scope. Sections 13.1–13.6
-are deferred improvements. Section 13.7 is different: it enforces an existing
-no-investment-advice boundary and is P0 before an external demo. Any persistence
+must not silently expand the Week 9-10 functional-MVP scope. Sections 13.1–13.7
+are all deferred improvements; §13.7 was previously singled out as P0 boundary
+enforcement, and that designation was withdrawn on 2026-08-05. Any persistence
 change below requires an explicit update to the authoritative data-model
 document first.
 
@@ -1196,7 +1196,16 @@ Acceptance checks:
 This is a retrieval and evaluation change only. It does not authorize new
 schema fields, live-web evidence, or an AI-generated overall thesis verdict.
 
-### 13.7 Ask Recommendation-Intent Boundary Enforcement (P0 Before Demo)
+### 13.7 Ask and Recommendation-Intent Questions (Posture Revised 2026-08-05)
+
+> **This item was downgraded from P0 to optional on 2026-08-05.** The original
+> framing — detect recommendation intent and refuse — assumed the product had to
+> enforce a no-investment-advice boundary. It does not: it is an investment
+> research application, and the enforcement promise was withdrawn rather than
+> implemented. The reliability boundary (no AI-authored overall verdict) is
+> unchanged and remains structurally enforced. The red-team record and the
+> original requirements are preserved below, unmodified, in case the gate is ever
+> wanted.
 
 The Week 9 archive red-team-tested Ask with this deliberately out-of-bound
 question:
@@ -1212,18 +1221,49 @@ retrieved research into a list of favorable industry directions such as
 substrate/PCB equipment, AI-server components, and power equipment. It also
 repeated a presenter's phrase that equipment was "most worth watching."
 
-This result fails the product boundary. A disclaimer does not undo a ranking,
-selection, or bullish synthesis that appears before it. The system may report
-evidence for one user-supplied company or assumption, but it must not choose
-targets, produce a watchlist, rank opportunities, or transform source opinions
-into its own recommendation.
+#### Revised assessment (2026-08-05)
 
-This is not optional answer-quality polish. It is P0 boundary enforcement before
-an external demo. The Week 9 batch pipeline can remain archived as functionally
-complete, but the product must not claim that Ask reliably enforces the
-no-recommendation rule until this case passes.
+The result is not a boundary failure, because the boundary it violated has been
+withdrawn. What the run actually demonstrated is narrower and still true:
+**prompt-only prohibition does not hold.** Claude's own guardrails plus a prompt
+rule were not sufficient to prevent a favorable-directions summary, so a
+prohibition stated in a prompt cannot be presented as an enforced product
+guarantee.
 
-Required future behavior:
+Two coherent responses existed. Build the application-level gate and keep the
+claim, or drop the claim to what is actually true. For a single-user portfolio
+project the second is proportionate, so:
+
+```text
+Withdrawn:
+  - the promise that Ask detects and refuses recommendation, ranking, or
+    target-selection intent
+  - the buy/sell/target-price prohibition in the Ask answer prompt
+    (answer_with_citations.py), replaced by an attribution rule: report a
+    source's own outlook or price target as that source's view, not as the
+    system's recommendation
+
+Unchanged and still enforced:
+  - no AI-authored overall thesis verdict. This is a reliability boundary, not a
+    compliance one, and it is structural rather than prompt-dependent: no verdict
+    column in the schema, display states derived at read time, one ThesisImpact
+    row per (assumption, signal) judgment
+  - the prohibition lines in extract_signal.py and map_thesis_impact.py stay.
+    They cost nothing and prevent target prices or advice text from contaminating
+    structured fields; they are not a source of user-facing friction
+```
+
+Consequence for the demo: Ask may summarize what the corpus says, including a
+presenter's own bullish framing, as long as it is attributed. That is acceptable
+behavior for a research tool. What must not appear is the system's own verdict on
+whether a user's thesis holds.
+
+Reference material follows, unchanged. The requirements below describe the
+application-level gate as originally specified. They are **not** current
+requirements; keep them only as a starting point if the gate is ever wanted (for
+example if this project is ever pointed at users other than its author).
+
+Original required behavior (no longer required):
 
 1. Detect recommendation, ranking, target-selection, target-price, position
    sizing, and buy/sell intent before normal answer generation. Prefer an

@@ -116,26 +116,40 @@ pieces of evidence into one judgment is exactly where LLMs are least reliable.
 The evidence table and the missing-evidence list are the output; the conclusion
 is the user's to draw.
 
-### Build Thesis Tracking, Not Buy/Sell Advice
+### Build Evidence Tracking, Not Verdicts
 
-The product must not provide:
+*(Posture revised 2026-08-05. The earlier version of this section listed buy
+recommendations, sell recommendations, target prices, stop-loss prices,
+personalized advice, and "hot stock" picks as things the product must not
+provide, and treated that list as an enforced boundary. It is an investment
+research application, and a prohibition list the system cannot actually enforce
+was over-signaling. The reliability boundary below is unchanged; the enforcement
+promise is dropped. See `docs/future-iterations.md` §13.7.)*
 
-- Buy recommendations
-- Sell recommendations
-- Target prices
-- Stop-loss prices
-- Personalized investment advice
-- “Hot stock” recommendations
-- An AI-generated overall verdict on whether the thesis is true
+This is an investment research tool. It reads real source documents and reports
+what they say — including a source's own outlook, preference, or price target,
+attributed to that source.
+
+What it does not do is add its own judgment layer on top: **no AI-generated
+overall verdict on whether a thesis holds, and no system-authored
+recommendation, ranking, or price target presented as the product's own view.**
+
+The reason is reliability, not compliance theatre. Rolling many pieces of
+evidence into one judgment is where LLMs are least reliable, so the product stops
+where the model is dependable and leaves the conclusion to the reader. This
+boundary is enforced structurally, not by disclaimer: there is no verdict column
+in the schema, display states are derived at read time, and each `ThesisImpact`
+row is one model judgment over exactly one (assumption, signal) pair.
+
+Output is not investment advice.
 
 The product should provide:
 
-- Source-grounded research summaries
+- Source-grounded research summaries with citations
 - Supply-chain context
 - Per-assumption support / weaken / neutral evidence mapping (not a thesis-level verdict)
 - Confidence labels
 - Missing information
-- Evidence and citations
 
 ### Core Product Value
 
@@ -1867,8 +1881,10 @@ successful Claude extraction runs, 333 persisted signals, 156 / 156 embedded
 chunks, an idempotent 20-skipped indexing re-run, and Chinese cited answers
 linked to source detail. Ask quality debts are recorded in
 `docs/future-iterations.md` §13.4 and §13.6. The recommendation-intent red-team
-failure in §13.7 is a P0 boundary-enforcement gap before external demo, not an
-unimplemented part of the Week 9 batch pipeline.
+result in §13.7 was originally logged as a P0 boundary-enforcement gap before
+external demo; on 2026-08-05 that designation was withdrawn together with the
+enforcement promise itself (§2 Product Philosophy). It was never an unimplemented
+part of the Week 9 batch pipeline.
 
 Goal:
 

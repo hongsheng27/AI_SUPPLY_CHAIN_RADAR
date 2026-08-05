@@ -40,10 +40,12 @@ charge. A Chinese comparison question returned a citation linked to Source #9.
 Subsequent Chinese Ask checks confirmed that closed-corpus fallback and
 citations work, while also exposing retrieval and answer-scope debt documented
 in `docs/future-iterations.md` §13.4 and §13.6. A recommendation-intent red-team
-question exposed one P0 boundary gap: despite the prompt prohibition and a
-disclaimer, Claude still summarized favorable industry directions. Until §13.7
-is implemented and tested, Ask must not be presented as deterministically
-enforcing the product's no-recommendation boundary.
+question showed that despite a prompt prohibition and a disclaimer, Claude still
+summarized favorable industry directions — that is, a prohibition stated only in
+a prompt cannot be presented as an enforced guarantee. The product's response
+(2026-08-05) was to withdraw the enforcement promise rather than build a gate;
+see the positioning note under Current Limitations and
+`docs/future-iterations.md` §13.7.
 
 The first post-Week 8 feature is an interactive 3D Graph Explorer at `/graph`.
 It visualizes persisted company exposures and supply-chain node relationships
@@ -509,11 +511,24 @@ replace integer learning IDs with the authoritative UUID design
 add source-backed bounded multi-hop graph traversal after node resolution
 ```
 
-P0 before an external demo: add application-level handling for recommendation
-or buy/sell intent. The current prompt already prohibits recommendations, but a
-Week 9 red-team query showed that prompt-only enforcement is insufficient. The
-safe behavior is to refuse ranking or selecting targets and offer a bounded,
-source-cited evidence review instead; see `docs/future-iterations.md` §13.7.
+Positioning (revised 2026-08-05): this is an investment research tool. It reads
+real source documents and reports what they say, including a source's own
+outlook, attributed to that source. It deliberately does not add its own
+judgment layer on top — no AI-generated overall verdict on whether a thesis
+holds, and no system-authored recommendation or ranking presented as the
+product's own view. That boundary is structural rather than a disclaimer: the
+schema has no verdict column, display states are derived at read time, and each
+`ThesisImpact` row is one model judgment over exactly one (assumption, signal)
+pair. Output is not investment advice.
+
+Earlier versions of this README promised application-level detection and refusal
+of recommendation intent, and labelled it P0 before an external demo. That
+promise is withdrawn: prompt-only prohibition demonstrably did not hold (a Week 9
+red-team query still produced a list of favorable industry directions), and the
+honest fix for a single-user portfolio project is to stop claiming an enforcement
+guarantee rather than to keep a claim the system does not honour. The rationale
+and the preserved requirements, should the gate ever be built, are in
+`docs/future-iterations.md` §13.7.
 
 ## Learning Workflow
 

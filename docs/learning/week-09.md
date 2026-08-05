@@ -132,6 +132,13 @@ Week 9 已完成並通過使用者觸發的真實 provider 驗收：
 因此，Week 9 的 ingestion／extraction／indexing／citation 功能驗收完成；Ask
 回答精度債可延後評估，但投資推薦意圖的 P0 guardrail 不得被描述為已落實。
 
+> **後續修訂（2026-08-05）：** 上面第 4 點的觀察仍然成立（prompt-only 禁令
+> 攔不住），但「demo 前必須修正的 P0」這個定性已撤銷。產品定位改為：這是投資
+> 研究工具，會如實轉述來源觀點並標註出處，但不加上自己的判斷層 —— 不產生
+> AI 撰寫的整體 thesis verdict。撤銷的是「系統會偵測並拒答推薦意圖」這個
+> 承諾，不是可靠性邊界。詳見 plan §2 與 `docs/future-iterations.md` §13.7。
+> 本節其餘文字保留為當時的驗收紀錄，不改寫。
+
 完成項目：
 
 - 完整全文只留在 git-ignored `backend/app/data/corpus/`；tracked sources 只保留
