@@ -1861,10 +1861,14 @@ Complete AI application project with data pipeline, graph-guided RAG, evaluation
 
 ### Week 9 — Real Anchor-Corpus Batch Pipeline
 
-Status: **Complete (2026-08-05).** The local acceptance run verified 20 real
-sources, 20 latest successful Claude extraction runs, 333 persisted signals,
-156 / 156 embedded chunks, an idempotent 20-skipped indexing re-run, and a
-Chinese cited answer linked to source detail.
+Status: **Functional pipeline complete and archived (2026-08-05).** Baseline
+commit: `35e4983`. The local acceptance run verified 20 real sources, 20 latest
+successful Claude extraction runs, 333 persisted signals, 156 / 156 embedded
+chunks, an idempotent 20-skipped indexing re-run, and Chinese cited answers
+linked to source detail. Ask quality debts are recorded in
+`docs/future-iterations.md` §13.4 and §13.6. The recommendation-intent red-team
+failure in §13.7 is a P0 boundary-enforcement gap before external demo, not an
+unimplemented part of the Week 9 batch pipeline.
 
 Goal:
 
@@ -1878,8 +1882,9 @@ Build:
 
 ```text
 Corpus/copyright boundary: full texts live in git-ignored backend/app/data/corpus/;
-  the tracked sources folder holds only short attributed excerpts (done 2026-07-28,
-  including removing 2493.txt from git history)
+  the currently tracked sources folder holds only short attributed excerpts;
+  local 2493.txt is ignored rather than tracked (historical commits, if any,
+  require a separate history audit/rewrite and are not changed by gitignore)
 定錨 metadata conventions (industry_report / zh_tw / taiwan / source URL)
 Multi-file upload UI creating one SourceDocument per file
 POST /sources/extract-all and /sources/index-all as explicit provider actions

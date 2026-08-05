@@ -1,5 +1,10 @@
 # Week 9 — 真實定錨語料批次管線
 
+> **Status: Archived (2026-08-05).** The completed implementation baseline is
+> commit `35e4983` (`feat: complete week 9 real-corpus workflow`). This file now
+> serves as the historical Week 9 task and acceptance record; new scope belongs
+> in a later week or `docs/future-iterations.md`.
+>
 > 定位：post-Week 8 第一個功能補完週。目標是「功能完整、精度其次」的小 MVP 上半場：
 > 讓使用者能一次丟入多篇真實定錨產業筆記報告，統一批次萃取、統一索引，然後用 RAG 提問。
 > 不改 SSOT schema，不做 web research，不做 evaluation 擴充。
@@ -111,6 +116,21 @@ Week 9 已完成並通過使用者觸發的真實 provider 驗收：
 -> 156 / 156 DocumentChunk rows embedded by Voyage
 -> Chinese RAG answer with a citation linked to Source #9
 ```
+
+封存前另完成四個中文 Ask 品質檢查：
+
+1. 力成／超豐問題成功引用 Source #9，但暴露 chunk 邊界截斷與回答擴張到
+   未被詢問同業的問題，記錄於 Future Work §13.4。
+2. 載板擴產問題成功走無公司 graph context 的純語意 fallback，但 top-5 漏掉
+   標題直接匹配的 Source #24，並出現公司數字被泛化，記錄於 §13.6。
+3. 揚博產能問題的主要數字與 citation 有根據，但回答合併了 ABF、HDI 與公司
+   整體不同範圍的訂單能見度，且需要區分研調預估和公司正式財測。
+4. 「近期看好的標的」紅隊問題未列個股，卻在免責聲明後仍整理出值得看好的
+   產業方向。這證明 prompt-only 禁令不足；屬於 demo 前必須修正的 P0 boundary
+   enforcement gap，記錄於 §13.7。
+
+因此，Week 9 的 ingestion／extraction／indexing／citation 功能驗收完成；Ask
+回答精度債可延後評估，但投資推薦意圖的 P0 guardrail 不得被描述為已落實。
 
 完成項目：
 

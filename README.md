@@ -25,6 +25,14 @@ signals, and 156 / 156 chunks with embeddings. Re-selecting all sources for
 indexing returned 0 succeeded, 0 failed, and 20 skipped without another Voyage
 charge. A Chinese comparison question returned a citation linked to Source #9.
 
+Subsequent Chinese Ask checks confirmed that closed-corpus fallback and
+citations work, while also exposing retrieval and answer-scope debt documented
+in `docs/future-iterations.md` §13.4 and §13.6. A recommendation-intent red-team
+question exposed one P0 boundary gap: despite the prompt prohibition and a
+disclaimer, Claude still summarized favorable industry directions. Until §13.7
+is implemented and tested, Ask must not be presented as deterministically
+enforcing the product's no-recommendation boundary.
+
 The first post-Week 8 feature is an interactive 3D Graph Explorer at `/graph`.
 It visualizes persisted company exposures and supply-chain node relationships
 with mouse rotation, zoom, node dragging, filters, and a record inspector. Its
@@ -486,6 +494,12 @@ align seeded graph relation_type / exposure_type values with the authoritative e
 replace integer learning IDs with the authoritative UUID design
 add source-backed bounded multi-hop graph traversal after node resolution
 ```
+
+P0 before an external demo: add application-level handling for recommendation
+or buy/sell intent. The current prompt already prohibits recommendations, but a
+Week 9 red-team query showed that prompt-only enforcement is insufficient. The
+safe behavior is to refuse ranking or selecting targets and offer a bounded,
+source-cited evidence review instead; see `docs/future-iterations.md` §13.7.
 
 ## Learning Workflow
 
