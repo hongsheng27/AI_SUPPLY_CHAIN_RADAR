@@ -1255,3 +1255,227 @@ Acceptance checks:
 No schema change is required for the minimum fix. If a future implementation
 uses an LLM intent classifier, its output must be a Pydantic-validated enum and
 the refusal decision must remain explicit and testable.
+
+---
+
+## 14. Thesis Evidence Mapping: Candidate Generation (2026-08-05)
+
+This section records the architecture argument behind the Week 10 candidate
+strategy. The decisions themselves live in `docs/learning/week-10.md` §2.5; this
+section holds the derivation, which is too long for the task book.
+
+Context: the original Week 10 plan specified "all ExtractedSignal rows are
+candidates" as a deliberately simple v1. A design review on 2026-08-05 replaced
+it, because the exhaustive shape is not merely expensive — it makes the product
+unusable at product scale and, paradoxically, makes `missing` less honest rather
+than more.
+
+### 14.1 The problem is a sparse matrix, not an enumeration
+
+Stripped of product language, thesis evidence mapping fills an
+`|assumption| x |signal|` matrix whose cells are support / weaken / neutral /
+unrelated. The matrix is extremely sparse:
+
+```text
+4 assumptions x 333 signals            = 1,332 cells
+directional cells (support or weaken)  = roughly 3-15 per assumption, 12-60 total
+=> 96-99% of cells are neutral or unrelated
+
+Exhaustive scanning pays to evaluate 1,332 cells in order to find a few dozen.
+```
+
+"Do not evaluate every cell; evaluate only the cells that might be non-empty" is
+a solved problem shape. Entity resolution calls the cheap first pass *blocking*;
+nearest-neighbour search, deduplication, and citation matching all use the same
+two-stage structure:
+
+```text
+candidate generation (cheap, high recall, no expensive model)
+  -> scoring (expensive model, candidates only)
+```
+
+The design rule that follows is the important one:
+
+> **Candidate generation needs high recall, not high precision.** Precision is
+> the scorer's job.
+
+A blocker that admits 80 candidates of which only 10 are directional is fine —
+it costs 70 extra LLM calls. The only unacceptable error is dropping a
+directional signal.
+
+The repository already contains a candidate generation layer: the Week 6 Ask
+pipeline. An assumption is structurally a question, and
+`assumption -> graph expansion -> pgvector retrieval` is the same shape as
+`question -> company detection -> graph expansion -> retrieval`. The exhaustive
+design re-solves retrieval by enumeration; the N x M blow-up is self-inflicted.
+
+### 14.2 Scale, measured against the current corpus
+
+Measured on 2026-08-05 (not estimated): one mapping call is **2,235 input
+tokens** (`count_tokens` against `claude-sonnet-5` with the real prompt and tool
+schema). The corpus holds 333 signals, 300 of which (90%) carry `node_id`, so
+graph-based candidate selection is viable. Salience is unusable as a filter:
+high 194 / medium 132 / low 7.
+
+Pricing at the time of writing: `claude-sonnet-5` at $2/M input and $10/M output
+through 2026-08-31, then $3/M and $15/M.
+
+| Scenario | Exhaustive | `retrieval_v1` |
+| --- | --- | --- |
+| 333 signals, add 1 assumption | 333 calls, ~$3 | ~50 calls, ~$0.5 |
+| 333 signals, 4 assumptions (first run) | 1,332 calls, $11-17 | ~80-320 calls, ~$1 |
+| 3,330 signals, new thesis with 5 assumptions | 16,650 calls, **$140-200, ~14 hours** | ~300 calls, **$3-5, minutes** |
+
+The last row is the breaking point. "Each new narrative a user writes costs
+$150" is not expensive; it is a product that cannot ship.
+
+The `(assumption, signal)` skip check means each pair is paid for exactly once,
+so *incremental* runs are cheap under either strategy (a new report adds roughly
+30 signals, i.e. ~120 calls at 4 assumptions). The unbounded direction is adding
+a *new assumption or thesis* over an accumulated corpus, because that scans the
+whole history.
+
+### 14.3 Exhaustive scanning makes `missing` less honest, not more
+
+The initial argument for exhaustive scanning was that it protects the meaning of
+`missing`: "the LLM examined every signal and none was directional." That
+argument holds only while the corpus is small.
+
+At product scale the exhaustive run does not complete — the user sees the cost
+estimate and abandons it, and the assumption stays `missing` forever. That state
+claims completeness it never had. A filtered scan whose rule and measured recall
+are published is the more honest of the two.
+
+The consequence is a naming requirement, not an optimisation:
+
+```text
+1. Candidate generation must be a named, versioned, recorded step.
+   full_scan is one strategy among others, not the absence of a strategy.
+2. UI and API wording must say "no evidence under candidate rule retrieval_v1",
+   never a bare "no evidence".
+```
+
+Once the step is named, choosing a strategy stops being an architecture decision
+and becomes a parameter — switchable, comparable, and honestly displayable. This
+does not increase code size: the batch service accepts a candidate provider, and
+`full_scan` and `retrieval_v1` are each one implementation.
+
+This also raises the priority of run tracking (§3.1 of the Week 10 task book and
+Iteration 1 here). A candidate selector without a scan ledger produces
+uninterpretable `missing` states: nobody can tell which signals an assumption
+was actually compared against. **The selector and the ledger must ship together.**
+
+### 14.4 Why judgment stays one pair per call
+
+Batching K signals into one call would decouple cost from corpus size entirely
+(|assumption| calls, ~$0.05). It is rejected for three reasons, the third being
+decisive:
+
+```text
+1. Judgments contaminate each other.
+   With K signals in one context the model weighs them against each other
+   ("the third says expansion was delayed, so the first is weaker evidence").
+   That is the multi-evidence synthesis the SSOT v0.4 changelog explicitly
+   names as unreliable and out of scope.
+
+2. Errors cannot be localised.
+   One call writes K rows. When row 2 is wrong, there is no way to separate a
+   prompt problem from interference by rows 1 and 7. Pairwise, each row maps to
+   one call over one explicit input and can be re-run in isolation.
+
+3. Incremental tracking loses clean semantics.
+   Adding signal D later:
+     pairwise -> one new call; existing rows untouched
+     batched  -> re-running may change prior judgments and costs full price;
+                 not re-running leaves D judged with D present and the older
+                 rows judged with D absent, so the rows share no common basis
+                 and cannot be displayed as one comparable set.
+   The "show what this batch changed" feature has no coherent meaning under
+   batched judgment.
+```
+
+Note that reasons 1 and 3 are independent of candidate selection. Filtering
+candidates does not compromise reliability; only changing the judgment unit does.
+
+### 14.5 Deferred items discovered during the Week 10 design review
+
+These do not block a Week 10 implementation and require no schema change unless
+stated.
+
+```text
+14.5.1 Assumption self-check as output fields (schema change; better than the
+       shipped approach)
+       The decomposition prompt teaches testability with worked positive and
+       negative examples plus an instruction to self-check each assumption
+       ("what text would support this, what would refute it — if either is
+       unimaginable, rewrite or drop the assumption"). That instruction is not
+       verifiable: the reasoning never appears in the output.
+       The stronger design adds two fields per assumption -- what supporting
+       evidence would look like, and what refuting evidence would look like.
+       Assumptions that cannot fill them are exposed immediately, and the user
+       can judge decomposition quality directly on the confirmation screen.
+       This requires two new ThesisAssumption columns, so it was excluded from
+       Week 10 under the no-schema-change rule. It is the preferred long-term
+       design, not a nice-to-have.
+
+14.5.2 ThesisImpact uniqueness
+       (thesis_id, assumption_id, signal_id) should be a database unique
+       constraint. The current app-level check does not protect against
+       concurrent writers. SSOT §7.3 does not define the constraint; §7.6 shows
+       the precedent on EvaluationResult. Single-user local operation does not
+       hit this.
+
+14.5.3 Mapping-direction evaluation
+       ThesisImpact directions (support / weaken / neutral / unclear) have no
+       golden cases; the evaluation harness covers extraction only. Until this
+       exists, neither the docs nor the resume may claim accuracy for the
+       evidence-mapping layer. Belongs with the deferred evaluation track
+       (20+ golden cases, citation coverage, Prompt v1 -> v2).
+
+14.5.4 PipelineRun granularity for batch mapping
+       Extraction has a natural run boundary (one document, one run). Batch
+       mapping does not, and the granularity question is unresolved:
+         a. one run per batch  -> what status when 300 pairs fail and 1,000 succeed?
+         b. one run per pair   -> the run table duplicates the impact table
+         c. one run per assumption -> a semantically odd half-batch
+       Ask has the same gap: cited RAG answers have no run record at all. This
+       is a systemic provenance gap that deserves one consistent design (use
+       SSOT §8.2 PipelineRun; do not invent DecompositionRun / MappingRun).
+
+14.5.5 Sampled recall measurement (unlocks a resume number)
+       Measure retrieval_v1 recall by exhaustively scanning 1-3 assumptions
+       ($3-9) and checking which directional signals the filter would have
+       dropped. Sampling is the standard method for blocker recall; exhaustive
+       measurement over every assumption adds nothing.
+       Without the number the claim is "designed candidate retrieval"; with it,
+       "candidate retrieval cut LLM calls by an order of magnitude at a measured
+       9x% recall".
+```
+
+### 14.6 Existing provider debts surfaced by the same review
+
+Both are pre-existing and outside the Week 10 scope.
+
+```text
+14.6.1 ANTHROPIC_TEMPERATURE=0 would break every Claude call
+       claude_provider.py:13-15 reads ANTHROPIC_TEMPERATURE (default "1") and
+       :36 passes it unconditionally. Claude Sonnet 5 rejects non-default
+       sampling parameters with a 400. It works today only because 1 is the
+       default value. Setting 0 to make extraction more deterministic -- a very
+       natural thing to try -- would break all Claude calls.
+       Fix: pass the parameter only when it is non-default, or drop it.
+
+14.6.2 Sonnet 5 thinks by default; thinking tokens bill as output
+       claude_provider.py:33-40 does not pass `thinking`. On Claude Sonnet 5,
+       omitting it enables adaptive thinking (the opposite of Sonnet 4.6, where
+       omitting it disabled thinking). Thinking tokens are billed at the output
+       rate, so the Week 9 extraction runs have most likely been paying for
+       thinking, and output-token cost estimates carry that uncertainty.
+       A possible saving for mapping specifically -- a narrow classification
+       task -- is to disable thinking and set effort low. That requires a
+       provider-interface change and must respect the provider-abstraction rule:
+       no Claude-specific parameters inside services.
+       Recommendation: keep the default on the first real run and measure the
+       thinking cost before changing it. Changing two variables at once makes
+       quality differences unattributable.
+```

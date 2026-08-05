@@ -47,9 +47,10 @@ percentage before the Week 11 evaluation track actually produces them.
 - Implemented graph-guided RAG that expands exact-matched company context
   through stored supply-chain relationships, retrieves vector chunks, and
   returns citations, missing information, and an inspectable system trace.
-- Modeled thesis validation at the evidence layer by mapping traceable signals
-  to individual assumptions and deriving support/challenge/mixed/missing states
-  at read time without generating an overall investment verdict.
+- Designed the evidence layer to stop at per-assumption mapping — one model
+  judgment per (assumption, signal) pair, display states derived at read time
+  with no stored verdict column — deliberately keeping multi-evidence synthesis
+  outside the model's scope.
 - Shipped typed product workspaces for sources, companies, supply-chain nodes,
   Ask, evaluation, thesis evidence, dashboard summaries, and deterministic
   weekly evidence reports.
@@ -68,3 +69,13 @@ current corpus is manually selected, Runs 7/8 contain five cases, and the
 persisted sample ThesisImpact is a fixture. External source acquisition,
 counterevidence search, human review, and prospective real-world validation are
 post-Week 8 milestones.
+
+The evidence-mapping layer has an additional limit worth stating plainly: its
+direction judgments (support / weaken / neutral / unclear) have **no golden
+cases** — the evaluation harness covers extraction only. Describe the mechanism
+and the design reasoning, never its accuracy. A usable answer when asked:
+
+> I implemented the evidence-mapping layer and ran it end to end, but only at
+> small scale, and my evaluation harness currently covers extraction rather than
+> the mapping judgments. So I don't claim accuracy for that layer — the next step
+> is golden cases for it.

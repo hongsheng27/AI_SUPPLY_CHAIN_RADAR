@@ -12,6 +12,18 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
+**The project is paused at the Week 9 baseline (2026-08-05).** Week 10 (the
+thesis UI loop: paste a narrative -> AI decomposition -> user confirmation ->
+batch evidence mapping) is **not implemented**. The thesis layer remains at the
+Week 7 level: hand-written seed rows plus a single-pair mapping script, with one
+persisted `ThesisImpact` produced by a mock fixture. Its direction judgments have
+no golden cases, so no accuracy is claimed for that layer.
+
+Week 10's design was fully settled in a 2026-08-05 review and is recorded, with
+reasoning, in `docs/learning/week-10.md`; the candidate-generation architecture
+argument is in `docs/future-iterations.md` §14. Anyone resuming the project can
+implement from those two documents without re-deriving the decisions.
+
 Week 9 real-corpus batch ingestion is complete. The product now supports
 reviewed multi-file upload, shared source selection, isolated per-source Claude
 extraction, isolated per-source Voyage indexing with live progress, idempotent
@@ -400,6 +412,8 @@ docs/learning/week-05.md
 docs/learning/week-06.md
 docs/learning/week-07.md
 docs/learning/week-08.md
+docs/learning/week-09.md
+docs/learning/week-10.md
 backend/app/core/database.py
 backend/app/models/company.py
 backend/app/models/company_node_exposure.py

@@ -1903,6 +1903,25 @@ in Chinese through Ask with citations that link back to source detail.
 
 ### Week 10 — Thesis End-to-End: Narrative -> Decompose -> Confirm -> Batch Evidence
 
+Status: **not implemented.** The project is paused at the Week 9 baseline. A full
+design review on 2026-08-05 settled every open decision and revised two items in
+the plan below; `docs/learning/week-10.md` is the authoritative task book and
+carries the decisions plus their reasoning. The candidate-generation argument
+lives in `docs/future-iterations.md` §14.
+
+Two revisions to the Build list below:
+
+```text
+1. "batch mapping over all signals x assumptions" is replaced by a named,
+   versioned candidate-generation step (retrieval_v1: same node + 1 graph hop,
+   union semantic top-30, union same-company signals, capped at 80 per
+   assumption). Exhaustive scanning does not scale and makes `missing` less
+   honest, not more. Judgment stays one (assumption, signal) pair per call.
+2. Per-assumption display uses the five read-time states already implemented in
+   thesis_service.derive_assumption_evidence_state, not four. `missing` means
+   zero ThesisImpact rows; neutral/unclear-only is `inconclusive_evidence`.
+```
+
 Goal:
 
 ```text
@@ -2210,10 +2229,17 @@ The project is resume-ready when it can demonstrate:
 10. A 3–5 minute demo can clearly show product value and technical depth.
 ```
 
+Status correction (2026-08-05): **item 8 is NOT met.** Runs 7/8 contain five
+golden cases, not 20. Expanding to 20+ belongs to the deferred evaluation track,
+so item 8 is an open item. `docs/resume-bullets.md` bullet 3 deliberately does
+not claim a case count, so the resume itself is unaffected. Item 10 (demo) is
+also not yet recorded, though `docs/demo-script.md` exists.
+
 ### Post-Week 8 Functional-MVP Addendum (2026-07-28)
 
-The Week 1-8 checklist above is complete, but the project is only a functional
-MVP when it also demonstrates, on real subscription research notes:
+The Week 1-8 checklist above is complete except items 8 and 10 (see the status
+correction above), but the project is only a functional MVP when it also
+demonstrates, on real subscription research notes:
 
 ```text
 11. A user can batch-upload many real 定錨 reports and run one-click batch
