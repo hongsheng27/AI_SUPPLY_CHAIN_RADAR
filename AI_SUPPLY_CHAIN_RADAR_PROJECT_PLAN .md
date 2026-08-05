@@ -1848,8 +1848,23 @@ Complete AI application project with data pipeline, graph-guided RAG, evaluation
 >
 > Detailed plans: `docs/learning/week-09.md` and `docs/learning/week-10.md`.
 > No SSOT schema change is required or permitted in these two weeks.
+>
+> Legacy-section precedence: §3 (MVP data size), §6 (Core Data Model overview),
+> and §8 predate this addendum and are kept frozen as Week 1-8 history.
+> Where they conflict with the SSOT data model doc (v0.3/v0.4) or this section,
+> the SSOT and this section win. Known stale spots in the frozen sections:
+> §6's evidence_directness definitions still use pre-v0.3 thesis-relative wording;
+> §6's signal_type list omits six v0.3 enum values; §6's InvestmentThesis field
+> list omits v0.4's raw_narrative/status; §3's "Companies: 8-10" and
+> "Curated source documents: 30-50" are superseded by the Week 9 seed expansion
+> and the 30+ 定錨 corpus target below.
 
 ### Week 9 — Real Anchor-Corpus Batch Pipeline
+
+Status: **Complete (2026-08-05).** The local acceptance run verified 20 real
+sources, 20 latest successful Claude extraction runs, 333 persisted signals,
+156 / 156 embedded chunks, an idempotent 20-skipped indexing re-run, and a
+Chinese cited answer linked to source detail.
 
 Goal:
 
@@ -1911,7 +1926,8 @@ Completion criteria:
 A real 定錨-based narrative pasted in the UI produces confirmed assumptions,
 batch evidence mapping completes over the corpus (mock end-to-end; one real
 Claude run executed by the user), and thesis detail shows per-assumption
-support / weaken / mixed / missing with no overall verdict anywhere.
+supported / weakened / mixed / missing (read-time derived per the rule in
+docs/learning/week-10.md, never stored) with no overall verdict anywhere.
 ```
 
 ### Boundaries Kept
@@ -1924,6 +1940,21 @@ No evaluation expansion in these two weeks (resumes after Week 10:
   20+ golden cases, citation coverage, Prompt v1 -> v2 comparison,
   then the resume XX% numbers and the LinkedIn post)
 ```
+
+### Deferred P1 Decisions Discovered During Week 9 (2026-08-03)
+
+```text
+SourceDocument version identity: stable URLs can hide later document editions;
+  choose URL + published_at, content hash, or a snapshot policy in a future
+  SSOT design review.
+Canonical ExtractionRun: multiple models can persist traceable signals, but
+  production reads need one explicitly selected run to prevent duplicate or
+  conflicting signals.
+```
+
+Detailed problem statements and candidate designs live in
+`docs/future-iterations.md` §13. Neither item changes the Week 9-10 scope or
+authorizes a schema change.
 
 ### Sequencing Decisions (2026-07-28)
 
@@ -2185,8 +2216,9 @@ MVP when it also demonstrates, on real subscription research notes:
 12. Ask answers Chinese questions over that real corpus with citations.
 13. A user can paste a raw narrative, review and confirm AI-decomposed
     assumptions, and batch-map the corpus to them.
-14. Thesis detail shows per-assumption support / weaken / mixed / missing —
-    still with no AI overall verdict.
+14. Thesis detail shows per-assumption supported / weakened / mixed / missing
+    (read-time derived, rule in docs/learning/week-10.md) — still with no AI
+    overall verdict.
 15. No copyrighted full text is tracked in git; the public repo carries only
     short attributed excerpts and metadata.
 ```

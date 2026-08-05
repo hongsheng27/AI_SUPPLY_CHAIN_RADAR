@@ -18,11 +18,33 @@ class SourceType(StrEnum):
     UNKNOWN = "unknown"
 
 
+class DocumentLanguage(StrEnum):
+    ZH_TW = "zh_tw"
+    ZH_CN = "zh_cn"
+    EN = "en"
+    JA = "ja"
+    OTHER = "other"
+    UNKNOWN = "unknown"
+
+
+class SourceRegion(StrEnum):
+    TAIWAN = "taiwan"
+    US = "us"
+    CHINA = "china"
+    GLOBAL = "global"
+    OTHER = "other"
+    UNKNOWN = "unknown"
+
+
 class SourceDocumentCreate(BaseModel):
     title: str = Field(min_length=1)
+    source_name: str | None = None
     source_type: SourceType
     url: str | None = None
     published_at: date | None = None
+    retrieved_at: date | None = None
+    language: DocumentLanguage = DocumentLanguage.UNKNOWN
+    region: SourceRegion = SourceRegion.UNKNOWN
     raw_text: str = Field(min_length=1)
 
 

@@ -1,6 +1,5 @@
 from backend.app.schemas.extracted_signal import MultiSignalExtractionResult
 
-
 EXTRACT_SIGNAL_TOOL_NAME = "extract_signals"
 # temporary match with seed node
 ALLOWED_SUPPLY_CHAIN_NODES = [
@@ -14,6 +13,13 @@ ALLOWED_SUPPLY_CHAIN_NODES = [
     "AI Server ODM",
     "Power / Cooling",
     "PCB Wet Process Equipment",
+    "Memory (DRAM / NAND / NOR)",
+    "Passive Components / MLCC",
+    "Semiconductor Packaging & Testing (OSAT)",
+    "Semiconductor & Advanced Packaging Equipment",
+    "Data Center Optical Interconnect",
+    "Power Semiconductors / Power IC",
+    "Mature / Specialty Foundry",
 ]
 
 
@@ -37,7 +43,7 @@ def build_extract_signal_prompt(
 規則：
 - 只能使用下方 source metadata 和 source text，不得編造公司、來源、數字或引文。
 - 如果欄位無法判斷，請使用 "unknown" 或 null。
-- 請使用 source metadata 理解文件脈絡，例如 source_name、title、related_company、related_node。
+- 請使用 source metadata 理解文件脈絡，例如 source_name、title、source_type、published_at、retrieved_at、language、region。
 - 如果來源文件包含多個 business developments，請抽取多個 distinct signals。
 - 請回傳一個 JSON object，最外層必須包含 "signals" array。
 - "signals" 中每個 item 必須代表一個 distinct supply-chain signal。
@@ -75,8 +81,12 @@ def build_extract_signal_prompt_template() -> str:
         source_text="{{ source_text }}",
         source_metadata={
             "title": "{{ title }}",
+            "source_name": "{{ source_name }}",
             "source_type": "{{ source_type }}",
             "url": "{{ url }}",
             "published_at": "{{ published_at }}",
+            "retrieved_at": "{{ retrieved_at }}",
+            "language": "{{ language }}",
+            "region": "{{ region }}",
         },
     )

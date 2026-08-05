@@ -197,6 +197,8 @@ class NodeCompanyRead(BaseModel):
     exposure_type: RelationType
     description: str | None = None
     confidence_level: ConfidenceLevel | None = None
+    evidence_text: str | None = None
+    source_document_id: int | None = None
     schema_warning: str | None = None
 
 

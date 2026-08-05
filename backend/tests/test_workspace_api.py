@@ -33,6 +33,9 @@ from backend.app.schemas.ask import (
     AskResponse,
     WhyThisAnswerTrace,
 )
+from backend.app.services.extraction_run_service import (
+    ExtractionRunFailedError,
+)
 from backend.scripts.seed_supply_chain_graph import RELATIONS
 
 TEST_TABLES = [
@@ -144,12 +147,16 @@ def seed_workspace(db: Session) -> None:
                 company_id=1,
                 node_id=1,
                 exposure_type="manufacturer",
+                source_document_id=1,
+                evidence_text="TSMC expands advanced packaging capacity.",
             ),
             SupplyChainNodeRelation(
                 id=1,
                 from_node_id=1,
                 to_node_id=2,
                 relation_type="drives",
+                source_document_id=1,
+                evidence_text="TSMC expands advanced packaging capacity.",
             ),
             ExtractionRun(
                 id=1,
@@ -317,10 +324,14 @@ def test_graph_read_endpoints_show_legacy_enum_warning(
 
     exposure = company.json()["exposures"][0]
     assert exposure["exposure_type"] == "unknown"
+    assert exposure["source_document_id"] == 1
+    assert exposure["evidence_text"] == "TSMC expands advanced packaging capacity."
     assert "manufacturer" in exposure["schema_warning"]
 
     relation = node.json()["outgoing_relations"][0]
     assert relation["relation_type"] == "unknown"
+    assert relation["source_document_id"] == 1
+    assert relation["evidence_text"] == "TSMC expands advanced packaging capacity."
     assert "drives" in relation["schema_warning"]
 
 
@@ -341,6 +352,7 @@ def test_graph_visualization_uses_persisted_edges_without_ai(
         "legacy_edge_count": 2,
     }
     assert {edge["relation_type"] for edge in payload["edges"]} == {"unknown"}
+    assert {edge["source_document_id"] for edge in payload["edges"]} == {1}
     assert any(
         "manufacturer" in edge["schema_warning"]
         for edge in payload["edges"]
@@ -435,9 +447,9 @@ def test_truncated_extraction_persists_failed_run_usage(
 
     try:
         with pytest.raises(
-            RuntimeError,
+            ExtractionRunFailedError,
             match="Claude response was truncated",
-        ):
+        ) as exc_info:
             workspace_client.post(
                 "/sources/1/extract",
                 headers={
@@ -450,6 +462,7 @@ def test_truncated_extraction_persists_failed_run_usage(
     detail = workspace_client.get("/sources/1").json()
     run = detail["extraction_runs"][0]
 
+    assert exc_info.value.run_id == run["id"]
     assert run["status"] == "failed"
     assert run["input_token_count"] == 100
     assert run["output_token_count"] == 4096

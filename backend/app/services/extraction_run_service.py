@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.ai.providers.base import LLMProvider
@@ -10,6 +10,7 @@ from backend.app.models import (
     PromptVersion,
     SourceDocument,
 )
+from backend.app.schemas.source_detail import RunStatus
 from backend.app.services.dedupe import dedupe_signals
 from backend.app.services.extraction_service import (
     extract_signals_from_source,
@@ -23,6 +24,45 @@ class ExtractionRunOutcome:
     run: ExtractionRun
     persisted_signal_count: int
     rejected_signal_count: int
+
+
+class ExtractionRunFailedError(RuntimeError):
+    def __init__(self, *, run_id: int, message: str) -> None:
+        super().__init__(message)
+        self.run_id = run_id
+
+
+def build_source_metadata(source: SourceDocument) -> dict[str, str | None]:
+    return {
+        "title": source.title,
+        "source_name": source.source_name,
+        "source_type": source.source_type,
+        "url": source.url,
+        "published_at": source.published_at,
+        "retrieved_at": source.retrieved_at,
+        "language": source.language,
+        "region": source.region,
+    }
+
+
+def get_latest_successful_run_ids_by_source(
+    db: Session,
+    *,
+    model_provider: str,
+) -> dict[int, int]:
+    statement = (
+        select(
+            ExtractionRun.source_document_id,
+            func.max(ExtractionRun.id),
+        )
+        .where(
+            ExtractionRun.status == RunStatus.SUCCESS,
+            ExtractionRun.model_provider == model_provider,
+        )
+        .group_by(ExtractionRun.source_document_id)
+    )
+
+    return dict(db.execute(statement).all())
 
 
 def apply_provider_usage(
@@ -65,12 +105,7 @@ def run_source_extraction(
     try:
         extraction_result = extract_signals_from_source(
             source_text=source.raw_text,
-            source_metadata={
-                "title": source.title,
-                "source_type": source.source_type,
-                "url": source.url,
-                "published_at": source.published_at,
-            },
+            source_metadata=build_source_metadata(source),
             provider=provider,
         )
         grounded, rejected = filter_grounded_signals(
@@ -129,5 +164,10 @@ def run_source_extraction(
             run.status = "failed"
             run.error_message = str(exc)
             db.commit()
+
+            raise ExtractionRunFailedError(
+                run_id=run_id,
+                message=str(exc),
+            ) from exc
 
         raise

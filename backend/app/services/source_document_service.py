@@ -10,9 +10,11 @@ from backend.app.schemas.source_detail import (
     SourceSignalRead,
 )
 from backend.app.schemas.source_document import (
+    DocumentLanguage,
     SourceDocumentCreate,
     SourceListItem,
     SourceListResponse,
+    SourceRegion,
 )
 from backend.app.services.source_index_service import (
     get_source_index_status,
@@ -47,6 +49,40 @@ def get_or_create_source_document(
     db.flush()
 
     return source_document, True
+
+
+def backfill_missing_source_metadata(
+    source_document: SourceDocument,
+    source: SourceDocumentCreate,
+) -> bool:
+    """Fill legacy metadata gaps without replacing document content."""
+    updates: dict[str, str] = {}
+
+    if source_document.source_name is None and source.source_name is not None:
+        updates["source_name"] = source.source_name
+
+    if source_document.published_at is None and source.published_at is not None:
+        updates["published_at"] = source.published_at.isoformat()
+
+    if source_document.retrieved_at is None and source.retrieved_at is not None:
+        updates["retrieved_at"] = source.retrieved_at.isoformat()
+
+    if (
+        source_document.language == DocumentLanguage.UNKNOWN
+        and source.language != DocumentLanguage.UNKNOWN
+    ):
+        updates["language"] = source.language.value
+
+    if (
+        source_document.region == SourceRegion.UNKNOWN
+        and source.region != SourceRegion.UNKNOWN
+    ):
+        updates["region"] = source.region.value
+
+    for field_name, value in updates.items():
+        setattr(source_document, field_name, value)
+
+    return bool(updates)
 
 
 def list_source_documents(
@@ -173,8 +209,13 @@ def get_source_detail(
     return SourceDetailResponse(
         id=source_document.id,
         title=source_document.title,
+        source_name=source_document.source_name,
         source_type=source_document.source_type,
         url=source_document.url,
+        published_at=source_document.published_at,
+        retrieved_at=source_document.retrieved_at,
+        language=source_document.language,
+        region=source_document.region,
         raw_text=source_document.raw_text,
         search_index=get_source_index_status(db, source_document.id),
         extraction_runs=[

@@ -23,6 +23,7 @@ def build_provider(
         "ANTHROPIC_API_KEY",
         "test-api-key",
     )
+    monkeypatch.setenv("ANTHROPIC_MAX_TOKENS", "16384")
     return ClaudeProvider()
 
 
@@ -73,7 +74,7 @@ def test_generate_tool_input_rejects_max_tokens(
     response = SimpleNamespace(
         usage=SimpleNamespace(
             input_tokens=100,
-            output_tokens=4096,
+            output_tokens=16384,
         ),
         stop_reason="max_tokens",
         content=[
@@ -102,6 +103,6 @@ def test_generate_tool_input_rejects_max_tokens(
 
     assert provider.last_usage == {
         "input_tokens": 100,
-        "output_tokens": 4096,
+        "output_tokens": 16384,
     }
     assert provider.last_stop_reason == "max_tokens"

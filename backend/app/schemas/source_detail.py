@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,7 +12,11 @@ from backend.app.schemas.extracted_signal import (
     SignalType,
     TimeHorizon,
 )
-from backend.app.schemas.source_document import SourceType
+from backend.app.schemas.source_document import (
+    DocumentLanguage,
+    SourceRegion,
+    SourceType,
+)
 
 
 class RunStatus(StrEnum):
@@ -90,8 +94,13 @@ class SourceDetailResponse(BaseModel):
 
     id: int = Field(gt=0)
     title: str = Field(min_length=1)
+    source_name: str | None = None
     source_type: SourceType
     url: str | None = None
+    published_at: date | None = None
+    retrieved_at: date | None = None
+    language: DocumentLanguage
+    region: SourceRegion
     raw_text: str | None = Field(default=None, min_length=1)
     search_index: SourceSearchIndexRead
 

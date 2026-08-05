@@ -12,11 +12,18 @@ The project is built as a resume-ready AI application, one small vertical slice 
 
 ## Current Status
 
-Week 8 non-AI integration and portfolio packaging are complete. The project now
-includes a thin FastAPI API, typed Next.js workspaces, explicit provider-action
-boundaries, stored evaluation drill-down, per-assumption thesis evidence,
-deterministic WeeklyReport persistence, loading/empty/error states, and
-portfolio documentation.
+Week 9 real-corpus batch ingestion is complete. The product now supports
+reviewed multi-file upload, shared source selection, isolated per-source Claude
+extraction, isolated per-source Voyage indexing with live progress, idempotent
+re-runs, canonical graph reconciliation, and Chinese RAG answers linked back to
+persisted source detail. Week 8 non-AI integration and portfolio packaging
+remain complete underneath this workflow.
+
+The user-triggered local Week 9 acceptance run on 2026-08-05 verified 20 real
+sources, a latest successful `ClaudeProvider` run for all 20, 333 persisted
+signals, and 156 / 156 chunks with embeddings. Re-selecting all sources for
+indexing returned 0 succeeded, 0 failed, and 20 skipped without another Voyage
+charge. A Chinese comparison question returned a citation linked to Source #9.
 
 The first post-Week 8 feature is an interactive 3D Graph Explorer at `/graph`.
 It visualizes persisted company exposures and supply-chain node relationships
@@ -105,12 +112,25 @@ five manually labeled golden cases
 -> missing-evidence report
 ```
 
+Week 9 real-corpus batch pipeline:
+
+```text
+reviewed local full-text corpus (git-ignored)
+-> multi-file SourceDocument upload with per-file metadata review
+-> selected-source Claude extraction with per-file results
+-> selected-source Voyage indexing with real N / total progress
+-> idempotent skip for completed provider work
+-> deterministic company/node graph backfill and unmapped-entity audit
+-> graph-guided Chinese Ask with clickable source citations
+```
+
 Runs 7 and 8 are the current exact-match evaluation baseline. Further entity
 resolution, Prompt v2, and model comparison are intentionally deferred until
 after Week 8.
 
-The current sample data includes a Yang Po / PCB equipment source excerpt and
-two TSMC advanced packaging excerpts.
+Tracked source fixtures contain only attributed metadata and short excerpts.
+The real Week 9 full-text corpus remains local under the git-ignored
+`backend/app/data/corpus/` directory.
 
 Schema note: the authoritative data model uses UUID primary keys. The current
 learning codebase still uses integer primary keys for continuity with Weeks 2-4.
@@ -129,7 +149,7 @@ ANTHROPIC_API_KEY=...
 VOYAGE_API_KEY=...
 LLM_PROVIDER=mock
 EMBEDDING_PROVIDER=mock
-ANTHROPIC_MAX_TOKENS=4096
+ANTHROPIC_MAX_TOKENS=16384
 ```
 
 Start PostgreSQL + pgvector with Docker:
@@ -278,11 +298,56 @@ JOIN source_documents
 "
 ```
 
-To seed and inspect the Week 3 supply-chain graph:
+To seed or synchronize the human-maintained canonical supply-chain graph:
 
 ```bash
 .venv/bin/python -m backend.scripts.seed_supply_chain_graph
 ```
+
+This is the only graph-seed entrypoint. It synchronizes the reviewed companies,
+nodes, exposures, and node relations without reading `ExtractedSignal` or
+requiring local corpus text. Re-running it is idempotent. Week 9 representative
+sources and the deferred database-evidence decision are recorded in
+`docs/week-09-graph-evidence-notes.md`.
+
+Canonical graph changes do not automatically rewrite foreign keys on previously
+persisted `ExtractedSignal` rows. After adding or correcting reviewed companies
+or nodes, preview the deterministic reconciliation:
+
+```bash
+.venv/bin/python -m backend.scripts.backfill_signal_graph_mapping
+```
+
+The default is a read-only dry run. It inspects only the latest successful run
+per `SourceDocument` for `ClaudeProvider`, fills only currently null
+`company_id` / `node_id` values by unambiguous exact `name`, `name_en`, ticker,
+or node-name matches, and reports what would remain unresolved. It does not call
+Claude or Voyage and does not alter the persisted AI text fields.
+
+After reviewing the counts, apply the same deterministic changes explicitly:
+
+```bash
+.venv/bin/python -m backend.scripts.backfill_signal_graph_mapping --apply
+```
+
+Use `--provider <ProviderClassName>` when reconciling another production
+provider. This is an event-triggered maintenance command for canonical graph or
+resolver changes, legacy imports, and approved alias migrations. Do not run it
+automatically after every upload, and do not use it as a fuzzy-matching shortcut.
+Repeated `--apply` runs are idempotent.
+
+After reconciliation, regenerate the read-only unmapped-entity audit:
+
+```bash
+.venv/bin/python -m backend.scripts.report_unmapped_graph_entities
+```
+
+The current operational report is written to
+`outputs/graph/unmapped-entities.md`. It contains local corpus evidence previews,
+is intentionally git-ignored, and may be overwritten after each canonical graph
+or resolver change. Use `--output <path>` for a separate provider-specific or
+historical snapshot. One-time human review artifacts belong under
+`outputs/reviews/<iteration>/`, not in tracked product documentation.
 
 ```bash
 .venv/bin/python -m backend.scripts.query_company_graph_context TSMC
@@ -473,7 +538,7 @@ manually pasted industry report
 ```
 
 The first 1,200-token extraction attempts exposed a false-success risk when a
-Claude response reached `max_tokens`. The runtime now uses a 4,096-token default,
+Claude response reached `max_tokens`. The runtime now uses a 16,384-token default,
 checks `response.stop_reason`, rejects every non-`tool_use` completion, and
 persists failed-run token usage plus the truncation error. This smoke test does
 not turn the project into a live-web research system: Ask remains closed-corpus

@@ -25,6 +25,19 @@ from backend.app.services.read_service_helpers import (
     normalize_relation_type,
 )
 
+LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."
+
+
+def _edge_schema_warning(
+    relation_warning: str | None,
+    source_document_id: int | None,
+) -> str | None:
+    warnings = [relation_warning]
+    if source_document_id is None:
+        warnings.append(LEGACY_SOURCE_WARNING)
+    combined = " ".join(warning for warning in warnings if warning)
+    return combined or None
+
 
 def list_companies(db: Session) -> CompanyListResponse:
     exposure_counts = (
@@ -109,9 +122,11 @@ def get_company_detail(
                 description=exposure.description,
                 confidence_level=exposure.confidence_level,
                 evidence_text=exposure.evidence_text,
-                source_document_id=None,
-                schema_warning=warning
-                or ("This legacy edge has no source_document_id column."),
+                source_document_id=exposure.source_document_id,
+                schema_warning=_edge_schema_warning(
+                    warning,
+                    exposure.source_document_id,
+                ),
             )
         )
 
@@ -235,8 +250,11 @@ def _relation_read(
         description=relation.description,
         confidence_level=relation.confidence_level,
         evidence_text=relation.evidence_text,
-        source_document_id=None,
-        schema_warning=warning or "This legacy edge has no source_document_id column.",
+        source_document_id=relation.source_document_id,
+        schema_warning=_edge_schema_warning(
+            warning,
+            relation.source_document_id,
+        ),
     )
 
 
@@ -315,8 +333,12 @@ def get_node_detail(
                 exposure_type=exposure_type,
                 description=exposure.description,
                 confidence_level=exposure.confidence_level,
-                schema_warning=warning
-                or ("This legacy edge has no source_document_id column."),
+                evidence_text=exposure.evidence_text,
+                source_document_id=exposure.source_document_id,
+                schema_warning=_edge_schema_warning(
+                    warning,
+                    exposure.source_document_id,
+                ),
             )
         )
 

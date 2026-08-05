@@ -38,6 +38,8 @@
    - 定錨報告主角多半不在 MVP 九家公司內（揚博、臻鼎-KY、勝宏、Ibiden、南電、景碩…）
    - 種子腳本補上這些公司（中文名 + ticker + name_en）與必要的 node exposure，
      否則萃取出的 signal 全部 company_id=NULL，Week 10 的 graph_distance 會全是 unclear
+   - 擴充後公司數會超過 PROJECT_PLAN §3 的「Companies: 8-10」；該數字是 Week 1-8
+     時期的凍結範圍，以本週種子清單與 §10.5 的 precedence 註記為準
 
 6. 中文語料 sanity check
    - chunking（字元切）、Voyage 多語 embedding、grounding 逐字比對對 zh_tw 全部適用，
@@ -89,3 +91,43 @@ git 追蹤中不再有定錨完整全文
 用中文對語料提問（例如「揚博 2026 年的產能瓶頸是什麼？」），
 得到有 citation 的回答，且 citation 能點回 source detail
 ```
+
+## 8. 本週限制與後續指標
+
+- 定錨目前是一篇文章一個獨立 URL，Week 9 沿用現行 SourceDocument 去重規則。
+- Week 9 只使用一個正式 production extraction model；mock run 只作測試紀錄，
+  不能阻擋之後的 production extraction。
+- 跨週 P1（來源版本辨識、多模型 canonical ExtractionRun）的完整問題與候選方案，
+  統一記錄在 `docs/future-iterations.md` §13；Project Plan §10.5 只保留 roadmap 摘要。
+
+## 9. 完成紀錄（2026-08-05）
+
+Week 9 已完成並通過使用者觸發的真實 provider 驗收：
+
+```text
+20 real SourceDocument rows
+-> 20 / 20 latest successful ClaudeProvider extraction runs
+-> 333 persisted ExtractedSignal rows
+-> 156 / 156 DocumentChunk rows embedded by Voyage
+-> Chinese RAG answer with a citation linked to Source #9
+```
+
+完成項目：
+
+- 完整全文只留在 git-ignored `backend/app/data/corpus/`；tracked sources 只保留
+  metadata 與短 excerpt，無出處的 `tsmc_cowos_sample.txt` 已從工作樹移除。
+- `/sources/new` 支援批次 preflight、逐檔 metadata 人工確認、移除待上傳檔案，
+  以及上傳完成後返回 source workspace。
+- Extraction 與 indexing 共用 selected source IDs；前端以一篇一個 request
+  依序執行，顯示真實 `N / total`、逐篇結果與錯誤，失敗來源可直接重試。
+- 後端 batch API 保留多 ID 支援、Pydantic ID 驗證、逐檔失敗隔離與結果 enum。
+- Indexing idempotency smoke：全部來源已完成時重跑，結果為
+  `0 succeeded, 0 failed, 20 skipped`，未再次呼叫 Voyage。
+- Canonical graph 統一由 `seed_supply_chain_graph` 維護；signal graph backfill 與
+  unmapped-entity audit 已成為獨立、可重跑的維護流程。
+- 最終 regression：74 個 backend tests 通過；本次工作樹 38 個新增／修改 Python
+  檔通過 Ruff；frontend lint 與 production build 通過。
+
+非阻擋的歷史債：repository-wide `ruff check backend` 仍會在 Week 1–8 的舊
+Alembic migrations、service 與 scripts 回報 53 個既有 lint 問題。這些檔案不在
+Week 9 變更範圍內，未在本週進行大規模機械改寫。

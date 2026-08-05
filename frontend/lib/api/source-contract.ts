@@ -14,6 +14,28 @@ export const sourceTypes = [
 
 export type SourceType = (typeof sourceTypes)[number];
 
+export const documentLanguages = [
+  "zh_tw",
+  "zh_cn",
+  "en",
+  "ja",
+  "other",
+  "unknown",
+] as const;
+
+export type DocumentLanguage = (typeof documentLanguages)[number];
+
+export const sourceRegions = [
+  "taiwan",
+  "us",
+  "china",
+  "global",
+  "other",
+  "unknown",
+] as const;
+
+export type SourceRegion = (typeof sourceRegions)[number];
+
 export type SourceListItem = {
     id: number;
     title: string;
@@ -158,8 +180,13 @@ export type SourceSignalRead = {
 export type SourceDetailResponse = {
   id: number;
   title: string;
+  source_name: string | null;
   source_type: SourceType;
   url: string | null;
+  published_at: string | null;
+  retrieved_at: string | null;
+  language: DocumentLanguage;
+  region: SourceRegion;
   raw_text: string | null;
   search_index: SourceSearchIndexRead;
   extraction_runs: SourceExtractionRunRead[];
@@ -168,8 +195,13 @@ export type SourceDetailResponse = {
 
 export type ManualSourceCreateRequest = {
   title: string;
+  source_name?: string | null;
   source_type: SourceType;
   url: string | null;
+  published_at?: string | null;
+  retrieved_at?: string | null;
+  language?: DocumentLanguage;
+  region?: SourceRegion;
   raw_text: string;
 };
 
@@ -188,4 +220,105 @@ export type ManualSourceActionState = {
   status: "idle" | "error";
   message: string;
   fieldErrors?: Partial<Record<ManualSourceField, string>>;
+};
+
+export type BatchSourceMetadataDraft = {
+  fileName: string;
+  title: string;
+  sourceName: string;
+  sourceType: SourceType;
+  url: string;
+  publishedAt: string;
+  retrievedAt: string;
+  language: DocumentLanguage;
+  region: SourceRegion;
+};
+
+export const uploadFileStatuses = [
+  "created",
+  "existing",
+  "failed",
+] as const;
+
+export type UploadFileStatus = (typeof uploadFileStatuses)[number];
+
+export type UploadFileResult = {
+  fileName: string;
+  status: UploadFileStatus;
+  sourceId: number | null;
+  error: string | null;
+};
+
+export type BatchSourceUploadActionState = {
+  status: "idle" | "success" | "partial" | "error";
+  message: string;
+  results: UploadFileResult[];
+};
+
+export type BatchOperationStatus = "success" | "partial" | "failed";
+
+export type BatchExtractionItemStatus =
+  | "success"
+  | "failed"
+  | "skipped";
+
+export type BatchExtractionResult = {
+  source_id: number;
+  title: string;
+  status: BatchExtractionItemStatus;
+  extraction_run_id: number | null;
+  persisted_signal_count: number;
+  rejected_signal_count: number;
+  error_message: string | null;
+};
+
+export type BatchSourceSelectionRequest = {
+  source_ids: number[];
+};
+
+export type BatchExtractSourcesRequest = BatchSourceSelectionRequest;
+
+export type BatchIndexSourcesRequest = BatchSourceSelectionRequest;
+
+export type BatchExtractSourcesResponse = {
+  status: BatchOperationStatus;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  results: BatchExtractionResult[];
+};
+
+export type ExtractOneSourceActionResult = {
+  result: BatchExtractionResult | null;
+  error_message: string | null;
+};
+
+export type IndexOneSourceActionResult = {
+  result: BatchIndexResult | null;
+  error_message: string | null;
+};
+
+export type BatchIndexItemStatus = "success" | "failed" | "skipped";
+
+export type BatchIndexResult = {
+  source_id: number;
+  title: string;
+  status: BatchIndexItemStatus;
+  chunk_count: number;
+  embedded_chunk_count: number;
+  created_chunk_count: number;
+  newly_embedded_chunk_count: number;
+  embedding_provider: string | null;
+  embedding_model: string | null;
+  error_message: string | null;
+};
+
+export type BatchIndexSourcesResponse = {
+  status: BatchOperationStatus;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  results: BatchIndexResult[];
 };

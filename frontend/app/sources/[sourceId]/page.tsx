@@ -156,8 +156,8 @@ export default async function SourceDetailPage(
         ← Back to sources
       </Link>
 
-      <header className="mt-6 grid gap-7 border-b border-line pb-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-end">
-        <div>
+      <header className="mt-6 overflow-hidden rounded-[28px] border border-line bg-panel shadow-[0_22px_70px_rgba(28,42,35,0.06)]">
+        <div className="px-6 py-7 sm:px-8 sm:py-9 lg:px-10">
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-source/25 bg-source/8 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-source">
               {formatSourceType(source.source_type)}
@@ -172,7 +172,7 @@ export default async function SourceDetailPage(
             {source.title}
           </h1>
 
-          <div className="mt-5 flex flex-wrap items-center gap-4">
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
             {source.url ? (
               <a
                 href={source.url}
@@ -193,56 +193,173 @@ export default async function SourceDetailPage(
             </span>
           </div>
         </div>
-        <div className="grid gap-3">
-          <div className="rounded-2xl border border-missing/20 bg-missing/7 p-4">
-            <ExtractionButton
-              sourceId={source.id}
-              capabilities={capabilities}
-            />
-          </div>
-          <div className="rounded-2xl border border-source/20 bg-source/5 p-4">
-            <IndexingButton
-              sourceId={source.id}
-              searchIndex={source.search_index}
-              capabilities={capabilities}
-            />
-          </div>
+
+        <div className="grid border-t border-line lg:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="px-6 py-7 sm:px-8 lg:px-10 lg:py-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="eyebrow">Document identity</p>
+                <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em]">
+                  Source metadata
+                </h2>
+              </div>
+              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
+                Persisted with source text
+              </span>
+            </div>
+
+            <dl className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Source name
+                </dt>
+                <dd className="mt-2 text-sm font-semibold text-ink">
+                  {source.source_name ?? "Not recorded"}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Source type
+                </dt>
+                <dd className="mt-2 text-sm font-semibold capitalize text-ink">
+                  {formatSourceType(source.source_type)}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Language
+                </dt>
+                <dd className="mt-2 font-mono text-xs font-semibold uppercase text-ink">
+                  {source.language}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Published
+                </dt>
+                <dd className="mt-2 font-mono text-xs font-semibold text-ink">
+                  {source.published_at ?? "Not recorded"}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Retrieved
+                </dt>
+                <dd className="mt-2 font-mono text-xs font-semibold text-ink">
+                  {source.retrieved_at ?? "Not recorded"}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Region
+                </dt>
+                <dd className="mt-2 text-sm font-semibold capitalize text-ink">
+                  {formatSourceType(source.region)}
+                </dd>
+              </div>
+
+              <div className="border-t border-line pt-3 sm:col-span-2 xl:col-span-3">
+                <dt className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Source URL
+                </dt>
+                <dd className="mt-2 min-w-0 break-all font-mono text-xs leading-5 text-ink">
+                  {source.url ? (
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline decoration-line underline-offset-4 transition hover:text-source"
+                    >
+                      {source.url}
+                    </a>
+                  ) : (
+                    "Not recorded"
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <aside className="border-t border-line bg-canvas/45 px-6 py-7 sm:px-8 lg:border-l lg:border-t-0 lg:px-7 lg:py-8">
+            <p className="eyebrow">Processing</p>
+            <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em]">
+              Evidence pipeline
+            </h2>
+
+            <dl className="mt-5 grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-line bg-panel px-3 py-3">
+                <dt className="font-mono text-[8px] uppercase tracking-[0.1em] text-muted">
+                  Signals
+                </dt>
+                <dd className="mt-1 text-xl font-semibold">
+                  {source.signals.length}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-panel px-3 py-3">
+                <dt className="font-mono text-[8px] uppercase tracking-[0.1em] text-muted">
+                  Runs
+                </dt>
+                <dd className="mt-1 text-xl font-semibold">
+                  {source.extraction_runs.length}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-panel px-3 py-3">
+                <dt className="font-mono text-[8px] uppercase tracking-[0.1em] text-muted">
+                  Characters
+                </dt>
+                <dd className="mt-1 text-xl font-semibold">
+                  {source.raw_text?.length ?? 0}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-5 grid gap-3">
+              <div className="rounded-2xl border border-missing/20 bg-missing/7 p-4">
+                <ExtractionButton
+                  sourceId={source.id}
+                  capabilities={capabilities}
+                />
+              </div>
+              <div className="rounded-2xl border border-source/20 bg-source/5 p-4">
+                <IndexingButton
+                  sourceId={source.id}
+                  searchIndex={source.search_index}
+                  capabilities={capabilities}
+                />
+              </div>
+            </div>
+          </aside>
         </div>
       </header>
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-3">
-        <article className="rounded-2xl border border-line bg-panel p-5">
-          <p className="eyebrow">Signals</p>
-          <p className="mt-3 text-3xl font-semibold">
-            {source.signals.length}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            Traceable extracted records
-          </p>
-        </article>
+      <nav
+        aria-label="Source detail sections"
+        className="mt-5 flex flex-wrap items-center gap-2"
+      >
+        <span className="mr-1 font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+          Jump to
+        </span>
+        {[
+          ["#signals", "Evidence"],
+          ["#runs", "Extraction runs"],
+          ["#source-text", "Source text"],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            className="rounded-full border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-muted transition hover:border-source/30 hover:text-source"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
 
-        <article className="rounded-2xl border border-line bg-panel p-5">
-          <p className="eyebrow">Extraction runs</p>
-          <p className="mt-3 text-3xl font-semibold">
-            {source.extraction_runs.length}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            Persisted provider executions
-          </p>
-        </article>
-
-        <article className="rounded-2xl border border-line bg-panel p-5">
-          <p className="eyebrow">Source text</p>
-          <p className="mt-3 text-3xl font-semibold">
-            {source.raw_text?.length ?? 0}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            Persisted characters
-          </p>
-        </article>
-      </section>
-
-      <section className="mt-8">
+      <section id="signals" className="mt-10 scroll-mt-24">
         <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow">Evidence records</p>
@@ -389,7 +506,7 @@ export default async function SourceDetailPage(
         </div>
       </section>
 
-      <section className="mt-10 border-t border-line pt-8">
+      <section id="runs" className="mt-10 scroll-mt-24 border-t border-line pt-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow">Processing history</p>
@@ -514,7 +631,7 @@ export default async function SourceDetailPage(
         </div>
       </section>
 
-      <section className="mt-10 border-t border-line pb-4 pt-8">
+      <section id="source-text" className="mt-10 scroll-mt-24 border-t border-line pb-4 pt-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow">Persisted corpus</p>

@@ -5,6 +5,14 @@
 > → 使用者確認（confirmed）→ 對整個定錨語料批次 mapping → per-assumption 證據與缺口報告。
 > 不需要改 SSOT schema：raw_narrative、thesis_status、ThesisAssumption、ThesisImpact 都已存在。
 > 硬邊界不變：不產生整體 verdict；「驗證理論」= per-assumption 證據對應 + 缺口報告。
+>
+> Per-assumption 顯示狀態的推導規則（讀取時計算，絕不落庫，補完 SSOT §7.2 註解）：
+> 只看 impact=support / weaken 的方向列；neutral / unclear 列僅在明細呈現，不影響判定。
+>   supported = >=1 support 且 0 weaken
+>   weakened  = >=1 weaken 且 0 support
+>   mixed     = support 與 weaken 並存
+>   missing   = 無任何方向列（完全沒有 ThesisImpact，或僅有 neutral/unclear）
+> API 與 UI 必須用同一條規則，避免兩邊各自推導。
 
 ## 1. 本週目標
 
@@ -26,6 +34,8 @@
    - POST /theses/{id}/decompose：explicit provider action，寫入 draft assumptions
    - POST /theses/{id}/confirm：使用者看過拆解後 draft → confirmed（純狀態切換，非 AI 判斷）
    - 重拆（re-decompose）先做最簡單語義：draft 狀態下清掉舊 assumptions 重寫
+   - confirmed 之後不提供 re-decompose 或 assumption 編輯；要修改就 archive
+     再另建新 thesis（完整編輯流程屬 future-iterations，本週不做）
 
 3. 批次 mapping
    - POST /theses/{id}/map-evidence：explicit provider action
@@ -88,6 +98,7 @@ decompose_narrative prompt 與 tool schema（自己手打）
 在 UI 貼一段真實敘事（例如：PCB 廠擴產潮將帶動濕製程設備廠揚博的訂單與營收）
 → AI 拆出 draft assumptions → 使用者修改/確認 → confirmed
 → 一鍵對整個定錨語料批次 mapping（mock 全通過；真實 Claude 由使用者跑一次）
-→ thesis detail 顯示每條 assumption 的 support / weaken / mixed / missing
+→ thesis detail 顯示每條 assumption 的 supported / weakened / mixed / missing
+  （依開頭定義的讀取時推導規則）
 → 全程沒有任何整體 verdict 出現在 API 或 UI
 ```

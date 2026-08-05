@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from backend.app.api.dependencies import (
     get_db,
     get_embedding_provider,
+    get_llm_provider,
 )
 from backend.app.core.database import Base
 from backend.app.main import app
@@ -31,6 +32,20 @@ TEST_TABLES = [
     ExtractionRun.__table__,
     ExtractedSignal.__table__,
 ]
+
+
+class EmptyExtractionProvider:
+    model = "mock-empty"
+    last_usage = None
+
+    def generate_tool_input(
+        self,
+        *,
+        prompt: str,
+        tool: dict,
+        tool_name: str,
+    ) -> dict:
+        return {"signals": []}
 
 
 def seed_sources(db: Session) -> None:
@@ -69,7 +84,7 @@ def seed_sources(db: Session) -> None:
             id=1,
             source_document_id=2,
             prompt_version_id=None,
-            model_provider="MockProvider",
+            model_provider="EmptyExtractionProvider",
             model_name="mock",
             input_token_count=120,
             output_token_count=30,
@@ -250,6 +265,8 @@ def test_create_manual_source_returns_201(
     assert payload["source"]["raw_text"] == (
         "A newly persisted source document."
     )
+    assert payload["source"]["language"] == "unknown"
+    assert payload["source"]["region"] == "unknown"
     assert payload["source"]["signals"] == []
     assert payload["source"]["extraction_runs"] == []
     assert payload["source"]["search_index"]["status"] == (
@@ -279,6 +296,11 @@ def test_create_manual_source_is_idempotent_by_url(
         json={
             **request_payload,
             "title": "Duplicate title is ignored",
+            "source_name": "Human-reviewed publisher",
+            "published_at": "2026-07-01",
+            "retrieved_at": "2026-07-08",
+            "language": "en",
+            "region": "us",
             "raw_text": "Duplicate text is ignored.",
         },
     )
@@ -289,7 +311,49 @@ def test_create_manual_source_is_idempotent_by_url(
     assert duplicate_response.json()["source"]["id"] == (
         first_response.json()["source"]["id"]
     )
+    source = duplicate_response.json()["source"]
+    assert source["title"] == "New report"
+    assert source["raw_text"] == "Persisted report text."
+    assert source["source_name"] == "Human-reviewed publisher"
+    assert source["published_at"] == "2026-07-01"
+    assert source["retrieved_at"] == "2026-07-08"
+    assert source["language"] == "en"
+    assert source["region"] == "us"
     assert client.get("/sources").json()["total"] == 3
+
+
+def test_create_manual_source_persists_anchor_report_metadata(
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/sources",
+        json={
+            "title": "揚博(2493)：營運簡評",
+            "source_name": "定錨產業筆記",
+            "source_type": "industry_report",
+            "url": "https://investanchors.com/user/vip_contents/17817557871586",
+            "published_at": "2026-06-18",
+            "retrieved_at": "2026-07-08",
+            "language": "zh_tw",
+            "region": "taiwan",
+            "raw_text": "真實報告內容",
+        },
+    )
+
+    assert response.status_code == 201
+
+    source = response.json()["source"]
+    assert source["source_name"] == "定錨產業筆記"
+    assert source["published_at"] == "2026-06-18"
+    assert source["retrieved_at"] == "2026-07-08"
+    assert source["language"] == "zh_tw"
+    assert source["region"] == "taiwan"
+
+    detail = client.get(f"/sources/{source['id']}").json()
+    assert detail["source_name"] == "定錨產業筆記"
+    assert detail["retrieved_at"] == "2026-07-08"
+    assert detail["language"] == "zh_tw"
+    assert detail["region"] == "taiwan"
 
 
 def test_create_manual_source_rejects_invalid_enum(
@@ -309,6 +373,32 @@ def test_create_manual_source_rejects_invalid_enum(
     assert client.get("/sources").json()["total"] == 2
 
 
+@pytest.mark.parametrize(
+    ("field_name", "invalid_value"),
+    [
+        ("language", "traditional_chinese"),
+        ("region", "tw"),
+    ],
+)
+def test_create_manual_source_rejects_invalid_metadata_enums(
+    client: TestClient,
+    field_name: str,
+    invalid_value: str,
+) -> None:
+    response = client.post(
+        "/sources",
+        json={
+            "title": "Invalid metadata",
+            "source_type": "industry_report",
+            "raw_text": "This should not persist.",
+            field_name: invalid_value,
+        },
+    )
+
+    assert response.status_code == 422
+    assert client.get("/sources").json()["total"] == 2
+
+
 def test_create_manual_source_rejects_unsupported_fields(
     client: TestClient,
 ) -> None:
@@ -319,7 +409,7 @@ def test_create_manual_source_rejects_unsupported_fields(
             "source_type": "manual_note",
             "url": None,
             "raw_text": "This should not persist.",
-            "published_at": "2026-07-27T12:00:00Z",
+            "overall_thesis_verdict": "supported",
         },
     )
 
@@ -339,6 +429,181 @@ def test_get_missing_source_returns_404(
     assert response.json() == {
         "detail": "Source document not found.",
     }
+
+
+def test_extract_all_requires_confirmation_and_skips_successful_sources(
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_llm_provider] = (
+        lambda: EmptyExtractionProvider()
+    )
+
+    try:
+        unconfirmed = client.post("/sources/extract-all")
+        response = client.post(
+            "/sources/extract-all",
+            headers={"X-Confirm-Provider-Action": "true"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    assert unconfirmed.status_code == 428
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+    assert response.json()["total"] == 2
+    assert response.json()["succeeded"] == 1
+    assert response.json()["failed"] == 0
+    assert response.json()["skipped"] == 1
+    assert [item["status"] for item in response.json()["results"]] == [
+        "success",
+        "skipped",
+    ]
+
+
+def test_extract_all_can_limit_extraction_to_requested_source_ids(
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_llm_provider] = (
+        lambda: EmptyExtractionProvider()
+    )
+
+    try:
+        response = client.post(
+            "/sources/extract-all",
+            headers={"X-Confirm-Provider-Action": "true"},
+            json={"source_ids": [1]},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["succeeded"] == 1
+    assert response.json()["skipped"] == 0
+    assert [item["source_id"] for item in response.json()["results"]] == [1]
+
+
+def test_extract_all_rejects_missing_requested_source_before_extraction(
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_llm_provider] = (
+        lambda: EmptyExtractionProvider()
+    )
+
+    try:
+        response = client.post(
+            "/sources/extract-all",
+            headers={"X-Confirm-Provider-Action": "true"},
+            json={"source_ids": [1, 999]},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "detail": {
+            "message": "One or more source documents were not found.",
+            "source_ids": [999],
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    "source_ids",
+    [[], [1, 1], [0], [-1]],
+)
+def test_extract_all_rejects_invalid_requested_source_ids(
+    client: TestClient,
+    source_ids: list[int],
+) -> None:
+    response = client.post(
+        "/sources/extract-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+        json={"source_ids": source_ids},
+    )
+
+    assert response.status_code == 422
+
+
+def test_index_all_requires_confirmation_and_is_idempotent(
+    client: TestClient,
+) -> None:
+    unconfirmed = client.post("/sources/index-all")
+    first_response = client.post(
+        "/sources/index-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+    )
+    second_response = client.post(
+        "/sources/index-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+    )
+
+    assert unconfirmed.status_code == 428
+    assert first_response.status_code == 200
+    assert first_response.json()["status"] == "success"
+    assert first_response.json()["total"] == 2
+    assert first_response.json()["succeeded"] == 2
+    assert first_response.json()["failed"] == 0
+    assert first_response.json()["skipped"] == 0
+    assert second_response.status_code == 200
+    assert second_response.json()["succeeded"] == 0
+    assert second_response.json()["skipped"] == 2
+
+
+def test_index_all_can_limit_indexing_to_requested_source_ids(
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/sources/index-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+        json={"source_ids": [2]},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["succeeded"] == 1
+    assert [item["source_id"] for item in response.json()["results"]] == [2]
+    assert client.get("/sources/1").json()["search_index"]["status"] == (
+        "not_indexed"
+    )
+
+
+def test_index_all_rejects_missing_requested_source_before_indexing(
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/sources/index-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+        json={"source_ids": [1, 999]},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "detail": {
+            "message": "One or more source documents were not found.",
+            "source_ids": [999],
+        }
+    }
+    assert client.get("/sources/1").json()["search_index"]["status"] == (
+        "not_indexed"
+    )
+
+
+@pytest.mark.parametrize(
+    "source_ids",
+    [[], [1, 1], [0], [-1]],
+)
+def test_index_all_rejects_invalid_requested_source_ids(
+    client: TestClient,
+    source_ids: list[int],
+) -> None:
+    response = client.post(
+        "/sources/index-all",
+        headers={"X-Confirm-Provider-Action": "true"},
+        json={"source_ids": source_ids},
+    )
+
+    assert response.status_code == 422
 
 
 def test_index_source_requires_explicit_confirmation(

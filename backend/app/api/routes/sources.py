@@ -19,6 +19,12 @@ from backend.app.api.dependencies import (
 )
 from backend.app.models import SourceDocument
 from backend.app.rag.embeddings import EmbeddingProvider
+from backend.app.schemas.source_batch import (
+    BatchExtractSourcesRequest,
+    BatchExtractSourcesResponse,
+    BatchIndexSourcesRequest,
+    BatchIndexSourcesResponse,
+)
 from backend.app.schemas.source_create import (
     ManualSourceCreateRequest,
     ManualSourceCreateResponse,
@@ -32,10 +38,18 @@ from backend.app.schemas.source_document import (
     SourceListResponse,
 )
 from backend.app.schemas.workspace import ExtractSourceResponse
+from backend.app.services.batch_extraction_service import (
+    run_batch_source_extraction,
+)
+from backend.app.services.batch_index_service import run_batch_source_indexing
+from backend.app.services.batch_source_selection_service import (
+    SourceDocumentsNotFoundError,
+)
 from backend.app.services.extraction_run_service import (
     run_source_extraction,
 )
 from backend.app.services.source_document_service import (
+    backfill_missing_source_metadata,
     get_or_create_source_document,
     get_source_detail,
     list_source_documents,
@@ -70,24 +84,37 @@ def create_manual_source(
     response: Response,
     db: Annotated[Session, Depends(get_db)],
 ) -> ManualSourceCreateResponse:
+    source_input = SourceDocumentCreate(
+        title=payload.title,
+        source_name=payload.source_name,
+        source_type=payload.source_type,
+        url=payload.url,
+        published_at=payload.published_at,
+        retrieved_at=payload.retrieved_at,
+        language=payload.language,
+        region=payload.region,
+        raw_text=payload.raw_text,
+    )
     source_document, created = get_or_create_source_document(
         db,
-        SourceDocumentCreate(
-            title=payload.title,
-            source_type=payload.source_type,
-            url=payload.url,
-            published_at=None,
-            raw_text=payload.raw_text,
-        ),
+        source_input,
     )
+    metadata_updated = False
 
-    if created:
+    if not created:
+        metadata_updated = backfill_missing_source_metadata(
+            source_document,
+            source_input,
+        )
+
+    if created or metadata_updated:
         try:
             db.commit()
         except Exception:
             db.rollback()
             raise
-    else:
+
+    if not created:
         response.status_code = status.HTTP_200_OK
 
     source_detail = get_source_detail(
@@ -104,6 +131,70 @@ def create_manual_source(
         created=created,
         source=source_detail,
     )
+
+
+@router.post(
+    "/extract-all",
+    response_model=BatchExtractSourcesResponse,
+)
+def extract_all_sources(
+    _confirmation: Annotated[
+        None,
+        Depends(require_explicit_provider_action),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    provider: Annotated[
+        LLMProvider,
+        Depends(get_llm_provider),
+    ],
+    payload: BatchExtractSourcesRequest | None = None,
+) -> BatchExtractSourcesResponse:
+    try:
+        return run_batch_source_extraction(
+            db=db,
+            provider=provider,
+            source_ids=(payload.source_ids if payload is not None else None),
+        )
+    except SourceDocumentsNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "message": "One or more source documents were not found.",
+                "source_ids": exc.source_ids,
+            },
+        ) from exc
+
+
+@router.post(
+    "/index-all",
+    response_model=BatchIndexSourcesResponse,
+)
+def index_all_sources(
+    _confirmation: Annotated[
+        None,
+        Depends(require_explicit_provider_action),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    provider: Annotated[
+        EmbeddingProvider,
+        Depends(get_embedding_provider),
+    ],
+    payload: BatchIndexSourcesRequest | None = None,
+) -> BatchIndexSourcesResponse:
+    try:
+        return run_batch_source_indexing(
+            db=db,
+            provider=provider,
+            source_ids=(payload.source_ids if payload is not None else None),
+        )
+    except SourceDocumentsNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "message": "One or more source documents were not found.",
+                "source_ids": exc.source_ids,
+            },
+        ) from exc
 
 
 @router.get(

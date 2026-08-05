@@ -1,6 +1,10 @@
 import "server-only";
 
 import type {
+  BatchExtractSourcesRequest,
+  BatchExtractSourcesResponse,
+  BatchIndexSourcesRequest,
+  BatchIndexSourcesResponse,
   ManualSourceCreateRequest,
   ManualSourceCreateResponse,
   SourceDetailResponse,
@@ -73,4 +77,53 @@ export async function createManualSource(
   }
 
   return (await response.json()) as ManualSourceCreateResponse;
+}
+
+async function runBatchProviderAction<T>(
+  path: "/sources/extract-all" | "/sources/index-all",
+  actionName: string,
+  payload?: BatchExtractSourcesRequest | BatchIndexSourcesRequest,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-Confirm-Provider-Action": "true",
+  };
+
+  if (payload) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers,
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to ${actionName}: ${response.status} ${response.statusText}`,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+export function extractSources(
+  sourceIds: number[],
+): Promise<BatchExtractSourcesResponse> {
+  return runBatchProviderAction<BatchExtractSourcesResponse>(
+    "/sources/extract-all",
+    "extract selected sources",
+    { source_ids: sourceIds },
+  );
+}
+
+export function indexSources(
+  sourceIds: number[],
+): Promise<BatchIndexSourcesResponse> {
+  return runBatchProviderAction<BatchIndexSourcesResponse>(
+    "/sources/index-all",
+    "index selected sources",
+    { source_ids: sourceIds },
+  );
 }

@@ -614,6 +614,39 @@ controlled model comparison
 
 This sequence is already deferred by the current evaluation plan.
 
+#### CompanyAlias integration requirement
+
+`CompanyAlias` must extend one shared entity resolver rather than introduce a
+second mapping path. The shared resolver must be used by both:
+
+- online extraction in `backend/app/services/graph_mapping.py`; and
+- historical reconciliation in
+  `backend/app/services/signal_graph_backfill_service.py`.
+
+The integration must preserve these rules:
+
+```text
+canonical name / English name / ticker / approved CompanyAlias
+-> deterministic precedence
+-> exactly one Company match
+-> otherwise unresolved for human review
+```
+
+- Do not enable fuzzy matching by default.
+- Reject ambiguous aliases instead of selecting an arbitrary company.
+- Keep persisted AI text (`company`, `supply_chain_node`, summaries, and
+  evidence) unchanged; only populate reviewed foreign-key mappings.
+- Keep the backfill CLI read-only by default and require explicit `--apply`.
+- Reconcile only an explicitly selected provider's latest successful run per
+  source unless a separately reviewed historical-migration mode is added.
+- Add shared resolver tests proving that online extraction and backfill produce
+  the same result for canonical names, English names, tickers, aliases,
+  ambiguous aliases, and unresolved labels.
+
+When `CompanyAlias` ships, rerun the dry-run report before applying historical
+links. The existing exact-match backfill is a permanent maintenance capability,
+not disposable Week 9 scaffolding.
+
 ### Iteration 3 — Add Trusted Web and Filing Acquisition
 
 Build deterministic acquisition tools before asking an agent to orchestrate
@@ -861,3 +894,279 @@ state CHANGES (supported -> challenged, missing lists, evidence levels); the
 sizing decision belongs to the user. This is both the SSOT reliability
 boundary and the no-investment-advice rule.
 ```
+
+## 13. Week 9 Deferred Architecture Decisions (2026-08-03)
+
+The Week 9 real-corpus batch work exposed several cross-cutting decisions. They
+must not expand the Week 9-10 functional-MVP scope. Any persistence change below
+requires an explicit update to the authoritative data-model document first.
+
+### 13.1 SourceDocument Identity and Version Deduplication (P1)
+
+Current behavior:
+
+```text
+URL present    -> URL alone identifies an existing SourceDocument
+URL absent     -> exact title + raw_text identifies an existing SourceDocument
+```
+
+This is sufficient for the current 定錨 corpus because each tracked article has
+an independent URL. It is not sufficient for a monthly report, rolling page, or
+other source whose content changes behind a stable URL: a later edition would be
+mistaken for the existing document, and the current backfill behavior would not
+replace its `raw_text`.
+
+A future design review must decide whether version identity uses
+`URL + published_at`, a content hash, or a source-specific snapshot policy. The
+decision must preserve citation and retrieval provenance. Do not add a convenient
+hash or version field before the SSOT is revised.
+
+### 13.2 Multi-Model ExtractionRun and Canonical Signals (P1)
+
+Current behavior preserves model provenance but does not select an authoritative
+run:
+
+```text
+one SourceDocument -> many ExtractionRuns (provider/model recorded)
+one ExtractionRun  -> many ExtractedSignals (extraction_run_id recorded)
+```
+
+Signal lists, counts, graph views, dashboard summaries, and downstream thesis
+mapping currently read all persisted signals rather than filtering to one run.
+If two models extract the same source, their outputs can therefore be double
+counted or conflict. RAG retrieval is separate: it searches DocumentChunks and
+is not directly affected by extraction-run selection.
+
+The intended post-MVP behavior is to retain all runs for traceability and model
+comparison while letting a user explicitly activate one canonical ExtractionRun
+per source. Production signal reads would use only that run. A candidate design
+is `SourceDocument.active_extraction_run_id`, but that is a P1 schema proposal,
+not an approved field. The design review must cover activation workflow,
+fallback when a run fails, all affected read queries, and historical thesis
+impacts before updating the SSOT.
+
+Week 9 keeps one production extraction model. Mock runs remain test provenance
+and must not prevent a later production extraction.
+
+### 13.3 Voyage Embedding Throughput and Throttling (Post-MVP)
+
+Week 9 indexes one document chunk per Voyage API request. The local environment
+therefore uses `VOYAGE_REQUEST_INTERVAL_SECONDS=1.0` plus bounded retry/backoff
+to protect a low-limit project while validating the real Chinese corpus.
+
+This fixed sleep is a local MVP safety setting, not the intended production
+throughput design. Before production:
+
+1. change the provider abstraction to embed multiple chunks in one request;
+2. benchmark actual request/token limits and latency in the deployed project;
+3. set the fixed request interval to `0` or another measured value rather than
+   carrying the Week 9 one-second default forward blindly; and
+4. retain bounded `429` and transient `5xx` retry/backoff even when the fixed
+   interval is reduced or disabled.
+
+Do not remove rate-limit handling merely to increase throughput. The production
+change is batching plus measured configuration, not an unprotected request loop.
+
+### 13.4 RAG Chunk-Boundary and Answer-Scope Quality (Post-MVP)
+
+The Week 9 Chinese RAG check asked only about 力成 and 超豐. The answer was
+grounded and cited Source #9 correctly, but it exposed two quality issues that
+do not block the functional MVP.
+
+#### Retrieved excerpt ends inside a sentence
+
+Source #9 chunk #31 ended in the middle of the 超豐 margin explanation. The
+answer described this as the original text being truncated, even though only
+the retrieved chunk ended there and the persisted `SourceDocument.raw_text`
+remained complete.
+
+Future improvement candidates:
+
+- prefer paragraph- or sentence-aware chunk boundaries over fixed character
+  cuts where Chinese punctuation makes a safe boundary available;
+- retain overlap as a fallback and retrieve an adjacent chunk when a result
+  starts or ends mid-sentence;
+- expose source/chunk offsets so the answer layer can distinguish an incomplete
+  retrieved excerpt from an incomplete source document; and
+- prohibit the answer from claiming that the source itself is truncated unless
+  source metadata explicitly establishes that fact.
+
+Acceptance check: a chunk-boundary cutoff may be reported as an incomplete
+retrieved excerpt, but never as missing source text without source-level proof.
+
+#### Answer expands beyond the entities asked about
+
+The same answer added an ASE comparison even though the user asked only about
+力成 and 超豐. Graph context made the peer available, but availability alone did
+not make it relevant to the requested answer scope.
+
+Future improvement candidates:
+
+- make requested companies and requested comparison dimensions explicit in the
+  answer prompt;
+- treat graph neighbors as optional context rather than mandatory answer topics;
+- include peer or upstream/downstream expansion only when the question requests
+  comparison, transmission paths, or broader context; and
+- add answer-scope adherence to RAG evaluation cases alongside grounding and
+  citation correctness.
+
+Acceptance check: direct questions about named companies answer those companies
+first and do not append unrelated peer commentary. The system must still avoid
+an AI-generated overall thesis verdict.
+
+### 13.5 Interactive Batch Extraction Orchestration (P1 Reliability)
+
+The first 20-source Claude run exposed a difference between a product batch and
+a transport batch. The user selected and confirmed one logical batch, but the
+original UI sent all selected IDs through one long synchronous HTTP request.
+The browser-facing Server Action reported that the request failed before a
+result was returned, while the backend continued processing. The completed
+backend result was 12 succeeded, 3 failed, and 5 skipped.
+
+This created a material reliability risk rather than only a missing progress
+indicator: after the UI re-enabled the button, a user could reasonably press it
+again while an earlier source was still `running`.
+
+The Week 9 distinction is now:
+
+```text
+product batch   = select N sources, confirm once, see one aggregate result
+transport call  = process one source and return its success/failed/skipped result
+```
+
+The interactive UI currently preserves the product batch while issuing
+sequential single-source calls to the existing batch endpoint:
+
+```text
+source_ids=[24] -> await result -> show 1/N
+source_ids=[23] -> await result -> show 2/N
+...
+```
+
+It never launches the selected Claude calls in parallel. Successful sources are
+still skipped by the backend, per-source `error_message` values are displayed,
+and failed sources remain selected for an explicit user retry. If a transport
+call ends without a confirmed result, the UI stops launching later provider
+calls and marks the unattempted sources for retry. The backend endpoint retains
+multi-ID support for scripts, tests, and a future worker.
+
+The user's architecture question remains valid: issuing N HTTP calls for one
+logical batch is an MVP reliability tradeoff, not necessarily the final design.
+The extra request overhead is small relative to LLM latency and avoids one
+browser request waiting for the entire corpus, but closing the page prevents
+not-yet-started sources from running.
+
+Future design options:
+
+1. Extract an idempotent `extract_source_if_needed` service primitive that
+   returns one standardized `success / failed / skipped` result. The single
+   source route and multi-source service should both compose this primitive
+   instead of implementing different skip behavior.
+2. Introduce a durable asynchronous batch job that returns a job ID immediately
+   and exposes polling or server-sent progress. This is the production choice if
+   a batch must survive tab closure, process restarts, multiple web workers, or
+   deployment time limits. Any persisted job table requires an SSOT data-model
+   update before implementation.
+3. Evaluate response streaming only if the deployment path can preserve a long
+   streaming connection reliably; streaming alone does not make job state
+   durable.
+
+A future review must also define provider/model-aware idempotency, protection
+against concurrent runs for the same SourceDocument, stale `running` recovery,
+and whether retry means failed-only or an explicit forced re-extraction.
+
+Acceptance checks:
+
+- the UI never reports the whole batch as failed while confirmed backend work is
+  still progressing invisibly;
+- the same SourceDocument cannot accidentally receive concurrent production
+  extraction calls from a repeated click;
+- progress and per-source results remain recoverable after reload;
+- retry targets only failed or explicitly unattempted sources by default; and
+- one explicit confirmation authorizes exactly the selected logical batch,
+  regardless of how many transport calls implement it.
+
+#### Structured-output failure policy during the MVP
+
+The same run produced three Claude schema-conformance failures: two responses
+serialized `signals` as a JSON string instead of a list, and one response
+omitted required `salience` values. The current user-approved MVP behavior is
+transparent manual retry, not silent output repair:
+
+```text
+show which sources failed
+show the persisted error_message
+keep failed sources selected
+require explicit confirmation before retrying them
+```
+
+A later provider-reliability review may consider bounded automatic retries and
+safe parsing of a string that is itself valid JSON. It must not invent missing
+enum values such as `salience`, weaken Pydantic validation, or persist a partial
+signal set without an explicit policy and tests.
+
+### 13.6 Ask Retrieval Recall: Title Weighting and Hybrid Search (Post-MVP)
+
+A Week 9 closed-corpus Ask test used this general industry question:
+
+```text
+為何載板產業預計在 2026～2028 年進入擴產循環？
+```
+
+No company was detected, so the expected semantic-only fallback ran without
+graph context. The top-five vector results included relevant evidence from
+Source #6 and Source #12, and Claude cited three useful chunks while ignoring
+two less relevant retrieved chunks. The resulting answer was broadly grounded,
+but it also exposed retrieval-recall and attribution problems:
+
+- Source #24 has the directly matching title
+  `載板產業將在2026~2028年進入擴產循環` and contains more focused discussion,
+  including a table of major substrate makers' capital expenditure and
+  expansion plans, but it did not enter the top-five vector results;
+- the answer therefore relied more heavily on an operating review and an
+  industry-sharing transcript than on the corpus document whose title and main
+  subject most directly matched the question;
+- a `300億元 / 2028年` order-visibility statement was broadened beyond its
+  likely company-specific context; and
+- a `2027Q2` visibility statement came from a chunk whose boundary omitted the
+  company name, making industry-wide attribution unsafe.
+
+This case does not establish that title weighting or hybrid retrieval is always
+better. It establishes a reproducible query where pure dense-vector top-k
+retrieval missed an obviously relevant source, giving a future evaluation a
+concrete baseline rather than an architectural preference.
+
+Future candidates to compare:
+
+1. Add a normalized title-match score or title embedding score to the existing
+   chunk vector score. A title match should improve ranking, not bypass chunk
+   evidence or citation provenance.
+2. Add keyword retrieval, such as PostgreSQL full-text search or BM25, and merge
+   it with dense-vector results using a documented method such as reciprocal
+   rank fusion.
+3. Rerank a wider candidate set using the question, source title, chunk text,
+   and source metadata before selecting the final context window.
+4. Retrieve an adjacent chunk when the selected chunk lacks the subject needed
+   to attribute a number or forecast safely.
+
+The future comparison must use a small versioned Chinese evaluation set rather
+than judging one attractive answer. At minimum, record:
+
+- source recall at `k`, including whether Source #24 is retrieved for this case;
+- chunk relevance and the number of irrelevant chunks sent to the LLM;
+- title-match contribution separately from body-text similarity;
+- citation correctness and whether numeric claims retain company/source scope;
+- answer faithfulness and calibrated forecast language; and
+- latency, provider cost, and context-token changes.
+
+Acceptance checks:
+
+- the substrate-expansion test retrieves Source #24 within the final context
+  candidates without losing the relevant Source #6 and Source #12 evidence;
+- title similarity alone cannot make an unsupported source count as evidence;
+- company-specific numbers are not generalized into industry-wide facts; and
+- the winning retrieval design must improve the evaluation set overall, not
+  merely hard-code this query or source ID.
+
+This is a retrieval and evaluation change only. It does not authorize new
+schema fields, live-web evidence, or an AI-generated overall thesis verdict.
