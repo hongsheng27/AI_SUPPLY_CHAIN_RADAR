@@ -118,3 +118,106 @@ def test_voyage_embedding_does_not_retry_non_transient_error(
         provider.embed_text("invalid", input_type="document")
 
     assert waits == []
+
+
+class BatchEmbeddingResponse:
+    """Answers a batch, deliberately out of order to exercise index handling."""
+
+    def __init__(self, count: int, *, reverse: bool = False) -> None:
+        indexes = list(range(count))
+        if reverse:
+            indexes.reverse()
+        self.payload = {
+            "data": [{"index": i, "embedding": [float(i)]} for i in indexes]
+        }
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return json.dumps(self.payload).encode()
+
+
+def test_voyage_batches_many_texts_into_one_request(monkeypatch) -> None:
+    """One request per batch, not per text.
+
+    The account is on the free tier at 3 requests per minute, so a loop over N
+    texts costs N/3 minutes however short they are.
+    """
+
+    sent = []
+
+    def capture(request, timeout):
+        sent.append(json.loads(request.data.decode()))
+        return BatchEmbeddingResponse(len(sent[-1]["input"]))
+
+    provider = VoyageEmbeddingProvider(
+        api_key="test-key",
+        request_interval_seconds=0,
+        sleep_fn=lambda _seconds: None,
+        monotonic_fn=lambda: 0.0,
+    )
+    monkeypatch.setattr(embeddings, "urlopen", capture)
+
+    vectors = provider.embed_texts(["a", "b", "c"], input_type="query")
+
+    assert len(sent) == 1
+    assert sent[0]["input"] == ["a", "b", "c"]
+    assert vectors == [[0.0], [1.0], [2.0]]
+
+
+def test_voyage_orders_a_batch_by_the_index_field(monkeypatch) -> None:
+    """The API may answer out of order; positions must still line up."""
+
+    provider = VoyageEmbeddingProvider(
+        api_key="test-key",
+        request_interval_seconds=0,
+        sleep_fn=lambda _seconds: None,
+        monotonic_fn=lambda: 0.0,
+    )
+    monkeypatch.setattr(
+        embeddings,
+        "urlopen",
+        lambda request, timeout: BatchEmbeddingResponse(2, reverse=True),
+    )
+
+    assert provider.embed_texts(["first", "second"]) == [[0.0], [1.0]]
+
+
+def test_voyage_splits_input_larger_than_the_batch_size(monkeypatch) -> None:
+    """batch_size is bounded by the free tier's token ceiling, not the API."""
+
+    sizes = []
+
+    def capture(request, timeout):
+        payload = json.loads(request.data.decode())
+        sizes.append(len(payload["input"]))
+        return BatchEmbeddingResponse(len(payload["input"]))
+
+    provider = VoyageEmbeddingProvider(
+        api_key="test-key",
+        request_interval_seconds=0,
+        sleep_fn=lambda _seconds: None,
+        monotonic_fn=lambda: 0.0,
+    )
+    monkeypatch.setattr(embeddings, "urlopen", capture)
+
+    provider.embed_texts(["a", "b", "c", "d", "e"], batch_size=2)
+
+    assert sizes == [2, 2, 1]
+
+
+def test_default_embed_texts_falls_back_to_a_loop() -> None:
+    """Providers without a batch API still satisfy the interface."""
+
+    provider = MockEmbeddingProvider(dimensions=8)
+
+    batched = provider.embed_texts(["a", "b"], input_type="query")
+
+    assert batched == [
+        provider.embed_text("a", input_type="query"),
+        provider.embed_text("b", input_type="query"),
+    ]

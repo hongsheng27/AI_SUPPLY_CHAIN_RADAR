@@ -26,6 +26,22 @@ class EmbeddingProvider(ABC):
     ) -> list[float]:
         """Return one embedding vector for one text string."""
 
+    def embed_texts(
+        self,
+        texts: list[str],
+        *,
+        input_type: EmbeddingInputType | None = None,
+    ) -> list[list[float]]:
+        """Return one vector per text, in the order given.
+
+        Default is a loop; providers whose API accepts a batch should override.
+        Per-request overhead dominates on this project because the Voyage account
+        is on the free tier at 3 requests per minute, so a loop over N texts costs
+        N/3 minutes regardless of how little work each one is.
+        """
+
+        return [self.embed_text(text, input_type=input_type) for text in texts]
+
 
 class MockEmbeddingProvider(EmbeddingProvider):
     def __init__(self, dimensions: int = 8) -> None:
@@ -138,8 +154,39 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
         *,
         input_type: EmbeddingInputType | None = None,
     ) -> list[float]:
+        return self._request([text], input_type=input_type)[0]
+
+    def embed_texts(
+        self,
+        texts: list[str],
+        *,
+        input_type: EmbeddingInputType | None = None,
+        batch_size: int = 32,
+    ) -> list[list[float]]:
+        """One request per batch instead of one per text.
+
+        batch_size is bounded by the free tier's 10K tokens per minute, not by
+        anything in the API: 32 short queries fit comfortably, 32 full chunks of
+        800 characters would not.
+        """
+
+        vectors: list[list[float]] = []
+
+        for start in range(0, len(texts), batch_size):
+            vectors.extend(
+                self._request(texts[start : start + batch_size], input_type=input_type)
+            )
+
+        return vectors
+
+    def _request(
+        self,
+        texts: list[str],
+        *,
+        input_type: EmbeddingInputType | None = None,
+    ) -> list[list[float]]:
         payload: dict[str, object] = {
-            "input": text,
+            "input": texts,
             "model": self.model,
             "output_dimension": self.output_dimension,
         }
@@ -182,8 +229,17 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
                     )
                 )
 
-        embedding = response_body["data"][0]["embedding"]
-        return [float(value) for value in embedding]
+        # A batch may come back out of order, so "index" decides when present.
+        # Test doubles omit it, so fall back to arrival order.
+        data = response_body["data"]
+        ordered = sorted(
+            enumerate(data),
+            key=lambda pair: pair[1].get("index", pair[0]),
+        )
+
+        return [
+            [float(value) for value in item["embedding"]] for _position, item in ordered
+        ]
 
 
 def build_embedding_provider() -> EmbeddingProvider:

@@ -88,10 +88,34 @@ def search_document_chunks_pgvector(
     provider: EmbeddingProvider,
     top_k: int = 5,
 ) -> list[RetrievedChunk]:
+    """Embed the query, then search. What the product calls."""
+
+    query_embedding = provider.embed_text(query, input_type="query")
+
+    return search_document_chunks_by_embedding(
+        db=db,
+        query_embedding=query_embedding,
+        top_k=top_k,
+    )
+
+
+def search_document_chunks_by_embedding(
+    *,
+    db: Session,
+    query_embedding: list[float],
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    """Search with a vector already in hand.
+
+    Split out so the evaluation harness can supply a cached embedding and still
+    execute the same SQL the product does. Scoring a query against a
+    reimplementation of cosine similarity would measure that reimplementation,
+    not the shipped retriever.
+    """
+
     if top_k <= 0:
         raise ValueError("top_k must be greater than 0")
 
-    query_embedding = provider.embed_text(query, input_type="query")
     query_embedding_literal = format_pgvector_literal(query_embedding)
 
     rows = db.execute(
