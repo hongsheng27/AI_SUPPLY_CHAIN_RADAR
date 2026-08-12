@@ -27,9 +27,9 @@ BM25_K1 = 1.5
 BM25_B = 0.75
 RRF_K = 60
 
-TOKENIZERS = ("bigram", "bigram_filtered", "jieba")
+TOKENIZERS = ("bigram", "bigram_filtered", "jieba", "jieba_recovered")
 DEFAULT_TOKENIZER = "bigram"
-"""The three ways this module can turn text into terms.
+"""The ways this module can turn text into terms.
 
 bigram
     Overlapping CJK character bigrams. No dependency, and it never splits a
@@ -43,9 +43,21 @@ bigram_filtered
     words without adding one.
 
 jieba
-    Word segmentation, then the same stopword filter. Removes the straddling
-    terms that no filter can catch, at the cost of a runtime dependency and of
-    splitting names absent from both its dictionary and register_domain_words.
+    Word segmentation, then the same stopword filter, discarding whatever the
+    segmenter left as a single character. Removes the straddling terms that no
+    filter can catch, at the cost of a runtime dependency.
+
+jieba_recovered
+    The same, except a term the segmenter failed on is recovered rather than
+    dropped. jieba's dictionary is simplified Chinese, so on traditional text it
+    strands characters it does not recognise: 先進製程 comes back as 先/進/製/程
+    and 矽光子 as 矽/光子. Discarding single characters then deletes the domain
+    term outright -- the corpus can hold 先進製程 and contribute no term for it.
+
+    Two characters or more in a row means the segmenter recognised nothing there,
+    so bigrams stand in; one stranded character is kept as itself. Neither needs
+    a rule about which characters matter, and ubiquitous ones cost nothing
+    because idf already discounts a term appearing in every chunk to about 0.003.
 
 Why any of this matters: a query written the way people speak is mostly function
 words, and in a corpus of formal reports those are rare enough that idf treats
@@ -118,16 +130,37 @@ def _bigrams(text: str) -> list[str]:
     ]
 
 
-def _segmented(text: str) -> list[str]:
+def _recover(characters: list[str]) -> list[str]:
+    """Stand in for a term the segmenter did not recognise."""
+
+    if len(characters) < 2:
+        return list(characters)
+
+    stranded = "".join(characters)
+
+    return [stranded[index : index + 2] for index in range(len(stranded) - 1)]
+
+
+def _segmented(text: str, recover: bool) -> list[str]:
     jieba = _segmenter()
     tokens: list[str] = []
 
     # Per CJK run, so a segment can never span punctuation.
     for run in CJK_RUN_PATTERN.findall(text):
-        # Single characters occur in nearly every chunk and flatten the idf
-        # distribution, which is why the bigram tokenizers never emit them
-        # either.
-        tokens.extend(word for word in jieba.cut(run) if len(word) > 1)
+        stranded: list[str] = []
+
+        for word in jieba.cut(run):
+            if len(word) == 1:
+                stranded.append(word)
+                continue
+
+            if recover:
+                tokens.extend(_recover(stranded))
+            stranded = []
+            tokens.append(word)
+
+        if recover:
+            tokens.extend(_recover(stranded))
 
     return tokens
 
@@ -139,7 +172,11 @@ def tokenize(text: str, mode: str = DEFAULT_TOKENIZER) -> list[str]:
         raise ValueError(f"Unknown tokenizer {mode!r}; expected one of {TOKENIZERS}.")
 
     tokens = [match.group(0).lower() for match in LATIN_TOKEN_PATTERN.finditer(text)]
-    tokens.extend(_segmented(text) if mode == "jieba" else _bigrams(text))
+
+    if mode.startswith("jieba"):
+        tokens.extend(_segmented(text, recover=mode == "jieba_recovered"))
+    else:
+        tokens.extend(_bigrams(text))
 
     if mode == "bigram":
         return tokens
@@ -244,6 +281,12 @@ def reciprocal_rank_fusion(
     is unbounded and corpus-dependent, so a blend weight is a hidden parameter
     that invalidates comparisons when the corpus changes. RRF reads only
     positions, at the cost of discarding score margins.
+
+    Two lists of twenty produce few distinct values of 1/(k+rank), so ties are
+    common -- a few hundred pairs per evaluation split. Breaking them by item
+    rather than by which ranking was passed first costs nothing and stops the
+    argument order from moving a measured number: passing the lexical ranking
+    first rather than second moved one configuration by 1.5 points.
     """
 
     fused: dict[int, float] = {}
@@ -252,4 +295,4 @@ def reciprocal_rank_fusion(
         for rank, item in enumerate(ranking, start=1):
             fused[item] = fused.get(item, 0.0) + 1.0 / (k + rank)
 
-    return sorted(fused, key=lambda item: -fused[item])
+    return sorted(fused, key=lambda item: (-fused[item], item))

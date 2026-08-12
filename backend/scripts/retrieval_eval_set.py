@@ -8,11 +8,22 @@ mention it without answering.
 Splits are drawn by whether the question's author had read the corpus, not at
 random:
 
-    dev   34 cases   corpus_informed -- written with knowledge of the contents,
-                     and used to diagnose failures and choose what to build
-    test  34 cases   corpus_blind -- written without knowing what the corpus
-                     holds; measured once. One case is worth 2.9 points, so a
-                     difference smaller than that is not interpretable.
+    dev      34 cases  corpus_informed -- written with knowledge of the contents
+    test     34 cases  corpus_blind, but no longer clean: every configuration was
+                       measured on it, and two fusion defects were diagnosed from
+                       it, so the winner is its own argmax. Now a development set.
+    holdout  30 cases  corpus_blind. Written after the configuration was already
+                       chosen on dev+test, so that exactly two configurations --
+                       the baseline and the choice -- are measured on it, once.
+                       One case is worth 3.3 points.
+
+Three figures are reported together, declared before the holdout was measured,
+because a single recall number hides which kind of improvement happened: macro
+recall (mean over cases, the headline), micro recall (total hits over total
+expected, which weights multi-document cases by their size), and hit rate (the
+share of questions retrieving at least one correct source). On the test split the
+chosen configuration raised macro recall by 12.7 points while leaving hit rate
+unchanged, so the gain there was entirely in completing two-source answers.
 
 Why that boundary. A question written after reading the corpus tends to reuse its
 vocabulary, which makes retrieval easier than it would be in use, and such a
@@ -36,6 +47,11 @@ so editing one discards an embedding already paid for.
 """
 
 from dataclasses import dataclass
+
+# Splits whose numbers are reported. dev is for choosing what to build, so a
+# question written with the corpus in hand is allowed there and nowhere else.
+FROZEN_SPLITS = ("test", "holdout")
+QUERY_TYPES = ("lexical", "semantic", "cross_document")
 
 
 @dataclass(frozen=True)
@@ -832,4 +848,483 @@ RETRIEVAL_CASES = [
             "以製程轉進增加位元數產出。"
         ),
     ),
+    # ===== holdout: authored blind, measured once, two configurations =====
+    RetrievalCase(
+        id="H01",
+        query=(
+            "TSMC那個先進封裝CoWoS，聽說產能一直吃緊，報告裡有沒有講到底是哪裡卡住，是設備不夠還是人力不夠？這個會不會拖累到台積電接單？"
+        ),
+        expected_document_ids=(12, 24),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 指 CMP 是 SoIC 良率的關鍵瓶頸站點，磨太多或太少都失敗，窗口很窄；"
+            "d24 記 AI 晶片尺寸放大使載板層數增加、良率下滑而耗損更多產能。兩份都答「卡在"
+            "製程良率而非單純設備」。"
+        ),
+    ),
+    RetrievalCase(
+        id="H02",
+        query=(
+            "我聽廣播說HBM現在很搶手，SK Hynix跟三星在搶這塊，報告有沒有比較這兩家誰比較有優勢？台廠像南亞科有沒有機會分到一杯羹？"
+        ),
+        expected_document_ids=(9, 21),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記 HBM4 於 2026Q2 量產、HBM4E 送樣，並記南亞科與 Qual"
+            "comm 合作開發客製化堆疊式 DRAM；d21 記 HBM 迭代消耗更多產能導致供"
+            "需短缺。"
+        ),
+    ),
+    RetrievalCase(
+        id="H03",
+        query=(
+            "欣興跟南電這兩家做ABF載板的，現在報告怎麼看，之前疫情缺貨那種盛況還會不會回來，還是產能都過剩了？"
+        ),
+        expected_document_ids=(24, 12),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d24 記載板廠產能皆已滿載、陸續上修資本支出加速擴產，直接回答「不是過剩」；d12"
+            " 列 ABF Supplier CAPEX（欣興 200→480 億）。"
+        ),
+    ),
+    RetrievalCase(
+        id="H04",
+        query=(
+            "我看新聞說Intel在苦撐，報告有沒有提到Intel的先進製程到底進度如何，還有它跟台積電的差距有沒有縮小一點？"
+        ),
+        expected_document_ids=(22,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d22 為英特爾財報電話會議摘要，Intel 出現 42 次，含 18A 產能爬坡與"
+            " 14A 開發進度。"
+        ),
+    ),
+    RetrievalCase(
+        id="H05",
+        query=(
+            "健鼎跟台光電這種PCB跟CCL的，是不是因為AI伺服器規格提高才跟著沾光，報告有講這個邏輯嗎？"
+        ),
+        expected_document_ids=(9,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記 M8 規格 CCL 板材出貨佔比提高改善產品組合，M9 將應用於 HGX "
+            "準系統 UBB 底板，正是「規格提高帶動」的邏輯。健鼎全語料 0 次，台光電僅 d9"
+            " 出現。"
+        ),
+    ),
+    RetrievalCase(
+        id="H06",
+        query=(
+            "力成跟日月光這兩家做封測的，現在CoWoS跟先進封裝這麼夯，他們兩家在裡面扮演什麼角色，是搶食那塊還是被台積電自己吃掉了？"
+        ),
+        expected_document_ids=(12, 9),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 的 OSAT 段落記日月光與矽品受惠台積電擴大委外 CoWoS，並列力成 F"
+            "OPLP 良率約 95%；d9 記超豐擴充 Flip Chip / Bumping "
+            "產能與 FOPLP 試產時程。"
+        ),
+    ),
+    RetrievalCase(
+        id="H07",
+        query=(
+            "我聽說做散熱的奇鋐跟營邦最近很紅，是因為AI伺服器發熱量太大要用液冷，報告裡有沒有具體講這個轉變，還是只是題材？"
+        ),
+        expected_document_ids=(13,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 有奇鋐（3017）專節與財測，並記 VR 平台導入更完整的 Fanless "
+            "液冷架構、液冷從 GPU 擴展至 Switch。"
+        ),
+    ),
+    RetrievalCase(
+        id="H08",
+        query=(
+            "鴻海現在也跳下去做AI伺服器，跟廣達緯穎這些老牌ODM比起來，報告怎麼看鴻海這個新兵的位置？"
+        ),
+        expected_document_ids=(19,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d19 記鴻海、廣達的 GB300 NVL72 機櫃出貨量持續爬坡並將迭代至 Ver"
+            "a Rubin。語料未直接評價鴻海的競爭定位，僅記兩家並列出貨，所以只標這一份。"
+        ),
+    ),
+    RetrievalCase(
+        id="H09",
+        query=(
+            "家登做EUV的載具，聽起來很小眾但很賺，報告有沒有講它跟ASML之間的關係穩不穩，訂單會不會被卡脖子？"
+        ),
+        expected_document_ids=(20,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d20 記家登 EUV Pod 出貨量隨台系晶圓代工廠擴充先進製程同步成長、台南樹谷"
+            "二期已開始出貨，並記其 High-NA EUV Pod 供應。"
+        ),
+    ),
+    RetrievalCase(
+        id="H10",
+        query=(
+            "CoWoS那個中介層interposer產能一直被講成瓶頸，可是我蓋過廠房，廠房蓋好就是蓋好了，為什麼台積電不能像蓋一棟新樓一樣把CoWoS產能快速衝上去？報告裡有沒有解釋是設備交期的問題，還是製程良率爬升本身就快不了？"
+        ),
+        expected_document_ids=(12, 17),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 記 hybrid bonding 完全無空隙、無法容忍任何 particle"
+            "，潔淨度與 CMP 窗口決定良率；d17 的 Q1 直接回答更大面積不會採用整片 i"
+            "nterposer 而改用有機材質加 RDL 增層。"
+        ),
+    ),
+    RetrievalCase(
+        id="H11",
+        query=(
+            "欣興跟南電做ABF載板，報告會不會提到ABF這個材料本身供應吃緊，還是說瓶頸其實是在載板廠自己的產能跟良率，不是原料端？"
+        ),
+        expected_document_ids=(24, 12),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d24 記 EMIB-T 載板在 ABF 增層結構挖溝槽、矽橋鍵合後 NCF 殘膠溢"
+            "出需冷雷射清除導致良率受影響 —— 瓶頸在製程不在原料；d12 列各家 ABF 產能"
+            "與資本支出。"
+        ),
+    ),
+    RetrievalCase(
+        id="H12",
+        query=(
+            "我一直不懂，為什麼AI伺服器機櫃要衝到液冷，氣冷的散熱片跟風扇不是已經很成熟的技術嗎？奇鋐在液冷這塊的角色是做什麼零件，快接頭還是冷板？"
+        ),
+        expected_document_ids=(13,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 列 switch tray 水冷板數量與單價（GB300 四片約 800 U"
+            "SD 對 VR200 單一大模組約 1500 USD），並記 VR200 分歧管合格"
+            "供應商台廠含奇鋐 —— 同時答「哪個零件」。"
+        ),
+    ),
+    RetrievalCase(
+        id="H13",
+        query=(
+            "台達電跟力智這種做電源的公司，在AI機櫃裡負責的是市電轉直流那一段，還是機櫃內部再分壓的那一段？機櫃供電從480V直接送到晶片旁邊，中間的降壓損耗報告有沒有討論？"
+        ),
+        expected_document_ids=(13, 15),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 以 800V HVDC 推動電源與 BBU 規格升級為主軸；d15 記力智於"
+            " 800V HVDC 電源架構所扮演的供應鏈角色。"
+        ),
+    ),
+    RetrievalCase(
+        id="H14",
+        query=(
+            "亞翔跟嘉基科技這種做無塵室工程的公司，報告會不會分析台積電擴廠的實際工期瓶頸不是設備而是無塵室這種土建加機電的部分？畢竟我蓋過廠房，知道無塵室的空調跟管路施工比機台安裝還花時間。"
+        ),
+        expected_document_ids=(11,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d11 標題即為「先進製程與廠務｜Agentic AI 引發先進製程短缺，無塵室成為"
+            "瓶頸」，列台灣與美國建廠的廠務金額拆解，並記訂單從嫡系外溢至亞翔。問句提到的嘉基科技"
+            "實為 d16 的光引擎 socket 廠，與無塵室無關。"
+        ),
+    ),
+    RetrievalCase(
+        id="H15",
+        query=(
+            "PCB濕製程設備商像牧德做的是檢測還是真的蝕刻設備？我不太懂為什麼PCB這種相對成熟的產業還會有設備瓶頸，是不是因為AI伺服器板子層數暴增，舊設備根本鑽不了那麼多層的孔？"
+        ),
+        expected_document_ids=(12,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 的 PCB 設備供應鏈表把牧德列為 AOI 檢測、揚博列為濕製程，並記新一代"
+            " AI 伺服器板子規格與層數提升不少，對良率與產能消耗變大。"
+        ),
+    ),
+    RetrievalCase(
+        id="H16",
+        query=(
+            "聯電這種二三線晶圓廠在AI供應鏈裡角色是什麼，是做電源管理IC還是類比IC這種輔助晶片，還是完全沾不到AI這塊，報告會不會把成熟製程跟AI需求硬掰在一起？"
+        ),
+        expected_document_ids=(9, 17),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d17 直接回答聯電那種成熟製程其實比較沒有那麼直接的相關性；d9 記聯電 2026"
+            "Q2 營運數字與成長原因。"
+        ),
+    ),
+    RetrievalCase(
+        id="H17",
+        query=(
+            "我很好奇MLCC像國巨、禾伸堂這些在AI伺服器板子上用量暴增的原因，是因為電流暴衝需要更多電容穩壓，還是純粹板子面積變大所以顆數變多？這是電性問題還是純粹尺寸問題？"
+        ),
+        expected_document_ids=(14,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d14 先列三類被動元件的功能（電容穩定電壓、儲能、濾波），再以 VR200 逐 t"
+            "ray 列 MLCC 用量與機櫃功耗對照 —— 恰好同時回答電性與數量兩面。"
+        ),
+    ),
+    RetrievalCase(
+        id="H18",
+        query=(
+            "Lumentum在資料中心內部光纖互連的角色，報告會不會解釋為什麼銅纜在機櫃之間已經不夠用，是訊號衰減的物理限制，還是純粹頻寬需求問題？"
+        ),
+        expected_document_ids=(16,),
+        query_type="lexical",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d16 列光模組各環節供應商（Lumentum 屬 EML）並記雷射供給缺口由 25"
+            "~30% 擴大至超過 30%。銅纜距離極限這一段語料未涵蓋，所以只標這一份。"
+        ),
+    ),
+    RetrievalCase(
+        id="H19",
+        query=(
+            "台達電這種做電源的，在GPU機櫃裡的固態變壓器或是HVDC那條路線，報告有沒有提到這是不是要整棟資料中心的供電系統重新設計，而不只是換個電源供應器就好？"
+        ),
+        expected_document_ids=(13,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 以 800V HVDC 帶動 AI 伺服器電源架構改變為主軸，並記新盛力從 "
+            "±400V 往 800V 認證、緯穎與台達合作展出 HVDC。"
+        ),
+    ),
+    RetrievalCase(
+        id="H20",
+        query=(
+            "我想知道穩懋跟天虹這種砷化鎵代工廠在AI供應鏈裡卡在哪個環節，是給AI伺服器的光通訊雷射用的磊晶，還是給其他射頻元件用，跟資料中心到底有沒有直接關係？"
+        ),
+        expected_document_ids=(16, 12),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d16 記 GaAs 1060nm VCSEL 與 CW Laser 磊晶代工，並說"
+            "明可槓桿成熟 GaAs 供應鏈以避開 InP 瓶頸；d12 提及天虹的設備布局。"
+        ),
+    ),
+    RetrievalCase(
+        id="H21",
+        query=(
+            "揚博、勝宏、景旺這幾家中國PCB廠跟健鼎、金像電這些台廠比起來，報告會不會分析他們在AI伺服器板子上能不能做到相同的層數跟孔徑精度，還是說先進AI板子目前還是卡在台廠手上？"
+        ),
+        expected_document_ids=(12, 7),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 記牧德受惠大客戶勝宏與臻鼎擴產、揚博 HDI 濕製程設備出貨，並記板子層數提"
+            "升；d7 同時出現揚博、勝宏、景旺。"
+        ),
+    ),
+    RetrievalCase(
+        id="H22",
+        query=(
+            "想確認一下欣興跟南電在ABF substrate這塊，報告是怎麼定位兩家的差異的——是產能規模的問題，還是良率跟技術世代的問題？"
+        ),
+        expected_document_ids=(17, 12),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d17 的 Q2 把欣興、景碩、南電並列討論玻璃核心載板分工（載板廠不買 TGV 設"
+            "備，等核心層做好才做 ABF 增層）；d12 列三家的資本支出差距。"
+        ),
+    ),
+    RetrievalCase(
+        id="H23",
+        query=(
+            "液冷這件事，如果報告討論到奇鋐跟台達電同時受惠，它是怎麼切開兩家角色的——一個做thermal module一個做power，還是有重疊的地方？"
+        ),
+        expected_document_ids=(13,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 同時有奇鋐的散熱專節與台達的 BBU / HVDC 討論，且記 VR200 "
+            "分歧管合格供應商含奇鋐與台達 —— 兩家在分歧管上確實重疊。"
+        ),
+    ),
+    RetrievalCase(
+        id="H24",
+        query=(
+            "想問報告怎麼解釋PCB跟CCL的傳導關係——像台光電這種上游材料廠，它的漲價或缺貨會不會直接卡住健鼎、金像電這些下游PCB廠的出貨節奏？"
+        ),
+        expected_document_ids=(9,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記為反映銅箔、玻纖布、樹脂、膠片等原材料成本上升而於 2026Q2 調漲產品報"
+            "價、將成本轉嫁給客戶 —— 直接是上游漲價往下游傳導的機制。"
+        ),
+    ),
+    RetrievalCase(
+        id="H25",
+        query=(
+            "如果NVIDIA下一代平台的功耗持續往上，報告對電源這條線像台達電、力智、新盛力的討論重點是放在power semiconductor的效率提升，還是整個power architecture的轉換？"
+        ),
+        expected_document_ids=(13, 15),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 的主軸是架構轉換（800V HVDC 與 BBU 規格升級），並列新盛力在 "
+            "5.5kW 與 25kW 的 share；d15 記功率元件端的需求與力智角色。"
+        ),
+    ),
+    RetrievalCase(
+        id="H26",
+        query=(
+            "力成跟超豐這種OSAT，在先進封裝這波裡報告怎麼定位它們——是完全被排除在CoWoS這種高階封裝之外，還是有分到一部分像testing的角色？"
+        ),
+        expected_document_ids=(12, 9),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 記力成 FOPLP 良率約 95% 但初期只封裝結構較簡單的晶片，並列日月光"
+            "與矽品的 CoPoS / FOPLP 分工；d9 記超豐擴充 Flip Chip /"
+            " Bumping 與封裝測試產能接近滿載。"
+        ),
+    ),
+    RetrievalCase(
+        id="H27",
+        query=(
+            "想確認華通、臻鼎-KY這些做HDI軟板的廠商，跟AI server這條主線的關聯度報告怎麼講的——它們吃到的比較多是伺服器本體訂單，還是靠手機消費性電子那條線比較多？"
+        ),
+        expected_document_ids=(12, 9),
+        query_type="cross_document",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 把臻鼎列入 ABF Supplier CAPEX（60→160 億），即從軟"
+            "板跨入載板；d9 記臻鼎-KY 量產品質問題被市場放大檢視。華通與「軟板」二詞全語料"
+            " 0 次。"
+        ),
+    ),
+    RetrievalCase(
+        id="H28",
+        query=(
+            "家登這種做半導體載具FOUP的公司，報告裡把它歸類在先進封裝還是先進製程那條線上，邏輯是什麼？"
+        ),
+        expected_document_ids=(20,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d20 把家登放在先進製程脈絡：EUV Pod 出貨隨台系晶圓代工廠擴充先進製程產能"
+            "成長，並隨美系 IDM 先進製程爬坡受惠。FOUP 一詞全語料 0 次。"
+        ),
+    ),
+    RetrievalCase(
+        id="H29",
+        query=(
+            "想問報告怎麼看穩懋這類化合物半導體廠，它們在AI這波裡的角色跟純矽的邏輯像台積電、聯電有什麼不同？"
+        ),
+        expected_document_ids=(16,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d16 說明 EML 需多次磊晶而供應商集中於少數美系 IDM 與日系廠，CW La"
+            "ser 降低磊晶次數讓更多具磊晶能力的廠商得以承接 —— 化合物半導體的邏輯是材料與"
+            "磊晶能力，不是製程節點。"
+        ),
+    ),
+    RetrievalCase(
+        id="H30",
+        query=(
+            "惠特跟牧德這種設備廠，報告在講先進封裝設備需求時，是把它們定位成CoWoS良率把關檢測的角色，還是製程本身像bonding的角色比較重？"
+        ),
+        expected_document_ids=(12,),
+        query_type="semantic",
+        split="holdout",
+        provenance="corpus_blind",
+        rationale=(
+            "d12 的 OSAT 段落記今年初開始擴產、切入相關站點的檢測設備商會持續受惠客戶建"
+            "置產能，PCB 設備表也把牧德列為 AOI 檢測 —— 定位在檢測。"
+        ),
+    ),
 ]
+
+
+def _check() -> None:
+    """The docstring called provenance enforced; this is what enforces it.
+
+    It said so for a while with nothing behind it, which is the same failure as a
+    comment describing an intention the code does not carry out.
+    """
+
+    seen: set[str] = set()
+
+    for case in RETRIEVAL_CASES:
+        if case.id in seen:
+            raise ValueError(f"Duplicate case id {case.id!r}.")
+
+        seen.add(case.id)
+
+        if case.split in FROZEN_SPLITS and case.provenance != "corpus_blind":
+            raise ValueError(
+                f"{case.id} sits in the {case.split!r} split with provenance "
+                f"{case.provenance!r}. A question written by someone who had read "
+                "the corpus reuses its vocabulary, so it measures how well the "
+                "retriever handles the author, not the reader."
+            )
+
+        if not case.expected_document_ids:
+            raise ValueError(
+                f"{case.id} expects no document. A question the corpus cannot "
+                "answer has no recall to measure and belongs in the unanswerable "
+                "set, where the behaviour to check is an honest refusal."
+            )
+
+        if len(set(case.expected_document_ids)) != len(case.expected_document_ids):
+            raise ValueError(f"{case.id} repeats an expected document.")
+
+        if case.query_type not in QUERY_TYPES:
+            raise ValueError(f"{case.id} has unknown query_type {case.query_type!r}.")
+
+        if not case.rationale.strip():
+            raise ValueError(
+                f"{case.id} records no rationale. An expected-document list with "
+                "no stated evidence cannot be re-checked, and a label nobody can "
+                "re-check is indistinguishable from one fitted to a result."
+            )
+
+
+_check()

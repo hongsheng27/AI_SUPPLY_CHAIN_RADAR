@@ -257,7 +257,19 @@ def retrieve(
             document_of[row_id] = lexical.document_ids[position]
 
         rankings = [dense_ranking, lexical_ranking]
-        fusion_overlaps.append(shared_chunk_count(rankings))
+        overlap = shared_chunk_count(rankings)
+
+        if overlap == 0 and dense_ranking and lexical_ranking:
+            raise AssertionError(
+                f"Neither retriever returned a chunk the other did, out of "
+                f"{len(dense_ranking)} dense and {len(lexical_ranking)} lexical "
+                "candidates over a 156-chunk corpus. Fusion has nothing to fuse, "
+                "which is what addressing chunks by two different id spaces looks "
+                "like -- and it degrades RRF to interleaving without raising an "
+                "error anywhere else."
+            )
+
+        fusion_overlaps.append(overlap)
 
         return fuse_to_documents(rankings, document_of, top_k)
 
@@ -287,6 +299,18 @@ def summarize(results: list[dict], **context) -> dict:
         "cases": len(results),
         "document_recall_at_k": sum(recalls) / len(recalls),
         "hit_rate": sum(result["hit"] for result in results) / len(results),
+        # Total hits over total expected. Weights a case expecting three
+        # documents three times, where document_recall_at_k weights every case
+        # equally, so the two disagree exactly when the gain sits in
+        # multi-document cases.
+        "micro_recall_at_k": round(
+            sum(
+                len(set(result["retrieved_document_ids"]) & set(result["expected_document_ids"]))
+                for result in results
+            )
+            / sum(len(result["expected_document_ids"]) for result in results),
+            4,
+        ),
         "documents_per_query": round(
             sum(len(result["retrieved_document_ids"]) for result in results)
             / len(results),
@@ -305,7 +329,7 @@ def main() -> None:
         description="Measure document-level recall@k for one configuration."
     )
     parser.add_argument("--config", choices=CONFIGS, default="dense")
-    parser.add_argument("--split", choices=("dev", "test"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test", "holdout"), default="dev")
     parser.add_argument(
         "--graph",
         action="store_true",
