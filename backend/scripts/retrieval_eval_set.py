@@ -10,8 +10,9 @@ random:
 
     dev   34 cases   corpus_informed -- written with knowledge of the contents,
                      and used to diagnose failures and choose what to build
-    test  17 cases   corpus_blind -- written without knowing what the corpus
-                     holds; measured once
+    test  34 cases   corpus_blind -- written without knowing what the corpus
+                     holds; measured once. One case is worth 2.9 points, so a
+                     difference smaller than that is not interpretable.
 
 Why that boundary. A question written after reading the corpus tends to reuse its
 vocabulary, which makes retrieval easier than it would be in use, and such a
@@ -22,6 +23,13 @@ frozen before any retrieval ran.
 
 `provenance` is enforced, not advisory: a corpus_informed case cannot sit in the
 test split.
+
+Query mix drifted from the 40/40/20 lexical/semantic/cross-document target that
+was declared before labelling: the test half lands at 29/41/29. Authors asked to
+avoid demanding precise statistics naturally produced fewer identifier-bearing
+questions. Lexical queries are where BM25 has an advantage, so its measured
+contribution here will read lower than on a mix with the declared share -- an
+artefact of composition, not of BM25 performing worse.
 
 Queries are frozen. outputs/eval/query-embeddings.json keys on the query string,
 so editing one discards an embedding already paid for.
@@ -629,6 +637,199 @@ RETRIEVAL_CASES = [
         provenance="corpus_blind",
         rationale=(
             "d14 被動元件專章記各規格的台廠供應順位與市占；d9 記國巨法說會的漲價與Vera Rubin 機櫃 MLCC 搭載數量。"
+        ),
+    ),
+    RetrievalCase(
+        id="N25",
+        query="你們報告裡有沒有講到水冷的 quick disconnect 或冷板是誰在供？奇鋐之外還有點到哪幾家？",
+        expected_document_ids=(13,),
+        query_type="lexical",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 電源架構專章七段討論水冷板數量隨平台變化、分歧管潔淨度要求提高導致產能吃緊，並列出合格供應商。"
+        ),
+    ),
+    RetrievalCase(
+        id="N26",
+        query="雲端大廠資本支出那份，有沒有明講哪些錢是花在土地、機電、變電、冷卻這些基礎設施？漢唐、亞翔那種廠務工程有被連起來講嗎？",
+        expected_document_ids=(11,),
+        query_type="cross_document",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d11 廠務專章是唯一同時討論建廠投資結構與漢唐、亞翔的文件。"
+        ),
+    ),
+    RetrievalCase(
+        id="N27",
+        query="AI 伺服器電源那塊，報告裡有沒有提到台達電以外的第二供應來源？像是誰在切進去、有沒有寫已經過認證？",
+        expected_document_ids=(13,),
+        query_type="lexical",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 記 5.5kW BBU 由順達與新盛力供應、高壓 25kW 新盛力進度稍好並已導出架構給台達驗證。"
+        ),
+    ),
+    RetrievalCase(
+        id="N28",
+        query="奇鋐跟雙鴻，報告裡有沒有分開講他們在冷水板和 CDU 的角色？誰吃 cold plate、誰吃 CDU、誰吃 manifold？",
+        expected_document_ids=(13, 8),
+        query_type="cross_document",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 電源架構專章對散熱分工有專節；d8 記 AMD MI450 機櫃每台搭載 102 片 cold plate"
+            "與供應商。"
+        ),
+    ),
+    RetrievalCase(
+        id="N29",
+        query="記憶體報告裡對 HBM4 的量產時間點，SK Hynix、Samsung、美光三家自己講的跟研調機構的看法有沒有落差？",
+        expected_document_ids=(9, 21),
+        query_type="cross_document",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記 SK Hynix HBM4 於 2026Q2 量產出貨與 Samsung 產品組合調整；d21 記美光"
+            "1-beta HBM4 累計超過 10 億美元、HBM4E 於 2027 導入。"
+        ),
+    ),
+    RetrievalCase(
+        id="N30",
+        query="液冷跟氣冷的配比，報告裡有給 2026 到 2027 的滲透率數字嗎？是講整體 AI 伺服器出貨的百分比，還是只講 NVIDIA 那幾個平台？",
+        expected_document_ids=(13, 8),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 電源架構專章討論液冷配置與各平台；d8 記 AMD MI450 Helios 機櫃液冷散熱滲透率約 80%。"
+        ),
+    ),
+    RetrievalCase(
+        id="N31",
+        query="封測那份有沒有提到日月光的先進封裝產能利用率？還有力成或矽格有沒有被寫進來當分流的第二家？",
+        expected_document_ids=(9, 12),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記日月光 2026Q2 封測產能利用率提升至 80~85%；d12 記日月光與矽品的前後段分工及受惠原因。"
+        ),
+    ),
+    RetrievalCase(
+        id="N32",
+        query="台灣景氣指標那份報告，有沒有把電子零組件的出口訂單或外銷訂單成長率拆出來？有沒有提到跟半導體資本支出的領先落後關係？",
+        expected_document_ids=(19,),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d19 景氣指標報告討論外銷訂單、次產業出口成長率與領先指標的關係。"
+        ),
+    ),
+    RetrievalCase(
+        id="N33",
+        query="報告裡有沒有寫到 2026 年 GB300 或後續那個 rack 級平台，單櫃功耗到底是抓多少 kW？我要的是報告裡明確寫的數字。",
+        expected_document_ids=(13,),
+        query_type="lexical",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d13 電源架構專章大量討論各平台單櫃功耗與電源規格；其他文件僅背景提及。"
+        ),
+    ),
+    RetrievalCase(
+        id="N34",
+        query="光通訊那塊，報告怎麼解釋為什麼資料中心內部要從銅線換成光？有沒有寫到銅在什麼距離或速率之後就撐不住？",
+        expected_document_ids=(23,),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d23 記 Broadcom 在 scale up 架構提供 DAC 與 CPC 銅連接方案、並說明 224G 至 448G"
+            "SerDes 世代的適用範圍。"
+        ),
+    ),
+    RetrievalCase(
+        id="N35",
+        query="ASML 在報告裡有被引用嗎？如果有，是它自己的法說會說法，還是別人轉述的？",
+        expected_document_ids=(20, 19),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d20 是 ASML 法說會摘要（一手轉錄）；d19 景氣指標報告中對 ASML 的提及屬第三方轉述。"
+        ),
+    ),
+    RetrievalCase(
+        id="N36",
+        query="台灣景氣指標那部分的判斷，報告是引用官方數據還是研究機構自己做的解讀？",
+        expected_document_ids=(19, 10),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d19 同時包含官方出口統計與定錨的解讀；d10 總經專章為研究機構自身的分析。"
+        ),
+    ),
+    RetrievalCase(
+        id="N37",
+        query="我聽到一個比較負面的消息，說被動元件今年被砍單，國巨那邊標準品的價格撐不住。報告裡有寫到被動元件的需求狀況嗎？",
+        expected_document_ids=(9, 8),
+        query_type="cross_document",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d9 記國巨法說會訂單出貨比由 1.3 升至 2.2 且客戶願付溢價鎖產能，與砍單傳聞相反；d8 記轉單邏輯。"
+        ),
+    ),
+    RetrievalCase(
+        id="N38",
+        query="我聽說功率元件那邊 Nexperia、Infineon 這些不太好，但台半、富鼎這種台廠反而有轉單進來。報告裡對功率元件的狀況有寫嗎？",
+        expected_document_ids=(15, 9),
+        query_type="cross_document",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d15 功率元件專章討論 Nexperia、Infineon 與台廠的分工與轉單；d9 記富鼎 2026Q2 營收受惠 AI"
+            "伺服器電源需求。"
+        ),
+    ),
+    RetrievalCase(
+        id="N39",
+        query="報告有沒有提到 AI 晶片用的載板或封裝基板，尺寸做大之後會出現什麼新問題？我直覺想到熱膨脹或翹曲。",
+        expected_document_ids=(24,),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d24 記 EMIB-T 載板因矽橋鍵合產生 NCF 殘膠溢出、需冷雷射清除且影響良率，以及面積層數增加導致良率下滑。"
+        ),
+    ),
+    RetrievalCase(
+        id="N40",
+        query="ASML 的 High-NA EUV 報告裡有沒有講到它換來什麼、又付出什麼代價？我聽說曝光視野會變小。",
+        expected_document_ids=(20, 22),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d20 記 High-NA EXE:5200B 已導入 Intel 18A 量產，以及台積電 A14 不導入 High-NA"
+            "而改以光罩護膜延長 Low-NA 壽命；d22 記 Intel 14A 可望導入更多 High-NA。"
+        ),
+    ),
+    RetrievalCase(
+        id="N41",
+        query="記憶體這邊，報告裡有沒有寫他們是把舊產線改機去做新規格，還是真的開新產能？",
+        expected_document_ids=(21, 9),
+        query_type="semantic",
+        split="test",
+        provenance="corpus_blind",
+        rationale=(
+            "d21 逐一列出美光維吉尼亞、愛達荷、紐約、廣島、銅鑼各廠的性質與時程；d9 記 Samsung 與 SK Hynix"
+            "以製程轉進增加位元數產出。"
         ),
     ),
 ]
