@@ -14,3 +14,7 @@ backend/app/data/corpus/
 # Database dumps must never be committed (they contain raw_text full texts)
 *.sql
 *.dump
+
+# Resume/career strategy notes stay local: they describe what to claim,
+# not how the system works, and read badly out of context in a public repo.
+docs/resume-bullets.md
