@@ -1,10 +1,7 @@
-"""Tests for lexical retrieval.
-
-Each test pins a property that, if it broke, would silently make BM25 useless
-rather than raise anything.
-"""
+"""Each test pins a property whose failure would be silent."""
 
 from backend.app.rag.lexical import (
+    RRF_K,
     BM25Index,
     reciprocal_rank_fusion,
     tokenize,
@@ -12,12 +9,7 @@ from backend.app.rag.lexical import (
 
 
 def test_identifiers_survive_tokenization_whole() -> None:
-    """The single reason lexical retrieval is here.
-
-    Dense embeddings already handle topic. BM25 exists to catch the queries that
-    hinge on an exact identifier, so splitting these into pieces would remove
-    its entire contribution while leaving every test about ranking still passing.
-    """
+    """Splitting these removes BM25's entire contribution, silently."""
 
     tokens = tokenize("EMIB-T 與 1-gamma 製程，GB300 機櫃")
 
@@ -33,14 +25,10 @@ def test_chinese_becomes_overlapping_bigrams() -> None:
 
 
 def test_single_chinese_characters_are_not_indexed() -> None:
-    """Lone characters occur in nearly every chunk and carry no signal."""
-
     assert tokenize("載") == []
 
 
 def test_english_needs_no_separate_code_path() -> None:
-    """The tokenizer is already bilingual, so an English corpus changes nothing."""
-
     assert tokenize("Advanced packaging capacity") == [
         "advanced",
         "packaging",
@@ -63,8 +51,6 @@ def test_ranking_finds_the_document_holding_the_identifier() -> None:
 
 
 def test_documents_without_any_query_term_leave_the_ranking() -> None:
-    """Otherwise arbitrary order gets fed into the fusion as if it were signal."""
-
     index = BM25Index.build(["只有中文內容", "EMIB-T"])
 
     assert index.rank("EMIB-T") == [1]
@@ -77,19 +63,13 @@ def test_a_query_matching_nothing_ranks_nothing() -> None:
 
 
 def test_repeating_a_query_term_does_not_inflate_its_weight() -> None:
-    """Term importance comes from the corpus, not from how often it was typed."""
-
     index = BM25Index.build(["EMIB-T 載板", "載板"])
 
     assert index.score("EMIB-T") == index.score("EMIB-T EMIB-T EMIB-T")
 
 
 def test_term_frequency_saturates() -> None:
-    """Ten occurrences must not score ten times one occurrence.
-
-    This is what k1 buys: without saturation a chunk that merely repeats a term
-    would outrank a chunk that actually discusses it alongside other matches.
-    """
+    """What k1 buys: repetition must not outrank substance."""
 
     index = BM25Index.build(["EMIB-T", "EMIB-T " * 10])
 
@@ -105,8 +85,6 @@ def test_a_rare_term_outweighs_a_common_one() -> None:
 
     scores = index.score("載板 EMIB-T")
 
-    # Document 0 is the only one holding the rare term, so it must win despite
-    # every document containing the common one.
     assert scores[0] > max(scores[1:])
 
 
@@ -121,18 +99,18 @@ def test_fusion_keeps_every_candidate_either_ranking_offered() -> None:
     fused = reciprocal_rank_fusion([[5, 1, 2], [1, 5, 9]])
 
     assert set(fused) == {1, 2, 5, 9}
-    # 1 and 5 appear in both lists, so they outrank the two singletons.
     assert set(fused[:2]) == {1, 5}
 
 
-def test_larger_k_flattens_the_advantage_of_rank_one() -> None:
-    """k is the knob that decides how much winning first place is worth."""
+def test_larger_k_trades_rank_one_for_agreement() -> None:
+    """`first` tops one ranking; `agreed` is third in both.
 
-    rankings = [[1, 2], [2, 1]]
+    Small k rewards the single strong placement, large k rewards appearing in
+    both. The default of 60 sits on the agreement side, which is why fusion
+    surfaces documents neither retriever ranked first.
+    """
 
-    tight = reciprocal_rank_fusion(rankings, k=1)
-    flat = reciprocal_rank_fusion(rankings, k=1000)
+    rankings = [["first", "x", "agreed"], ["y", "z", "agreed"]]
 
-    # Perfectly symmetric input, so the ordering is a tie either way; what
-    # changes is the score gap, which both settings must leave at zero here.
-    assert set(tight) == set(flat) == {1, 2}
+    assert reciprocal_rank_fusion(rankings, k=0.1)[0] == "first"
+    assert reciprocal_rank_fusion(rankings, k=RRF_K)[0] == "agreed"
