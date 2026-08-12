@@ -20,11 +20,21 @@ def extract_signals_from_source(
     source_text: str,
     source_metadata: dict | None = None,
     provider: LLMProvider,
+    prompt_template: str | None = None,
 ) -> MultiSignalExtractionResult:
+    """Extract signals from one source text.
+
+    ``prompt_template`` lets a caller pin a recorded ``PromptVersion.prompt_text``
+    instead of whatever the code currently authors. The product leaves it unset;
+    the evaluation harness sets it so a measurement stays reproducible after the
+    template changes.
+    """
+
     raw_result = provider.generate_tool_input(
         prompt=build_extract_signal_prompt(
             source_text=source_text,
             source_metadata=source_metadata,
+            template=prompt_template,
         ),
         tool=build_extract_signal_tool(),
         tool_name=EXTRACT_SIGNAL_TOOL_NAME,

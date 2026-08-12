@@ -1,7 +1,9 @@
+from backend.app.ai.prompts.rendering import find_placeholders, render_prompt
 from backend.app.schemas.extracted_signal import MultiSignalExtractionResult
 
 EXTRACT_SIGNAL_TOOL_NAME = "extract_signals"
-# temporary match with seed node
+# Kept for callers that need the vocabulary as data. The prompt no longer
+# reads it: see the comment on EXTRACT_SIGNAL_PROMPT_TEMPLATE.
 ALLOWED_SUPPLY_CHAIN_NODES = [
     "CSP Capex",
     "AI Chip Demand",
@@ -32,13 +34,13 @@ def build_extract_signal_tool() -> dict:
     }
 
 
-def build_extract_signal_prompt(
-    source_text: str,
-    source_metadata: dict | None,
-) -> str:
-    metadata_text = source_metadata or {}
-    allowed_nodes_text = "\n".join(f"- {node}" for node in ALLOWED_SUPPLY_CHAIN_NODES)
-    return f"""你是 AI infrastructure 供應鏈研究系統的結構化抽取器。
+# The allowed node list is written into the template literally rather than
+# substituted at render time. A controlled vocabulary change alters what the
+# model may output -- during the Week 9.5 spike, adding the eighteenth node
+# regressed a case because the model chose the newer, more specific option. As a
+# placeholder filled from the database it would change the prompt with no new
+# PromptVersion; baked in, it forces one.
+EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系統的結構化抽取器。
 
 規則：
 - 只能使用下方 source metadata 和 source text，不得編造公司、來源、數字或引文。
@@ -63,30 +65,89 @@ def build_extract_signal_prompt(
 - 不要提供投資建議、目標價、買賣建議或整體 thesis verdict。
 
 <allowed_supply_chain_nodes>
-{allowed_nodes_text}
+- CSP Capex
+- AI Chip Demand
+- Advanced Node
+- CoWoS / Advanced Packaging
+- HBM
+- ABF Substrate
+- PCB / CCL
+- AI Server ODM
+- Power / Cooling
+- PCB Wet Process Equipment
+- Memory (DRAM / NAND / NOR)
+- Passive Components / MLCC
+- Semiconductor Packaging & Testing (OSAT)
+- Semiconductor & Advanced Packaging Equipment
+- Data Center Optical Interconnect
+- Power Semiconductors / Power IC
+- Mature / Specialty Foundry
 </allowed_supply_chain_nodes>
 
 <source_metadata>
-{metadata_text}
+title: {{ title }}
+source_name: {{ source_name }}
+source_type: {{ source_type }}
+url: {{ url }}
+published_at: {{ published_at }}
+retrieved_at: {{ retrieved_at }}
+language: {{ language }}
+region: {{ region }}
 </source_metadata>
 
 <source_text>
-{source_text}
+{{ source_text }}
 </source_text>
 """
 
+METADATA_FIELDS = (
+    "title",
+    "source_name",
+    "source_type",
+    "url",
+    "published_at",
+    "retrieved_at",
+    "language",
+    "region",
+)
+
 
 def build_extract_signal_prompt_template() -> str:
-    return build_extract_signal_prompt(
-        source_text="{{ source_text }}",
-        source_metadata={
-            "title": "{{ title }}",
-            "source_name": "{{ source_name }}",
-            "source_type": "{{ source_type }}",
-            "url": "{{ url }}",
-            "published_at": "{{ published_at }}",
-            "retrieved_at": "{{ retrieved_at }}",
-            "language": "{{ language }}",
-            "region": "{{ region }}",
-        },
-    )
+    """The template as authored in code, for registering a new PromptVersion."""
+
+    return EXTRACT_SIGNAL_PROMPT_TEMPLATE
+
+
+def build_extract_signal_prompt(
+    source_text: str,
+    source_metadata: dict | None,
+    template: str | None = None,
+) -> str:
+    """Render a prompt.
+
+    ``template`` defaults to the version authored in code, which is what the
+    product uses. The evaluation harness passes a stored
+    ``PromptVersion.prompt_text`` instead, so any recorded version can be rerun
+    without checking out old code.
+    """
+
+    metadata = source_metadata or {}
+    available = {"source_text": source_text}
+
+    for field in METADATA_FIELDS:
+        value = metadata.get(field)
+        # Absent metadata is stated as "unknown" rather than left blank: the
+        # rules tell the model to use "unknown" when a field cannot be
+        # determined, and a blank value reads as a missing instruction.
+        available[field] = "unknown" if value in (None, "") else str(value)
+
+    resolved_template = template or EXTRACT_SIGNAL_PROMPT_TEMPLATE
+
+    # Narrowed to what this template declares. An older recorded version may
+    # carry fewer metadata fields than the current code offers, and that is not
+    # an error. render_prompt still refuses a template asking for something this
+    # function cannot supply.
+    declared = find_placeholders(resolved_template)
+    values = {name: available[name] for name in declared if name in available}
+
+    return render_prompt(resolved_template, values)
