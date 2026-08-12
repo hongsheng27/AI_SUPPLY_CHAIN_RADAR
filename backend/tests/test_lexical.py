@@ -1,17 +1,27 @@
 """Each test pins a property whose failure would be silent."""
 
+import pytest
+
 from backend.app.rag.lexical import (
     RRF_K,
+    TOKENIZERS,
     BM25Index,
+    load_stopwords,
     reciprocal_rank_fusion,
+    register_domain_words,
     tokenize,
 )
 
 
-def test_identifiers_survive_tokenization_whole() -> None:
-    """Splitting these removes BM25's entire contribution, silently."""
+@pytest.mark.parametrize("mode", TOKENIZERS)
+def test_identifiers_survive_tokenization_whole(mode: str) -> None:
+    """Splitting these removes BM25's entire contribution, silently.
 
-    tokens = tokenize("EMIB-T 與 1-gamma 製程，GB300 機櫃")
+    Every tokenizer has to hold this, so the choice between them is never a
+    choice about whether part numbers stay findable.
+    """
+
+    tokens = tokenize("EMIB-T 與 1-gamma 製程，GB300 機櫃", mode)
 
     assert "emib-t" in tokens
     assert "1-gamma" in tokens
@@ -22,6 +32,63 @@ def test_chinese_becomes_overlapping_bigrams() -> None:
     tokens = tokenize("設備供應商")
 
     assert tokens == ["設備", "備供", "供應", "應商"]
+
+
+def test_an_unknown_tokenizer_is_refused() -> None:
+    """Silently falling back would attribute one tokenizer's score to another."""
+
+    with pytest.raises(ValueError, match="Unknown tokenizer"):
+        tokenize("載板", "wordpiece")
+
+
+def test_the_stopword_list_is_read_from_the_generated_file() -> None:
+    """Hard-coding it here is what would let an observed failure into the list."""
+
+    stopwords = load_stopwords()
+
+    assert "還是" in stopwords
+    assert len(stopwords) > 500
+
+
+def test_filtering_removes_function_words_and_keeps_technical_ones() -> None:
+    """有 is a stopword; 有機 is a substrate material.
+
+    A rule filtering any term containing a function word would delete the
+    material, so the list is consulted for whole terms only.
+    """
+
+    tokens = tokenize("還是有機載板", "bigram_filtered")
+
+    assert "還是" not in tokens
+    assert "有機" in tokens
+
+
+def test_segmentation_removes_terms_that_straddle_a_word_boundary() -> None:
+    """電這 spans 台達電 and 這兩家, and matches chunks by coincidence.
+
+    No stopword list can catch it, because it is not a word in any list. That is
+    the one thing segmentation buys over filtered bigrams.
+    """
+
+    register_domain_words(["台達電"])
+
+    assert "電這" in tokenize("台達電這兩家", "bigram")
+    assert "電這" not in tokenize("台達電這兩家", "jieba")
+
+
+def test_a_registered_name_is_not_split() -> None:
+    register_domain_words(["奇鋐"])
+
+    assert "奇鋐" in tokenize("奇鋐的水冷方案", "jieba")
+
+
+def test_an_index_tokenizes_its_queries_the_way_it_was_built() -> None:
+    """Mixing the two leaves every query term missing from every document."""
+
+    index = BM25Index.build(["EMIB-T 載板產能"], mode="jieba")
+
+    assert index.mode == "jieba"
+    assert index.rank("載板產能") == [0]
 
 
 def test_single_chinese_characters_are_not_indexed() -> None:

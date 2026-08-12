@@ -163,3 +163,72 @@ def search_document_chunks_by_embedding(
         )
 
     return retrieved_chunks
+
+
+def search_chunk_variant_by_embedding(
+    *,
+    db: Session,
+    variant_name: str,
+    query_embedding: list[float],
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    """Search an alternative index of the same corpus.
+
+    Deliberately the same SQL shape as the production search above, against
+    document_chunk_variants instead of document_chunks. Keeping variants in
+    Postgres means an ablation measures pgvector's ranking rather than a
+    reimplementation of it, and a variant that wins can be promoted by changing
+    what the indexer writes rather than by porting a separate code path.
+
+    chunk_id carries the variant row id, since a variant may re-chunk and its
+    rows need not correspond to production chunks.
+    """
+
+    if top_k <= 0:
+        raise ValueError("top_k must be greater than 0")
+
+    query_embedding_literal = format_pgvector_literal(query_embedding)
+
+    rows = db.execute(
+        text(
+            """
+            SELECT
+                document_chunk_variants.id AS chunk_id,
+                document_chunk_variants.source_document_id AS source_document_id,
+                source_documents.title AS source_title,
+                source_documents.url AS source_url,
+                source_documents.published_at AS published_at,
+                document_chunk_variants.chunk_index AS chunk_index,
+                document_chunk_variants.content AS content,
+                document_chunk_variants.embedding
+                    <=> CAST(:query_embedding AS vector) AS distance
+            FROM document_chunk_variants
+            JOIN source_documents
+                ON source_documents.id = document_chunk_variants.source_document_id
+            WHERE document_chunk_variants.variant_name = :variant_name
+              AND document_chunk_variants.embedding IS NOT NULL
+            ORDER BY document_chunk_variants.embedding
+                <=> CAST(:query_embedding AS vector)
+            LIMIT :top_k
+            """
+        ),
+        {
+            "variant_name": variant_name,
+            "query_embedding": query_embedding_literal,
+            "top_k": top_k,
+        },
+    ).mappings()
+
+    return [
+        RetrievedChunk(
+            chunk_id=row["chunk_id"],
+            source_document_id=row["source_document_id"],
+            source_title=row["source_title"],
+            source_url=row["source_url"],
+            published_at=row["published_at"],
+            chunk_index=row["chunk_index"],
+            content=row["content"],
+            score=1.0 - float(row["distance"]),
+        )
+        for row in rows
+    ]

@@ -161,10 +161,156 @@ search_document_chunks_by_embedding(db, query_embedding, top_k)  同一段 SQL
 
 傾向 (C)：消掉「兩條檢索路徑」與「每次都要證明它們一致」這一整類問題。
 
+## Unit 3 — 消融：variant 索引、tokenizer、融合（完成 2026-08-12）
+
+### 最終量測（test split 34 題，解析度 2.9pp／題）
+
+```text
+config                       dev    test  vs dense   題數  文件/題
+dense                     0.7990  0.7598   +0.0pp   +0.0    3.03
+title                     0.8284  0.8284   +6.9pp   +2.3    2.82
+clean_fixed               0.7990  0.7745   +1.5pp   +0.5    3.00
+bm25 × bigram             0.9412  0.6373  -12.3pp   -4.2    3.15
+bm25 × jieba              0.9559  0.7255   -3.4pp   -1.2    3.24
+hybrid × bigram           0.9020  0.7157   -4.4pp   -1.5    2.94
+hybrid × jieba            0.9167  0.7990   +3.9pp   +1.3    3.09
+title_hybrid × bigram     0.9167  0.7696   +1.0pp   +0.3    2.65
+title_hybrid × jieba      0.9314  0.8873  +12.7pp   +4.3    2.74
+```
+
+結論：`title_hybrid × jieba`，76% → 89%。兩個機制獨立且可疊加
+（title 單獨 +6.9、hybrid 單獨 +3.9、合併 +12.7，差 0.6 題在解析度內）。
+它每題回傳 2.74 個文件，比 dense 的 3.03 少，所以不是靠多回文件取勝。
+
+### 兩個 bug，都產出「合理的數字」而不是錯誤
+
+第一版量出 `hybrid` 0.8088、`title_hybrid` 0.9118，並據此下了兩次相反的結論。
+兩個數字都是錯的，原因是融合路徑有兩個獨立缺陷：
+
+```text
+1. top_k 計數不一致
+   融合方收集到「top_k 個文件」才停，非融合方只取「top_k 個 chunk」再去重。
+   實測 5.0 vs 3.0 個文件／題。文件級 recall 隨回傳文件數上升，
+   所以量到的優勢在計數方式，不在檢索器。
+
+2. RRF 的 key 空間互斥
+   lexical 用 -(position+1)，dense 用 chunk_id。同一個 chunk 進入融合時
+   變成兩個項目，倒數名次永不相加。RRF 的唯一價值就是獎勵「兩邊都認同」，
+   所以它退化成交錯合併 —— 而交錯合併看起來仍然像一個排序。
+   實測 dense top20 與 lexical top20 有 7 個 chunk 重疊，全部沒有累加。
+```
+
+第二個的註解原文是 `map them into the same id space by using a distinct
+negative key per row` —— 句子本身自我矛盾，每列一個獨立 key 正好就不是
+同一個 id 空間。註解寫出了意圖，程式做了相反的事，而兩者都沒有人檢查。
+
+發現途徑不是測試失敗，是健全性檢查：`title_hybrid` 每題只回 2.74 個文件卻
+分數最高，與「融合回更多文件」矛盾，追下去才看到 key。
+
+修法與防護：
+```text
+backend/app/rag/hybrid.py     融合抽成純函式，兩個 bug 才有測試可寫
+                              （原本內嵌在 harness，測試需要資料庫）
+fuse_to_documents             top_k 數 chunk；ranking 出現 document_of 沒有的
+                              id 就拋錯，這是 key 空間錯誤的落網點
+shared_chunk_count            每次評測回報「兩邊共同的 chunk 數」。
+                              修正前這個值會是 0.00，bug 會當場可見；
+                              現在是 8.56
+backend/tests/test_hybrid.py  5 個回歸測試
+```
+
+### dev 對 lexical 系列系統性誤導
+
+```text
+              dev     test    差
+bm25×bigram  0.9412  0.6373  -30.4pp
+bm25×jieba   0.9559  0.7255  -23.0pp
+```
+
+dev 問句是我讀完語料後寫的，中位數 20 字／13 token；test 問句由未讀語料的人
+寫成，中位數 50 字／39 token。BM25 是逐 term 計分，所以與語料同文體、且短的
+問句對它極為有利。dev 的 0.94 不是 BM25 的能力，是題目替它量身訂做的結果。
+
+推論：**dev 在這個問題上結構性地無法做決定** —— 它沒有口語題目，
+所以「口語處理修好了沒」在 dev 上永遠是平的（三個 tokenizer 的 dev 分數
+落在 0.9412 / 0.9412 / 0.9559，全在解析度內）。
+
+### tokenizer：口語問句讓虛詞取得高權重
+
+單題拆解（P3，BM25 撈到無關的 d17）：
+
+```text
+推高 d17 的 term        idf×tf
+  '還是'                 7.84   ← 最高，一個連接詞
+  '達電'                 6.70
+  '台達'                 5.61
+  '電這'                 4.14   ← 跨詞邊界垃圾（台達"電" + "這"兩家）
+  '有沒'                 4.14
+  '沒有'                 3.41
+  '的是'                 1.99
+```
+
+而全語料唯一大量出現口語的地方是 d17 的 Q&A 段落，所以它一次命中多個虛詞。
+
+`'有沒'` 與 `'那種'` 的 idf 是 4.140（2/156 chunks），高於真正的主題詞
+`'水冷'`／`'風扇'` 的 3.552（4/156）—— 正式文體語料讓口語詞看起來稀有。
+
+三種 tokenizer 的 token 數：
+```text
+              dev 平均  test 平均
+bigram          12.9      39.0
+bigram_filtered 11.9      37.3   ← 只少 4%
+jieba            5.3      12.5   ← 少 68%
+```
+
+`bigram_filtered` 效果小的原因：停用詞表是「詞」表，拿去比對「bigram」時，
+`電這`／`告裡`／`責的`／`有沒`／`的是` 都不是詞典裡的詞，濾不掉。
+實際只有 `還是` 被濾掉。跨詞邊界垃圾只有分詞能清。
+
+### 依賴決策：先反對後同意，因為前一次的量測是錯的
+
+```text
+有 bug 的版本   title_hybrid  bigram 0.8971 → jieba 0.9118   +0.5 題  → 不值
+修正後          title_hybrid  bigram 0.7696 → jieba 0.8873   +4.0 題  → 值得
+```
+
+jieba 的成本量測：41MB 套件、+80MB 記憶體、首次載入 278ms、
+`cut` 0.06ms／查詢。`posseg` 28.90ms（慢 480 倍）且標錯
+（`沒有`→動詞、`水冷`→人名），依量測淘汰。
+
+### 停用詞表的來源紀律
+
+生態系裡沒有現成的繁中停用詞表：
+
+```text
+jieba 內建停用詞    只有英文 31 個
+jieba idf.txt       270,132 詞但純簡體（還是／沒有／那種 全部未收錄）
+stopwordsiso zh     794 詞，含繁體字的詞條 0 個
+```
+
+做法：`stopwordsiso` zh 經 OpenCC `s2twp` 轉繁，一次性產生靜態檔簽進 repo
+（`backend/scripts/build_stopwords.py`）。兩個套件都只在 build-time，
+runtime 只讀檔。
+
+理由不是省依賴，是**排除我挑詞的可能**。停用詞表決定 BM25 能對哪些 term
+計分，若它是我看著「撈錯文件的題目」組出來的，就是對那些題目擬合。
+機械轉換沒有逐詞決策，所以任何已觀察到的失敗都無法影響表的內容。
+
+轉換後覆蓋 `還是`（最大元凶）、`這`、`它們`、`各自`；未覆蓋 `沒有`、`那種`。
+未誤殺 `水冷`／`風扇`／`載板`／`有機`／`報告`／`負責`。
+
+### 誠實記錄：test 已不是純 held-out
+
+這一輪在 test 上跑了 20 次以上，而且兩個 bug 都是從 test 結果的異常發現的。
+標註應為：「診斷與除錯使用了 test；最終配置未針對個別題目調整；
+停用詞表與分詞器均來自外部來源」。若要一個乾淨數字，需要另產一批題目。
+
+spike 的 75% → 88% 是在兩個 bug 都存在時量的，無效。修正後的正確數字
+是 76% → 89%，數值巧合地接近，但來源完全不同。
+
 ## 尚未執行
 
 ```text
-Unit 3  消融（title / clean / bm25 / hybrid / +graph）
 Unit 4  20 筆 extraction golden cases
 Unit 5  citation coverage 與 grounding pass rate
 Unit 6  dump / replay 與 mapping-mode

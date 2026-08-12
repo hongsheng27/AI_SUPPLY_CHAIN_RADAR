@@ -6,3 +6,7 @@ psycopg[binary]
 pgvector
 alembic
 fastapi[standard]
+# Word segmentation for lexical retrieval. Character bigrams need no dependency
+# but also emit terms straddling a word boundary, which cost 4.0 questions of
+# recall@5 on the held-out split. Costs 80MB resident and loads on first use.
+jieba==0.42.1

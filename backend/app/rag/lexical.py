@@ -2,42 +2,151 @@
 
 Dense embeddings capture topic, not spelling: a query naming `1-gamma` or
 `EMIB-T` retrieves chunks about the right subject that never contain the token.
-Measured on the Week 9.6 set, dense-only document recall@5 was 0.750 and BM25
-alone 0.917.
+
+How the corpus text is turned into terms is a choice with three candidates here,
+because the obvious one fails on a specific and measurable input. See TOKENIZERS.
 """
 
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
-# Identifiers such as 1-gamma, EMIB-T and GB300 must stay in one piece.
+# Identifiers such as 1-gamma, EMIB-T and GB300 must stay in one piece, so they
+# are lifted out before any CJK handling touches the text.
 LATIN_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-.]*")
 CJK_CHAR_PATTERN = re.compile(r"[㐀-鿿]")
+CJK_RUN_PATTERN = re.compile(r"[㐀-鿿]+")
+
+STOPWORD_PATH = Path(__file__).parent / "data" / "stopwords_zh_tw.txt"
 
 BM25_K1 = 1.5
 BM25_B = 0.75
 RRF_K = 60
 
+TOKENIZERS = ("bigram", "bigram_filtered", "jieba")
+DEFAULT_TOKENIZER = "bigram"
+"""The three ways this module can turn text into terms.
 
-def tokenize(text: str) -> list[str]:
-    """Latin and numeric runs verbatim, CJK as overlapping character bigrams.
+bigram
+    Overlapping CJK character bigrams. No dependency, and it never splits a
+    company name because it never decides where words end. Its failure is that
+    it also emits bigrams straddling a word boundary -- 台達電這兩家 yields 電這
+    -- and those are terms the corpus can match on by coincidence.
 
-    Bigrams rather than a segmenter: jieba would be a new dependency and can
-    mis-split product names it has not seen, and the Postgres CJK parsers are
-    absent from the pgvector image. Single characters are skipped because they
-    occur in nearly every chunk and flatten the idf distribution.
+bigram_filtered
+    The same, minus terms in the generated stopword list. Present as the control
+    for whether segmentation is worth a dependency: it removes the function
+    words without adding one.
+
+jieba
+    Word segmentation, then the same stopword filter. Removes the straddling
+    terms that no filter can catch, at the cost of a runtime dependency and of
+    splitting names absent from both its dictionary and register_domain_words.
+
+Why any of this matters: a query written the way people speak is mostly function
+words, and in a corpus of formal reports those are rare enough that idf treats
+them as informative. Such a query scores highest on whichever chunk also happens
+to be conversational, regardless of what it is about.
+"""
+
+
+@lru_cache(maxsize=1)
+def load_stopwords() -> frozenset[str]:
+    """Terms carrying no retrieval signal, read from the generated list.
+
+    Generated rather than written here so that no word in it can have been
+    chosen after seeing which queries retrieved the wrong document; see
+    backend/scripts/build_stopwords.py.
     """
 
-    tokens = [match.group(0).lower() for match in LATIN_TOKEN_PATTERN.finditer(text)]
+    lines = STOPWORD_PATH.read_text(encoding="utf-8").splitlines()
 
-    characters = CJK_CHAR_PATTERN.findall(text)
-    tokens.extend(
-        characters[index] + characters[index + 1]
-        for index in range(len(characters) - 1)
+    return frozenset(
+        line.strip()
+        for line in lines
+        if line.strip() and not line.startswith("#")
     )
 
+
+@lru_cache(maxsize=1)
+def _segmenter():
+    """Load jieba on first use.
+
+    Imported here rather than at module scope because its dictionary costs about
+    80MB of resident memory, which the two bigram tokenizers should not pay for.
+    """
+
+    import jieba
+
+    jieba.setLogLevel(60)
+
+    return jieba
+
+
+def register_domain_words(words: Iterable[str]) -> int:
+    """Teach the segmenter names it would otherwise split.
+
+    Callers pass curated names -- the company table, not model output -- because
+    a segmentation dictionary built from what the model produced would let an
+    extraction error decide what is findable.
+
+    Only affects the jieba tokenizer; the bigram ones need no dictionary.
+    """
+
+    jieba = _segmenter()
+    registered = 0
+
+    for word in words:
+        if word and CJK_CHAR_PATTERN.search(word):
+            # A frequency this high outranks any competing segmentation.
+            jieba.add_word(word, freq=100_000)
+            registered += 1
+
+    return registered
+
+
+def _bigrams(text: str) -> list[str]:
+    characters = CJK_CHAR_PATTERN.findall(text)
+
+    return [
+        characters[index] + characters[index + 1]
+        for index in range(len(characters) - 1)
+    ]
+
+
+def _segmented(text: str) -> list[str]:
+    jieba = _segmenter()
+    tokens: list[str] = []
+
+    # Per CJK run, so a segment can never span punctuation.
+    for run in CJK_RUN_PATTERN.findall(text):
+        # Single characters occur in nearly every chunk and flatten the idf
+        # distribution, which is why the bigram tokenizers never emit them
+        # either.
+        tokens.extend(word for word in jieba.cut(run) if len(word) > 1)
+
     return tokens
+
+
+def tokenize(text: str, mode: str = DEFAULT_TOKENIZER) -> list[str]:
+    """Latin and numeric runs verbatim; CJK per the chosen tokenizer."""
+
+    if mode not in TOKENIZERS:
+        raise ValueError(f"Unknown tokenizer {mode!r}; expected one of {TOKENIZERS}.")
+
+    tokens = [match.group(0).lower() for match in LATIN_TOKEN_PATTERN.finditer(text)]
+    tokens.extend(_segmented(text) if mode == "jieba" else _bigrams(text))
+
+    if mode == "bigram":
+        return tokens
+
+    stopwords = load_stopwords()
+
+    return [token for token in tokens if token not in stopwords]
 
 
 @dataclass(frozen=True)
@@ -46,10 +155,13 @@ class BM25Index:
     lengths: tuple[int, ...]
     document_frequencies: Counter
     average_length: float
+    # Carried on the index so a query cannot be tokenized one way against a
+    # corpus tokenized another, which would silently score every term at zero.
+    mode: str = DEFAULT_TOKENIZER
 
     @classmethod
-    def build(cls, texts: list[str]) -> "BM25Index":
-        tokenized = [tokenize(text) for text in texts]
+    def build(cls, texts: list[str], mode: str = DEFAULT_TOKENIZER) -> "BM25Index":
+        tokenized = [tokenize(text, mode) for text in texts]
 
         document_frequencies: Counter = Counter()
         for tokens in tokenized:
@@ -62,6 +174,7 @@ class BM25Index:
             lengths=lengths,
             document_frequencies=document_frequencies,
             average_length=sum(lengths) / len(lengths) if lengths else 0.0,
+            mode=mode,
         )
 
     def __len__(self) -> int:
@@ -76,7 +189,7 @@ class BM25Index:
     def score(self, query: str) -> list[float]:
         # Deduplicated: term importance comes from the corpus, not from how many
         # times the query repeats it.
-        query_terms = list(dict.fromkeys(tokenize(query)))
+        query_terms = list(dict.fromkeys(tokenize(query, self.mode)))
         idf = {term: self.inverse_document_frequency(term) for term in query_terms}
 
         scores: list[float] = []
