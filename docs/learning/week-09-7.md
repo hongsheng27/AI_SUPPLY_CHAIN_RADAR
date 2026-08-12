@@ -104,13 +104,17 @@ retrieval 那側切了 dev/test，量到 5~6pp 的差距；extraction 沒切。
   6. --dump / --replay
   7. oracle 天花板驗證 -> 必須拿到 20/20
 
-階段二　用既有 dump 重現 spike 的數字（零 API 成本）
+階段二　用既有 dump 驗證 harness 跑得動（零 API 成本）
   8. replay outputs/eval/v1.1-pass{1,2,3}.json，兩種 mapping mode
-     -> 應重現 A 16.7% / B 16.7%
   9. entity resolution（§3.3）
   10. replay outputs/eval/v2-pass{1,2,3}.json
-     -> 應重現 C 48.3%
-  對不上就是重建有問題，回頭查，不要繼續往前
+
+  這是 smoke test，不是「必須等於 spike 數字」的關卡。**功能正確優先於
+  數字重現** —— 硬要對上 16.7/16.7/48.3 等於把 spike 的設計缺陷一起鎖進來。
+
+  但保留紀律：數字若與 takeaways §1 有差，必須能歸因到某個具體的設計改動
+  （例如指標定義改了、prompt 版本切分方式改了），不可用「重跑本來就會不同」
+  帶過。replay 同一份 dump 的評分本身仍必須是可重現的 —— 那是純計算。
 
 階段三　補上 spike 沒做的（要呼叫 API）
   11. 新標 12-15 筆 extraction test case，凍結
@@ -130,8 +134,8 @@ retrieval 那側切了 dev/test，量到 5~6pp 的差距；extraction 沒切。
   20. 合併回 main
 ```
 
-階段二是本輪的品質關卡：**如果重建後的 harness 在既有 dump 上算不出同樣的
-數字，就是重建錯了。** 這個檢查免費，而且比任何單元測試都有力。
+階段二的價值在於**免費驗證 harness 能跑、評分邏輯合理**，不在於數字對齊。
+評測設計本輪會改（§3），所以數字本來就會變；重點是每個變化都說得出原因。
 
 ## 5. 完成標準
 
@@ -151,9 +155,12 @@ docs/evaluation.md、rag-design.md、resume-bullets.md 皆以 test 數字更新
 沿用 `week-09-takeaways.md` §8 的六條，另加一條：
 
 ```text
-7. 重建後的數字若與 spike 不一致，記錄差異並找出原因，
-   不得以「重跑本來就會不同」帶過。抽取有抽樣雜訊，
-   但 replay 同一份 dump 的評分結果必須完全一致。
+7. 評測設計可以改（測試集組成、指標定義、prompt 版本切分），
+   數字因此與 spike 不同是可接受的 —— 但每個差異都要能歸因到具體改動，
+   不得以「重跑本來就會不同」帶過。
+   抽取有抽樣雜訊；replay 同一份 dump 的評分是純計算，必須可重現。
+8. 重做完成後，docs/resume-bullets.md 的數字換成新量測值。
+   舊的 17%->48% 與 75%->88% 屆時失效，不可繼續使用。
 ```
 
 ## 7. 不做的事
@@ -165,7 +172,9 @@ docs/evaluation.md、rag-design.md、resume-bullets.md 皆以 test 數字更新
 不擴充語料（規模限制是已知的，不在本輪解決）
 不換 embedding 模型（會混淆 BM25 的貢獻）
 不改 chunking 策略（會使 chunk-level 標註失效）
-不改 week-09-eval-labels.md 的段落與問句（dump 以它們為鍵）
+不改 week-09-eval-labels.md 的來源段落與 retrieval 問句
+  —— outputs/eval/ 的 dump 以 input_text 為鍵，改了就全部失效。
+  標籤（七個欄位的答案）與測試集組成可以改。
 ```
 
 ## 8. 給下一輪的提醒
