@@ -1,6 +1,5 @@
 from backend.app.schemas.ask import AnswerWithCitationsResult, GraphContextItem
 
-
 ANSWER_WITH_CITATIONS_TOOL_NAME = "answer_with_citations"
 
 

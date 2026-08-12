@@ -7,6 +7,7 @@ from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.source_document import SourceDocument
 from backend.app.rag.chunking import chunk_text
 
+
 def source_has_chunks(db, source_document_id: int) -> bool:
     chunk_count = db.scalar(
         select(func.count(DocumentChunk.id)).where(

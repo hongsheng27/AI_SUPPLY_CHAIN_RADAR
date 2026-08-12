@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
@@ -16,16 +18,13 @@ from backend.app.models.thesis import (
     ThesisAssumption,
     ThesisImpact,
 )
-
 from backend.app.schemas.thesis import (
+    AssumptionEvidenceState,
     GraphDistance,
     ThesisImpactCreate,
     ThesisImpactMappingResult,
-    AssumptionEvidenceState,
     ThesisImpactType,
 )
-
-from collections.abc import Sequence
 
 
 def build_assumption_context(

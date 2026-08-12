@@ -1,3 +1,6 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from backend.app.ai.prompts.answer_with_citations import (
     ANSWER_WITH_CITATIONS_TOOL_NAME,
     build_answer_with_citations_prompt,
@@ -21,11 +24,11 @@ from backend.app.schemas.ask import (
     Citation,
     GraphContextItem,
     GraphContextKind,
-    RetrievedChunk as RetrievedChunkSchema,
     WhyThisAnswerTrace,
 )
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from backend.app.schemas.ask import (
+    RetrievedChunk as RetrievedChunkSchema,
+)
 
 
 def normalize_text(text: str) -> str:

@@ -2,7 +2,6 @@ import json
 
 from backend.app.schemas.thesis import ThesisImpactMappingResult
 
-
 THESIS_IMPACT_TOOL_NAME = "map_thesis_impact"
 
 

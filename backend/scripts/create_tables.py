@@ -1,4 +1,3 @@
-import backend.app.models
 from backend.app.core.database import Base, engine
 
 

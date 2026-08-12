@@ -1,6 +1,5 @@
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
 
-
 SALIENCE_PRIORITY = {
     "high": 3,
     "medium": 2,

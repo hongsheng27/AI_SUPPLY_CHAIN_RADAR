@@ -7,7 +7,6 @@ from backend.app.core.database import SessionLocal
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.schemas.prompt_version import PromptVersionCreate
 
-
 EXTRACTION_PROMPT_V1 = PromptVersionCreate(
     name="extract_signals",
     version="v1",

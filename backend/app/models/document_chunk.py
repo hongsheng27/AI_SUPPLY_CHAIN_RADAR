@@ -1,11 +1,11 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, ForeignKey, Index, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.core.database import Base
-from pgvector.sqlalchemy import Vector
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from backend.app.models.source_document import SourceDocument

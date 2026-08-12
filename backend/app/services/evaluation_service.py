@@ -1,22 +1,20 @@
 import json
-
 from dataclasses import dataclass
 
+from sqlalchemy.orm import Session
+
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.models.evaluation import EvaluationCase, EvaluationResult
+from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.evaluation import (
     EvaluationResultCreate,
     EvaluationResultStatus,
 )
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
-from sqlalchemy.orm import Session
-
-from backend.app.services.graph_mapping import map_signal_to_graph
-from backend.app.ai.providers.base import LLMProvider
-from backend.app.models.source_document import SourceDocument
 from backend.app.services.dedupe import dedupe_signals
 from backend.app.services.extraction_service import extract_signals_from_source
+from backend.app.services.graph_mapping import map_signal_to_graph
 from backend.app.services.grounding import filter_grounded_signals
-
 
 CaseGroupKey = tuple[int | None, str]
 

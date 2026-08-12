@@ -4,7 +4,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-import backend.app.models
 from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal as ExtractedSignalRow

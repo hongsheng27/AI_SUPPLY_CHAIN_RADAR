@@ -14,7 +14,6 @@ from backend.app.services.graph_mapping import map_signal_to_graph
 from backend.app.services.grounding import filter_grounded_signals
 from backend.app.services.source_document_service import get_or_create_source_document
 
-
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env")
 

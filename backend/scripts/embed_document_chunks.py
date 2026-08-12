@@ -1,16 +1,15 @@
 import argparse
-import time
 
 from sqlalchemy import select
 
 from backend.app.core.database import SessionLocal
 from backend.app.models.document_chunk import DocumentChunk
-
 from backend.app.rag.embeddings import (
     EmbeddingProvider,
     MockEmbeddingProvider,
     VoyageEmbeddingProvider,
 )
+
 
 def build_embedding_provider(provider_name: str) -> EmbeddingProvider:
     if provider_name == "mock":

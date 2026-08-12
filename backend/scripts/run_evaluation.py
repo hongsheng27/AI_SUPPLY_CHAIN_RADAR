@@ -1,26 +1,24 @@
 import argparse
 
 from sqlalchemy import select
-
-from backend.app.ai.providers.factory import build_llm_provider
-from backend.app.core.database import SessionLocal
-from backend.app.models.evaluation import EvaluationCase, EvaluationRun
-from backend.app.models.source_document import SourceDocument
-from backend.app.schemas.evaluation import EvaluationRunCreate
-from backend.app.services.evaluation_service import (
-    calculate_evaluation_metrics,
-    evaluate_group_with_provider,
-    group_evaluation_cases,
-    persist_group_evaluation,
-    collect_false_positive_signals,
-)
 from sqlalchemy.orm import Session
 
 from backend.app.ai.prompts.extract_signal import (
     build_extract_signal_prompt_template,
 )
+from backend.app.ai.providers.factory import build_llm_provider
+from backend.app.core.database import SessionLocal
+from backend.app.models.evaluation import EvaluationCase, EvaluationRun
 from backend.app.models.prompt_version import PromptVersion
-
+from backend.app.models.source_document import SourceDocument
+from backend.app.schemas.evaluation import EvaluationRunCreate
+from backend.app.services.evaluation_service import (
+    calculate_evaluation_metrics,
+    collect_false_positive_signals,
+    evaluate_group_with_provider,
+    group_evaluation_cases,
+    persist_group_evaluation,
+)
 
 COUNT_KEYS = {
     "total_cases",

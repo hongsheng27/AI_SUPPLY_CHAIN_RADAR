@@ -6,7 +6,6 @@ from backend.app.rag.embeddings import (
     MockEmbeddingProvider,
     VoyageEmbeddingProvider,
 )
-
 from backend.app.rag.retrieval import (
     search_document_chunks_local,
     search_document_chunks_pgvector,
