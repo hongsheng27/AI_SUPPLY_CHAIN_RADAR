@@ -6,7 +6,11 @@ failure, which is why each is pinned here.
 
 import pytest
 
-from backend.app.rag.hybrid import fuse_to_documents, shared_chunk_count
+from backend.app.rag.hybrid import (
+    fuse_chunk_rankings,
+    fuse_to_documents,
+    shared_chunk_count,
+)
 
 
 def test_top_k_counts_chunks_so_configurations_stay_comparable() -> None:
@@ -64,3 +68,14 @@ def test_disjoint_rankings_report_nothing_in_common() -> None:
     assert shared_chunk_count([[1, 2, 3], [4, 5, 6]]) == 0
     assert shared_chunk_count([[1, 2, 3], [3, 4, 1]]) == 2
     assert shared_chunk_count([[1, 2, 3]]) == 0
+
+
+def test_fusion_returns_chunks_so_the_product_can_show_them() -> None:
+    """The evaluation resolves documents; the answer path needs the chunks.
+
+    Both go through the same fusion, so a recall figure describes the ranking the
+    product serves rather than a parallel implementation of it.
+    """
+
+    # 3 is the only chunk both sides returned; 1 tops the dense side alone.
+    assert fuse_chunk_rankings([[1, 2, 3], [3, 4, 5]], 2) == [3, 1]

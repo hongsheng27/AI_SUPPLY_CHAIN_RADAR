@@ -20,7 +20,44 @@ plausible numbers rather than errors:
 
 from collections.abc import Mapping, Sequence
 
+from sqlalchemy.orm import Session
+
+from backend.app.rag.embeddings import EmbeddingProvider
 from backend.app.rag.lexical import reciprocal_rank_fusion
+from backend.app.rag.lexical_index import get_lexical_index
+from backend.app.rag.retrieval import (
+    RetrievedChunk,
+    load_chunks_by_ids,
+    search_document_chunks_by_embedding,
+)
+
+# Candidates each ranking contributes, wider than top_k so a chunk only one
+# retriever likes can still surface. Measured flat from 15 to 155, so it is not a
+# tuned parameter -- but it is a parameter, and at a depth of exactly top_k the
+# fusion scored below the dense side on its own.
+FUSION_DEPTH_MULTIPLIER = 4
+
+
+def fuse_chunk_rankings(
+    rankings: Sequence[Sequence[int]],
+    top_k: int,
+) -> list[int]:
+    """The leading top_k chunk ids after fusion.
+
+    Every ranking must address chunks by the same id, since fusion recognises a
+    chunk two retrievers agree on only by its id matching.
+
+    top_k counts chunks, not documents, because that is what a dense-only
+    retriever returns and what the product puts in front of the model.
+
+    The product and the evaluation harness both come through here, so a recall
+    figure describes the ranking the product actually serves.
+    """
+
+    if top_k <= 0:
+        raise ValueError("top_k must be greater than 0")
+
+    return reciprocal_rank_fusion([list(ranking) for ranking in rankings])[:top_k]
 
 
 def fuse_to_documents(
@@ -28,17 +65,7 @@ def fuse_to_documents(
     document_of: Mapping[int, int],
     top_k: int,
 ) -> list[int]:
-    """Fuse chunk rankings, then resolve the leading top_k chunks to documents.
-
-    Every ranking must address chunks by the same id, since fusion recognises a
-    chunk two retrievers agree on only by its id matching.
-
-    top_k counts chunks, not documents, because that is what a dense-only
-    retriever returns and what the product puts in front of the model.
-    """
-
-    if top_k <= 0:
-        raise ValueError("top_k must be greater than 0")
+    """Fuse chunk rankings, then resolve the leading top_k chunks to documents."""
 
     unknown = {
         chunk_id
@@ -54,17 +81,53 @@ def fuse_to_documents(
             "sides are using different id spaces, which silently disables fusion."
         )
 
-    fused = reciprocal_rank_fusion([list(ranking) for ranking in rankings])
-
     documents: list[int] = []
 
-    for chunk_id in fused[:top_k]:
+    for chunk_id in fuse_chunk_rankings(rankings, top_k):
         document_id = document_of[chunk_id]
 
         if document_id not in documents:
             documents.append(document_id)
 
     return documents
+
+
+def search_document_chunks_hybrid(
+    *,
+    db: Session,
+    query: str,
+    provider: EmbeddingProvider,
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    """What the product calls: dense and lexical rankings, fused.
+
+    Dense retrieval runs the same pgvector SQL it always did, so the only change
+    from the previous behaviour is that a second ranking now gets a vote.
+
+    Falls back to dense alone when the lexical side returns nothing, which happens
+    for a query sharing no term with any chunk. Fusing an empty ranking would be
+    harmless but it is worth saying explicitly: no lexical evidence is not a
+    reason to withhold the dense result.
+    """
+
+    query_embedding = provider.embed_text(query, input_type="query")
+    depth = top_k * FUSION_DEPTH_MULTIPLIER
+
+    dense_chunks = search_document_chunks_by_embedding(
+        db=db,
+        query_embedding=query_embedding,
+        top_k=depth,
+    )
+    dense_ranking = [chunk.chunk_id for chunk in dense_chunks]
+
+    lexical_ranking = get_lexical_index(db).rank_rows(query, depth)
+
+    if not lexical_ranking:
+        return dense_chunks[:top_k]
+
+    fused = fuse_chunk_rankings([dense_ranking, lexical_ranking], top_k)
+
+    return load_chunks_by_ids(db=db, chunk_ids=fused)
 
 
 def shared_chunk_count(rankings: Sequence[Sequence[int]]) -> int:

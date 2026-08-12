@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.source_document import SourceDocument
-from backend.app.rag.chunking import chunk_text
+from backend.app.rag.chunking import build_indexed_text, chunk_text
 from backend.app.rag.embeddings import EmbeddingProvider
 from backend.app.schemas.source_detail import (
     SearchIndexStatus,
@@ -78,6 +78,7 @@ def index_source_document(
             DocumentChunk(
                 source_document_id=source.id,
                 content=content,
+                indexed_text=build_indexed_text(source.title, content),
                 chunk_index=chunk_index,
                 chunk_metadata={
                     "source_type": source.source_type,
@@ -93,11 +94,17 @@ def index_source_document(
 
     try:
         for chunk in chunks:
+            # A chunk written before indexed_text existed has none until the
+            # backfill runs; embedding its content keeps retrieval working
+            # meanwhile, one generation behind rather than broken.
+            if chunk.indexed_text is None:
+                chunk.indexed_text = build_indexed_text(source.title, chunk.content)
+
             if chunk.embedding is not None:
                 continue
 
             chunk.embedding = provider.embed_text(
-                chunk.content,
+                chunk.indexed_text,
                 input_type="document",
             )
             newly_embedded_chunk_count += 1

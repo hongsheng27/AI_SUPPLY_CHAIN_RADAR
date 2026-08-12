@@ -17,7 +17,8 @@ from backend.app.rag.context_builder import (
     format_rag_context,
 )
 from backend.app.rag.embeddings import EmbeddingProvider
-from backend.app.rag.retrieval import RetrievedChunk, search_document_chunks_pgvector
+from backend.app.rag.hybrid import search_document_chunks_hybrid
+from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.ask import (
     AnswerWithCitationsResult,
     AskResponse,
@@ -215,7 +216,7 @@ def retrieve_graph_guided_chunks(
         graph_context=graph_context,
     )
 
-    chunks = search_document_chunks_pgvector(
+    chunks = search_document_chunks_hybrid(
         db=db,
         query=retrieval_query,
         provider=provider,

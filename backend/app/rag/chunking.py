@@ -1,3 +1,23 @@
+def build_indexed_text(title: str | None, content: str) -> str:
+    """The text retrieval searches, as opposed to the text a citation quotes.
+
+    A chunk's content is a raw slice of the source, so the document's title is
+    absent from every chunk of it and a question phrased around a title matches
+    nothing. Prefixing the title here rather than into content keeps the quoted
+    text free of anything the source does not contain.
+
+    Applied after chunking, so boundaries are identical with and without it and
+    the only difference is the prefix.
+    """
+
+    clean_title = (title or "").strip()
+
+    if not clean_title:
+        return content
+
+    return f"{clean_title}\n\n{content}"
+
+
 def chunk_text(
     text: str,
     *,

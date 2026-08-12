@@ -8,7 +8,10 @@ one and the baseline is attributable to that single change. Combining changes
 before measuring them individually is what made the earlier prompt work
 undecomposable.
 
-    dense         the indexed corpus, dense retrieval. The baseline.
+    dense         the indexed corpus, dense retrieval. What the product runs.
+    baseline_pre_title
+                  the corpus as indexed before titles were embedded. The
+                  baseline every reported gain is measured against.
     title         same, over an index whose chunks carry the document title.
     clean_fixed   same, over an index with the boilerplate disclaimer removed
                   from the chunk holding it, boundaries unchanged.
@@ -44,17 +47,15 @@ from pathlib import Path
 from sqlalchemy import func, select
 
 from backend.app.core.database import SessionLocal
-from backend.app.models.company import Company
 from backend.app.models.document_chunk import DocumentChunk
-from backend.app.models.document_chunk_variant import DocumentChunkVariant
 from backend.app.rag.embeddings import build_embedding_provider
-from backend.app.rag.hybrid import fuse_to_documents, shared_chunk_count
-from backend.app.rag.lexical import (
-    DEFAULT_TOKENIZER,
-    TOKENIZERS,
-    BM25Index,
-    register_domain_words,
+from backend.app.rag.hybrid import (
+    FUSION_DEPTH_MULTIPLIER,
+    fuse_to_documents,
+    shared_chunk_count,
 )
+from backend.app.rag.lexical import DEFAULT_TOKENIZER, TOKENIZERS
+from backend.app.rag.lexical_index import LexicalIndex, build_lexical_index
 from backend.app.rag.retrieval import (
     search_chunk_variant_by_embedding,
     search_document_chunks_by_embedding,
@@ -66,9 +67,21 @@ from backend.app.services.ask_service import (
 )
 from backend.scripts.retrieval_eval_set import RETRIEVAL_CASES, RetrievalCase
 
-CONFIGS = ("dense", "title", "clean_fixed", "bm25", "hybrid", "title_hybrid")
+CONFIGS = (
+    "dense",
+    "baseline_pre_title",
+    "title",
+    "clean_fixed",
+    "bm25",
+    "hybrid",
+    "title_hybrid",
+)
 # Configurations reading an alternative index rather than document_chunks.
 VARIANT_OF = {
+    # A copy of document_chunks taken before the title index shipped. Once the
+    # indexer writes titles, `dense` measures the new index, and the baseline the
+    # resume number is stated against would stop being reproducible.
+    "baseline_pre_title": "baseline_pre_title",
     "title": "title",
     "clean_fixed": "clean_fixed",
     "title_hybrid": "title",
@@ -76,9 +89,6 @@ VARIANT_OF = {
 # Configurations fusing a dense and a lexical ranking.
 FUSED = {"hybrid", "title_hybrid"}
 DEFAULT_TOP_K = 5
-# Candidates each ranking contributes to the fusion. Wider than top_k so a
-# document only one retriever likes can still surface.
-FUSION_DEPTH_MULTIPLIER = 4
 
 
 def corpus_size(db) -> dict[str, int]:
@@ -121,55 +131,6 @@ class QueryEmbeddingCache:
 
     def get(self, query: str) -> list[float]:
         return self.cache[query]
-
-
-class LexicalIndex:
-    """BM25 over the corpus text, with each entry's source document alongside."""
-
-    def __init__(
-        self,
-        db,
-        variant_name: str | None = None,
-        tokenizer: str = DEFAULT_TOKENIZER,
-    ) -> None:
-        if tokenizer == "jieba":
-            # The company table, so the segmenter does not split a name the
-            # product already knows. Curated rows only -- never model output.
-            names = db.scalars(select(Company.name)).all()
-            print(f"segmenter: registered {register_domain_words(names)} names")
-
-        if variant_name is None:
-            rows = db.execute(
-                select(
-                    DocumentChunk.id,
-                    DocumentChunk.source_document_id,
-                    DocumentChunk.content,
-                ).order_by(DocumentChunk.id)
-            ).all()
-        else:
-            rows = db.execute(
-                select(
-                    DocumentChunkVariant.id,
-                    DocumentChunkVariant.source_document_id,
-                    DocumentChunkVariant.content,
-                )
-                .where(DocumentChunkVariant.variant_name == variant_name)
-                .order_by(DocumentChunkVariant.id)
-            ).all()
-
-        # The row id, because fusion has to recognise a chunk both retrievers
-        # returned. Dense retrieval addresses chunks by this same id.
-        self.row_ids = [row[0] for row in rows]
-        self.document_ids = [row[1] for row in rows]
-        self.index = BM25Index.build([row[2] for row in rows], mode=tokenizer)
-
-    def rank(self, query: str) -> list[int]:
-        return self.index.rank(query)
-
-    def documents(self, positions: list[int], top_k: int) -> list[int]:
-        return distinct_document_ids(
-            self.document_ids[position] for position in positions[:top_k]
-        )
 
 
 def graph_expanded_query(db, question: str) -> str:
@@ -239,7 +200,10 @@ def retrieve(
     fusion_overlaps: list[int],
 ) -> list[int]:
     if config == "bm25":
-        return lexical.documents(lexical.rank(query), top_k)
+        rows = lexical.rank_rows(query, top_k)
+        document_of = lexical.documents_of(rows)
+
+        return distinct_document_ids(document_of[row_id] for row_id in rows)
 
     if config in FUSED:
         depth = top_k * FUSION_DEPTH_MULTIPLIER
@@ -249,12 +213,9 @@ def retrieve(
         dense_ranking = [chunk.chunk_id for chunk in dense_chunks]
         document_of = {chunk.chunk_id: chunk.source_document_id for chunk in dense_chunks}
 
-        lexical_ranking = []
-        for position in lexical.rank(query)[:depth]:
-            # Addressed by row id, the same key dense retrieval uses.
-            row_id = lexical.row_ids[position]
-            lexical_ranking.append(row_id)
-            document_of[row_id] = lexical.document_ids[position]
+        # Addressed by row id, the same key dense retrieval uses.
+        lexical_ranking = lexical.rank_rows(query, depth)
+        document_of.update(lexical.documents_of(lexical_ranking))
 
         rankings = [dense_ranking, lexical_ranking]
         overlap = shared_chunk_count(rankings)
@@ -370,7 +331,7 @@ def main() -> None:
             embeddings.warm(sorted(set(resolved.values())))
 
         lexical = (
-            LexicalIndex(
+            build_lexical_index(
                 db,
                 variant_name=VARIANT_OF.get(args.config),
                 tokenizer=args.tokenizer,

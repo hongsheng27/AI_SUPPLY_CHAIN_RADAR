@@ -404,6 +404,56 @@ H26 補上 d9、H03 同時補上 d24 與 d12。與 by_query_type 的分布一致
 
 絕對值比前一版低，是因為 holdout 題目由完全不知道語料內容的人所寫，比較難。
 這正是它值得寫的原因。
+## Unit 3c — 上線（完成 2026-08-12）
+
+三步：索引寫入標題、重新 embed、Ask 走融合。
+
+```text
+document_chunks.indexed_text   新欄位。content 保持原文切片（引用引的是它），
+                               indexed_text 帶標題，embedding 與 BM25 都讀它。
+                               沒有把標題塞進 content 的兩個理由：回答脈絡
+                               已經另外帶 title 欄位會重複，而 content 是
+                               引用引述的文字，不該含原文沒有的東西。
+backend/app/rag/lexical_index.py  BM25 索引移進 app，harness 改為 import。
+                               產品與評測共用同一份，否則兩邊會再次漂移。
+指紋失效                        (count, max_id, sum(length))。只用 count+max_id
+                               抓不到「原地改寫」—— 而 backfill 做的正是原地改寫。
+backfill_indexed_text.py       一份文件一次 commit，所以任何時刻都有一部分
+                               文件在新索引、一部分在舊索引，檢索全程可用；
+                               indexed_text IS NULL 本身就是續跑標記。
+                               156 chunks / 16.1 分鐘。
+```
+
+### 驗證：產品路徑與被量測的配置完全相同
+
+```text
+baseline_pre_title × bigram   0.6667   micro 0.6364   2.50 docs
+dense × bigram                0.6833   micro 0.6591   2.20 docs
+title_hybrid × jieba          0.7667   micro 0.7727   2.37 docs   ← 對變體表量
+hybrid × jieba                0.7667   micro 0.7727   2.37 docs   ← 對正式表量
+```
+
+三個指標一致，所以上線落地的就是被量的那個東西。上線前先把舊的
+`document_chunks` 複製成 `baseline_pre_title` 變體（向量已存在，零 API 成本），
+所以履歷寫的 67% 基準在重新 embed 之後仍然可重現 —— 已驗證。
+
+### 上線順帶量到的分解，結論與開發集相反
+
+驗證必須量「只有標題索引」這個中間狀態，因此 holdout 上多了一個配置。
+這不是配置選擇（配置早已選定並上線），是事後分解，但仍須記錄。
+
+```text                        holdout                 開發集（34 題）
+標題索引            +1.7pp（0.5 題，雜訊內）      +6.9pp（2.3 題）
+融合                +8.3pp（2.5 題）              其餘
+```
+
+只有 H03 一題因為標題索引而改變（0.00 → 0.50）。**在盲寫題目上，融合做了幾乎
+全部的工作，標題索引落在雜訊內** —— 與開發集的權重完全相反。這是 dev 與 holdout
+第三次在「哪個元件重要」上分歧（前兩次是 BM25 的 tokenizer 與 argmax 選擇）。
+
+履歷詞條不受影響（它只宣稱總體 67% → 77%），但面試答案要改：不能說
+「標題索引是主要來源」。
+
 ## 尚未執行
 
 ```text

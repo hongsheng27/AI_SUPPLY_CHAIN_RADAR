@@ -27,7 +27,13 @@ class DocumentChunk(Base):
     source_document: Mapped["SourceDocument"] = relationship(
         back_populates="document_chunks"
     )
+    # The text a citation quotes: a raw slice of the source, nothing added.
     content: Mapped[str] = mapped_column(Text)
+    # The text retrieval searches: content with the document title prefixed, so a
+    # question phrased around a title can reach the chunk at all. Both the
+    # embedding and the lexical index are built from this, never from content.
+    # Nullable only until backfilled; retrieval falls back to content.
+    indexed_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     chunk_index: Mapped[int]
     embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
     chunk_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)

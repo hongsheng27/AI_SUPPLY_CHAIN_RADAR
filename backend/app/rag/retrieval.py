@@ -165,6 +165,44 @@ def search_document_chunks_by_embedding(
     return retrieved_chunks
 
 
+def load_chunks_by_ids(
+    *,
+    db: Session,
+    chunk_ids: list[int],
+) -> list[RetrievedChunk]:
+    """Fetch chunks in the order asked for, with no score.
+
+    What a fused ranking needs: fusion decided the order from two rankings, so
+    there is no single similarity to report and score is left at zero rather than
+    quoting one side's number as if it were the reason.
+    """
+
+    if not chunk_ids:
+        return []
+
+    rows = db.execute(
+        select(DocumentChunk, SourceDocument)
+        .join(SourceDocument, SourceDocument.id == DocumentChunk.source_document_id)
+        .where(DocumentChunk.id.in_(chunk_ids))
+    ).all()
+
+    by_id = {
+        chunk.id: RetrievedChunk(
+            chunk_id=chunk.id,
+            source_document_id=source_document.id,
+            source_title=source_document.title,
+            source_url=source_document.url,
+            published_at=source_document.published_at,
+            chunk_index=chunk.chunk_index,
+            content=chunk.content,
+            score=0.0,
+        )
+        for chunk, source_document in rows
+    }
+
+    return [by_id[chunk_id] for chunk_id in chunk_ids if chunk_id in by_id]
+
+
 def search_chunk_variant_by_embedding(
     *,
     db: Session,
