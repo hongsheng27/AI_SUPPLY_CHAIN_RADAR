@@ -18,7 +18,14 @@ class EvaluationResultStatus(StrEnum):
     NOT_EVALUATED = "not_evaluated"
 
 
+class EvaluationSplit(StrEnum):
+    DEV = "dev"
+    TEST = "test"
+
+
 class EvaluationCaseCreate(BaseModel):
+    case_set: str = Field(default="legacy", min_length=1)
+    split: EvaluationSplit = EvaluationSplit.DEV
     source_document_id: int | None = None
     input_text: str = Field(min_length=1)
 

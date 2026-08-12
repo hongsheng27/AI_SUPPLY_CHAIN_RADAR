@@ -10,6 +10,15 @@ class EvaluationCase(Base):
     __tablename__ = "evaluation_cases"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Which dataset this case belongs to, so a dataset can be retired without
+    # deleting rows that EvaluationResult still references.
+    case_set: Mapped[str] = mapped_column(
+        default="legacy",
+        server_default="legacy",
+    )
+    # dev cases drive design decisions; test cases are held back and measured
+    # once, so the reported number is not in-sample.
+    split: Mapped[str] = mapped_column(default="dev", server_default="dev")
     source_document_id: Mapped[int | None] = mapped_column(
         ForeignKey("source_documents.id"),
         nullable=True,

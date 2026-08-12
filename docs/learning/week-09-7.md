@@ -126,7 +126,7 @@ retrieval 那側切了 dev/test，量到 5~6pp 的差距；extraction 沒切。
   15. 沿用 week-09-eval-labels.md §B 的 34 題
   16. BM25 + RRF（可參考 spike 的 lexical.py，但自己寫一次）
   17. 消融：dense / title / bm25 / hybrid / +graph
-     -> 應重現 test 0.750 / 0.792 / 0.917 / 0.875 / graph 貢獻 0
+     -> spike 的參考值見 takeaways §1，差異須有歸因
 
 階段五　收斂
   18. 更新 docs/evaluation.md、docs/rag-design.md
@@ -143,9 +143,9 @@ retrieval 那側切了 dev/test，量到 5~6pp 的差距；extraction 沒切。
 prompt 任意版本可在不動 code 的情況下重跑
 mapping 模式為參數，exact 與 resolved 皆可指定
 oracle dump 拿到滿分
-既有 dump replay 出的 A/B/C 與 week-09-takeaways.md §1 一致
+既有 dump 能被 replay，評分結果可重現；與 spike 的差異皆有歸因
 extraction 有 dev/test 切分，test 只量過一次
-retrieval 34 題消融結果與 takeaways §1 一致
+retrieval 34 題消融跑得完，各 configuration 的貢獻皆已量測
 標題前綴已進產品索引管線，不只存在於評測變體
 docs/evaluation.md、rag-design.md、resume-bullets.md 皆以 test 數字更新
 ```
