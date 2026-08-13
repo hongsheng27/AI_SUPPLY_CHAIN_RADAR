@@ -4,7 +4,10 @@
 > `feat/week-9-5-evaluation-track` 供對照，但**不要直接複製** —— 其中有四個
 > 已知的設計錯誤，`week-09-7.md` 的重做計畫已把修正前置。
 >
-> 標註資料另存於 `week-09-eval-labels.md`，那份要沿用、不要重標。
+> 標註資料現在住在 `backend/scripts/seed_golden_cases.py`（extraction）與
+> `backend/scripts/retrieval_eval_set.py`（retrieval）。兩者都是可執行的：
+> anchor 斷言、名稱解析、切分組成檢查都在載入時執行，所以標籤無法安靜地
+> 與語料脫節。要沿用，不要重標。
 
 ## 1. 量到的數字
 

@@ -17,7 +17,6 @@
 
 ```text
 week-09-takeaways.md      兩輪的實測數字、五個坑、六條方法論規則
-week-09-eval-labels.md    20 筆 extraction 標註 + 34 題 retrieval 問句
 week-09-7.md              本文件，重做的順序
 ```
 
@@ -89,7 +88,7 @@ retrieval 那側切了 dev/test，量到 5~6pp 的差距；extraction 沒切。
 履歷數字報 test split
 ```
 
-新標的 test case 必須沿用 `week-09-eval-labels.md` 的標註準則與
+新標的 test case 必須沿用 `scripts/seed_golden_cases.py` 的標註準則與
 `docs/evaluation.md` 的規則，段落選擇比照 spike 的段落索引 + anchor 做法。
 
 ## 4. 學習計畫（以履歷缺口排序）
@@ -155,7 +154,7 @@ API 成本解除限制後，Unit 8 的岔路直接定案：**寫一版不含公�
 ### Unit 2 — retrieval 評測集與 recall@k　`對應 bullet 2 的數字`
 
 ```text
-檔案  scripts/retrieval_eval_set.py（資料，自 week-09-eval-labels.md 帶入）
+檔案  scripts/retrieval_eval_set.py（資料與設計理由都在這裡）
       scripts/run_retrieval_eval.py
 驗證  dense-only 在 dev 上跑得出數字；query 向量快取命中、不呼叫 API
 成本  0（outputs/eval/query-embeddings.json 已有 34 題的向量）
@@ -190,7 +189,7 @@ API 成本解除限制後，Unit 8 的岔路直接定案：**寫一版不含公�
 ### Unit 4 — 20 筆 golden cases　`對應 bullet 3`
 
 ```text
-檔案  scripts/seed_golden_cases.py（標註自 week-09-eval-labels.md §A，不重標）
+檔案  scripts/seed_golden_cases.py（標籤的唯一來源，不重標）
 驗證  重跑冪等（第二次全部 skip）；9 個 group 的 anchor 全部解析成功
 成本  0
 ```
@@ -352,7 +351,7 @@ docs/evaluation.md、rag-design.md、resume-bullets.md 皆以 test 數字更新
 不擴充語料（規模限制是已知的，不在本輪解決）
 不換 embedding 模型（會混淆 BM25 的貢獻）
 不改 chunking 策略（會使 chunk-level 標註失效）
-不改 week-09-eval-labels.md 的來源段落與 retrieval 問句
+不改 seed_golden_cases.py 的段落索引與 retrieval_eval_set.py 的問句
   —— outputs/eval/ 的 dump 以 input_text 為鍵，改了就全部失效。
   標籤（七個欄位的答案）與測試集組成可以改。
 ```
