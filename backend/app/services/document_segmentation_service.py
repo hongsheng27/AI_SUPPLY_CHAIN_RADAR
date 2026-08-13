@@ -18,9 +18,10 @@ from backend.app.ai.prompts.segment_document import (
     build_segment_document_tool,
 )
 from backend.app.ai.providers.base import LLMProvider
-from backend.app.models.company import Company
 from backend.app.models.document_segment import DocumentSegment
+from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
+from backend.app.services.entity_resolution import CompanyResolver
 
 DEFAULT_SEGMENTATION_VERSION = "v1"
 
@@ -129,33 +130,24 @@ def resolve_subject_company_ids(
 ) -> dict[str, int]:
     """Map the subjects the model wrote onto companies the graph holds.
 
-    Matched by containment in either direction, because the document writes
-    「全新（2455）」where the table holds 「全新」. A subject that resolves to nothing
-    is kept as a string: 環宇-KY is a real subject the graph simply lacks, and
-    dropping it would leave the segment with no subject at all.
+    Uses the shared resolver, so the subject of a segment and the company of a
+    signal are decided by the same rules. The local containment match this replaced
+    could not reach 美光 from Micron, which was 47 of the 81 unresolved subjects, and
+    it would have matched on substrings -- a wrong company reads as fact where an
+    unresolved one is visibly unattributed.
     """
 
-    names = {
-        name: identifier
-        for identifier, name in db.execute(select(Company.id, Company.name)).all()
-    }
+    resolver = CompanyResolver(db)
     resolved: dict[str, int] = {}
 
     for subject in subjects:
         if not subject or subject in resolved:
             continue
 
-        exact = names.get(subject)
+        company = resolver.resolve(subject)
 
-        if exact is not None:
-            resolved[subject] = exact
-            continue
-
-        # Longest first, so 環宇-KY is preferred over a shorter name inside it.
-        for name in sorted(names, key=len, reverse=True):
-            if name in subject or subject in name:
-                resolved[subject] = names[name]
-                break
+        if company is not None:
+            resolved[subject] = company.id
 
     return resolved
 
@@ -186,6 +178,22 @@ def segment_source_document(
             f"{segmentation_version!r}. Pass replace to redo it, or open a new "
             "version -- overwriting silently would move ground that golden cases "
             "and reported figures stand on."
+        )
+
+    prompt_version = db.scalar(
+        select(PromptVersion)
+        .where(
+            PromptVersion.task_type == "document_segmentation",
+            PromptVersion.prompt_text == SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+        )
+        .order_by(PromptVersion.id.desc())
+    )
+
+    if prompt_version is None:
+        raise SegmentationError(
+            "The segmentation template is not recorded in prompt_versions, so these "
+            "segments could not say which prompt produced them. Run "
+            "backend.scripts.register_prompt_version first."
         )
 
     raw = provider.generate_tool_input(
@@ -221,6 +229,7 @@ def segment_source_document(
             subject_company_id=(
                 company_ids.get(segment.subject) if segment.subject else None
             ),
+            prompt_version_id=prompt_version.id,
             model_name=getattr(provider, "model", None),
         )
         for segment in resolved

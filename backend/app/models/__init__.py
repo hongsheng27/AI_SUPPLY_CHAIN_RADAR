@@ -1,4 +1,5 @@
 from backend.app.models.company import Company
+from backend.app.models.company_alias import CompanyAlias
 from backend.app.models.company_node_exposure import CompanyNodeExposure
 from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.document_chunk_variant import DocumentChunkVariant
@@ -23,6 +24,7 @@ from backend.app.models.weekly_report import WeeklyReport
 
 __all__ = [
     "Company",
+    "CompanyAlias",
     "CompanyNodeExposure",
     "DocumentChunk",
     "DocumentChunkVariant",
