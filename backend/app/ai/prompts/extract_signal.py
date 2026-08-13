@@ -52,6 +52,10 @@ EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系�
 - 不要重複抽取相同 company、supply_chain_node、signal_type 的 signal。
 - 如果來源文件沒有明確 supply-chain signal，請回傳空的 signals array。
 - company 欄位請保留來源文字中最明確的公司名稱、英文名或 ticker；不要自行翻譯公司名稱。
+- section_subject 是這段文字所屬小節的主體公司，由文件結構判定，可能為 unknown。
+- 若 source text 本身沒有指名公司，但描述的是 section_subject 的營運狀況，company 請填 section_subject。
+- 若 source text 明確指名了其他公司，以 source text 為準，不要改用 section_subject。
+- section_subject 只用於補上被省略的主詞，不可用它覆蓋原文寫明的公司。
 - summary 請使用繁體中文，可以保留 NVIDIA、Micron、CoWoS、ABF、GPU、ASIC 等英文專有名詞。
 - enum 欄位必須使用 schema 允許的英文值，例如 signal_type、sentiment、evidence_level。
 - supply_chain_node 優先使用 <allowed_supply_chain_nodes> 中的 exact name；如果沒有適合節點，請使用 null。
@@ -86,6 +90,7 @@ EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系�
 
 <source_metadata>
 title: {{ title }}
+section_subject: {{ section_subject }}
 source_name: {{ source_name }}
 source_type: {{ source_type }}
 url: {{ url }}
@@ -102,6 +107,12 @@ region: {{ region }}
 
 METADATA_FIELDS = (
     "title",
+    # Which company the segment belongs to, taken from document structure rather
+    # than from this text. A segment describing a company's business is often a
+    # separate unit from the heading that names it: feeding one such body alone
+    # attributed 0 of 6 signals correctly, and the next company's body 1 of 7,
+    # twice to the wrong company. With the heading present both went to 100%.
+    "section_subject",
     "source_name",
     "source_type",
     "url",

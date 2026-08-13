@@ -14,12 +14,12 @@ Two questions, and the second is the one that could sink the idea:
     Does splitting find more?   Recall. Document 16 is the worst case: 17,294
                                characters yielding 16 signals, 0.93 per thousand.
     Does it invent?            Precision. A whole document lets the model choose
-                               what matters; a block that carries no signal still
-                               arrives with an instruction to extract signals, and
-                               the current prompt never says an empty answer is
-                               allowed. If most blocks come back with something,
-                               the architecture is not usable without a prompt
-                               change first.
+                               what matters; a block carrying no signal still
+                               arrives with an instruction to extract signals. The
+                               prompt does permit an empty array, so the question
+                               is whether the model uses that permission when the
+                               text is short and unremarkable, or fills the answer
+                               to have answered.
 
 Deliberately runs the production prompt unchanged, so the difference measured is
 the input unit and nothing else. Writes nothing to the database: this is a
