@@ -217,7 +217,7 @@ GOLDEN_GROUPS = (
         source_document_id=24,
         paragraph_index=2,
         anchor="衍生晶圓代工廠、封測廠持續擴充CoWoS先進封裝產能的需求",
-        split="dev",
+        split="test",
         signals=(
             GoldenSignal(
                 company=None,
@@ -251,7 +251,7 @@ GOLDEN_GROUPS = (
         source_document_id=24,
         paragraph_index=32,
         anchor="近期Broadcom與Toppan密切合作開發玻璃核心載板",
-        split="dev",
+        split="test",
         signals=(
             GoldenSignal(
                 company="Toppan",
@@ -274,7 +274,7 @@ GOLDEN_GROUPS = (
         source_document_id=22,
         paragraph_index=22,
         anchor="2026年資本支出將從「與2025年持平」上修至「高於2025年」",
-        split="test",
+        split="dev",
         signals=(
             GoldenSignal(
                 company="Intel",
@@ -474,6 +474,51 @@ def build_lookup(db) -> tuple[dict[str, int], dict[str, int]]:
     return companies, nodes
 
 
+def check_no_shared_identity_straddles(
+    groups: tuple[GoldenGroup, ...] = GOLDEN_GROUPS,
+) -> None:
+    """Two paragraphs of one document can carry the same signal identity.
+
+    dedupe_signals merges on (company, supply_chain_node, signal_type), which is
+    the same key the distinct rule uses, so at document level those two cases are
+    one signal. If they sit on opposite sides of the split, a prompt that learns
+    to produce that identity improves dev and test together and the held-out
+    number is not independent of the development set.
+
+    Two pairs in this set share an identity: d20 p30 with p42 (家登 demand
+    increase, once direct and once indirect) and d24 p2 with p8 (an unnamed ABF
+    substrate capacity constraint).
+    """
+
+    identities: dict[tuple[int, str | None, str, str], set[str]] = {}
+
+    for group in groups:
+        for signal in group.signals:
+            key = (
+                group.source_document_id,
+                signal.company,
+                signal.node,
+                signal.signal_type,
+            )
+            identities.setdefault(key, set()).add(group.split)
+
+    straddling = {key: splits for key, splits in identities.items() if len(splits) > 1}
+
+    if straddling:
+        described = "; ".join(
+            f"d{document} {company or 'unnamed'} / {node} / {signal_type}"
+            for document, company, node, signal_type in sorted(
+                straddling, key=lambda key: (key[0], str(key[1]))
+            )
+        )
+
+        raise ValueError(
+            f"These signal identities appear on both sides of the split: "
+            f"{described}. Paragraphs sharing an identity have to stay together, "
+            "because the product merges them into one signal."
+        )
+
+
 def check_split_composition(groups: tuple[GoldenGroup, ...] = GOLDEN_GROUPS) -> None:
     """Both sides must contain the behaviours the metric is meant to separate.
 
@@ -521,6 +566,7 @@ def main() -> None:
     args = parser.parse_args()
 
     check_split_composition()
+    check_no_shared_identity_straddles()
 
     with SessionLocal() as db:
         companies, nodes = build_lookup(db)
@@ -534,7 +580,7 @@ def main() -> None:
                 case.expected_company_id,
                 case.expected_node_id,
                 case.expected_signal_type,
-            )
+            ): case
             for case in db.scalars(
                 select(EvaluationCase).where(EvaluationCase.case_set == CASE_SET)
             ).all()
@@ -542,6 +588,7 @@ def main() -> None:
 
         created = 0
         skipped = 0
+        moved = 0
 
         for group in GOLDEN_GROUPS:
             document = db.get(SourceDocument, group.source_document_id)
@@ -577,9 +624,18 @@ def main() -> None:
 
                 if identity in existing:
                     skipped += 1
+                    case = existing[identity]
+
+                    if case.split != group.split:
+                        print(
+                            f"  split {case.split} -> {group.split} for case {case.id} "
+                            f"(d{group.source_document_id}/p{group.paragraph_index})"
+                        )
+                        case.split = group.split
+                        moved += 1
+
                     continue
 
-                existing.add(identity)
                 db.add(
                     EvaluationCase(
                         case_set=CASE_SET,
@@ -611,7 +667,7 @@ def main() -> None:
 
         db.commit()
 
-        print(f"\ncreated {created}, skipped {skipped}")
+        print(f"\ncreated {created}, skipped {skipped}, split reassigned {moved}")
 
         for split in ("dev", "test"):
             total = db.scalar(
