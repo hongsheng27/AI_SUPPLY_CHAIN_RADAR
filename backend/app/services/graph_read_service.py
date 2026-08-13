@@ -20,6 +20,7 @@ from backend.app.schemas.workspace import (
     NodeListResponse,
     NodeRelationRead,
 )
+from backend.app.services.extraction_run_service import current_extraction_run_ids
 from backend.app.services.read_service_helpers import (
     list_traceable_signals,
     normalize_relation_type,
@@ -53,7 +54,10 @@ def list_companies(db: Session) -> CompanyListResponse:
             ExtractedSignal.company_id,
             func.count(ExtractedSignal.id).label("count"),
         )
-        .where(ExtractedSignal.company_id.is_not(None))
+        .where(
+            ExtractedSignal.company_id.is_not(None),
+            ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()),
+        )
         .group_by(ExtractedSignal.company_id)
         .subquery()
     )
@@ -178,7 +182,10 @@ def list_nodes(db: Session) -> NodeListResponse:
             ExtractedSignal.node_id,
             func.count(ExtractedSignal.id).label("count"),
         )
-        .where(ExtractedSignal.node_id.is_not(None))
+        .where(
+            ExtractedSignal.node_id.is_not(None),
+            ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()),
+        )
         .group_by(ExtractedSignal.node_id)
         .subquery()
     )

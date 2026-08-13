@@ -16,6 +16,7 @@ from backend.app.schemas.source_document import (
     SourceListResponse,
     SourceRegion,
 )
+from backend.app.services.extraction_run_service import current_extraction_run_ids
 from backend.app.services.source_index_service import (
     get_source_index_status,
 )
@@ -97,6 +98,7 @@ def list_source_documents(
                 "signal_count",
             ),
         )
+        .where(ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()))
         .group_by(ExtractedSignal.source_document_id)
         .subquery()
     )
@@ -201,6 +203,7 @@ def get_source_detail(
         )
         .where(
             ExtractedSignal.source_document_id == source_id,
+            ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()),
         )
         .order_by(ExtractedSignal.id.desc())
     )
