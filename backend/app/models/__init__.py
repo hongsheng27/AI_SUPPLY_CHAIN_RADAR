@@ -2,6 +2,7 @@ from backend.app.models.company import Company
 from backend.app.models.company_node_exposure import CompanyNodeExposure
 from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.document_chunk_variant import DocumentChunkVariant
+from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import (
     EvaluationCase,
     EvaluationResult,
@@ -25,6 +26,7 @@ __all__ = [
     "CompanyNodeExposure",
     "DocumentChunk",
     "DocumentChunkVariant",
+    "DocumentSegment",
     "EvaluationCase",
     "EvaluationResult",
     "EvaluationRun",

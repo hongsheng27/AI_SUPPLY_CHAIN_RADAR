@@ -56,9 +56,13 @@ from sqlalchemy import func, select
 
 from backend.app.core.database import SessionLocal
 from backend.app.models.company import Company
+from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
+from backend.app.services.document_segmentation_service import (
+    DEFAULT_SEGMENTATION_VERSION,
+)
 
 CASE_SET = "week11_real_corpus"
 
@@ -556,8 +560,69 @@ def check_split_composition(groups: tuple[GoldenGroup, ...] = GOLDEN_GROUPS) -> 
             )
 
 
+def check_cases_align_with_segments(db, segmentation_version: str) -> None:
+    """Every labelled paragraph must be exactly one segment.
+
+    The labels are exhaustive for their unit: a signal the paragraph supports but
+    the list omits counts against the model as a false positive. So if a segment
+    holds a labelled paragraph plus more text, the extra text's signals become
+    false positives and the measurement is wrong in a way nothing else reveals.
+
+    The two currently agree because segmentation chose the same boundaries a human
+    did, which is luck rather than design. This turns it into a checked property,
+    so a future re-segmentation fails here instead of quietly changing what the
+    numbers mean.
+    """
+
+    misaligned: list[str] = []
+
+    for group in GOLDEN_GROUPS:
+        document = db.get(SourceDocument, group.source_document_id)
+        raw_text = document.raw_text or ""
+        paragraph = resolve_paragraph(document, group)
+        position = raw_text.find(paragraph)
+
+        segment = db.scalar(
+            select(DocumentSegment).where(
+                DocumentSegment.segmentation_version == segmentation_version,
+                DocumentSegment.source_document_id == group.source_document_id,
+                DocumentSegment.start_offset <= position,
+                DocumentSegment.end_offset > position,
+            )
+        )
+
+        if segment is None:
+            misaligned.append(
+                f"d{group.source_document_id}/p{group.paragraph_index} falls in no "
+                f"segment of {segmentation_version!r}"
+            )
+            continue
+
+        segment_text = raw_text[segment.start_offset : segment.end_offset]
+
+        if segment_text.strip() != paragraph.strip():
+            misaligned.append(
+                f"d{group.source_document_id}/p{group.paragraph_index} is "
+                f"{len(paragraph.strip())} characters but segment "
+                f"{segment.segment_index} is {len(segment_text.strip())}"
+            )
+
+    if misaligned:
+        raise ValueError(
+            "These labelled paragraphs are not exactly one segment: "
+            + "; ".join(misaligned)
+            + ". The labels are exhaustive for their unit, so a segment carrying "
+            "extra text turns that text's signals into false positives."
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed the golden case set.")
+    parser.add_argument(
+        "--segmentation-version",
+        default=DEFAULT_SEGMENTATION_VERSION,
+        help="Check the labels line up with this segmentation.",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -569,6 +634,7 @@ def main() -> None:
     check_no_shared_identity_straddles()
 
     with SessionLocal() as db:
+        check_cases_align_with_segments(db, args.segmentation_version)
         companies, nodes = build_lookup(db)
         # Keyed on the whole label, not on the paragraph: several cases share one
         # paragraph, so a paragraph-level key would skip the remaining signals of

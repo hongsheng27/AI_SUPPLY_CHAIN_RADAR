@@ -1,0 +1,251 @@
+"""Turn a model's proposed anchors into stored segments, or refuse.
+
+The model decides where a document divides and who each part is about. This
+resolves those decisions against raw_text and rejects the whole document if they
+do not hold together, because a partly-resolved segmentation is worse than none:
+extraction would silently skip whatever fell outside it.
+"""
+
+from dataclasses import dataclass
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from backend.app.ai.prompts.rendering import render_prompt
+from backend.app.ai.prompts.segment_document import (
+    SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+    SEGMENT_DOCUMENT_TOOL_NAME,
+    build_segment_document_tool,
+)
+from backend.app.ai.providers.base import LLMProvider
+from backend.app.models.company import Company
+from backend.app.models.document_segment import DocumentSegment
+from backend.app.models.source_document import SourceDocument
+
+DEFAULT_SEGMENTATION_VERSION = "v1"
+
+
+class SegmentationError(RuntimeError):
+    """The proposed segmentation cannot be used."""
+
+
+@dataclass(frozen=True)
+class ResolvedSegment:
+    segment_index: int
+    anchor: str
+    start_offset: int
+    end_offset: int
+    subject: str | None
+
+    def text(self, raw_text: str) -> str:
+        return raw_text[self.start_offset : self.end_offset]
+
+
+def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment]:
+    """Locate each anchor and turn the sequence into spans.
+
+    Refuses rather than repairs, on three conditions:
+
+        an anchor that is not in raw_text -- the model paraphrased, so nobody
+        knows where the unit was meant to begin
+        anchors out of order -- spans would overlap or run backwards
+        a first anchor past the start -- the text before it would belong to no
+        segment and would never be read
+
+    Each anchor is searched from the end of the previous one, so a heading repeated
+    later in a document resolves to its own occurrence rather than the first.
+    """
+
+    if not entries:
+        raise SegmentationError("The model returned no segments.")
+
+    resolved: list[ResolvedSegment] = []
+    searched_from = 0
+
+    for index, entry in enumerate(entries):
+        anchor = (entry.get("anchor") or "").strip()
+
+        if not anchor:
+            raise SegmentationError(f"Segment {index} has no anchor.")
+
+        position = raw_text.find(anchor, searched_from)
+
+        if position == -1:
+            # Searching forward means an out-of-order anchor also comes back
+            # missing. Look again from the start to say which of the two it is,
+            # since they call for different fixes.
+            earlier = raw_text.find(anchor)
+
+            if earlier != -1:
+                raise SegmentationError(
+                    f"Segment {index} anchor {anchor!r} occurs at offset {earlier}, "
+                    f"before segment {index - 1} at offset {searched_from}. The "
+                    "segments came back out of document order, so spans would run "
+                    "backwards."
+                )
+
+            raise SegmentationError(
+                f"Segment {index} anchor {anchor!r} is not in the document. The "
+                "model rewrote it rather than quoting, so where the unit begins is "
+                "unknown."
+            )
+
+        resolved.append(
+            ResolvedSegment(
+                segment_index=index,
+                anchor=anchor,
+                start_offset=position,
+                # Filled in below, once the next start is known.
+                end_offset=position,
+                subject=(entry.get("subject") or None),
+            )
+        )
+        searched_from = position + len(anchor)
+
+    if resolved[0].start_offset != 0:
+        raise SegmentationError(
+            f"The first segment starts at {resolved[0].start_offset}, so the "
+            f"{resolved[0].start_offset} characters before it belong to no segment "
+            "and would never be extracted from."
+        )
+
+    starts = [segment.start_offset for segment in resolved] + [len(raw_text)]
+
+    return [
+        ResolvedSegment(
+            segment_index=segment.segment_index,
+            anchor=segment.anchor,
+            start_offset=segment.start_offset,
+            end_offset=starts[position + 1],
+            subject=segment.subject,
+        )
+        for position, segment in enumerate(resolved)
+    ]
+
+
+def resolve_subject_company_ids(
+    db: Session,
+    subjects: list[str | None],
+) -> dict[str, int]:
+    """Map the subjects the model wrote onto companies the graph holds.
+
+    Matched by containment in either direction, because the document writes
+    「全新（2455）」where the table holds 「全新」. A subject that resolves to nothing
+    is kept as a string: 環宇-KY is a real subject the graph simply lacks, and
+    dropping it would leave the segment with no subject at all.
+    """
+
+    names = {
+        name: identifier
+        for identifier, name in db.execute(select(Company.id, Company.name)).all()
+    }
+    resolved: dict[str, int] = {}
+
+    for subject in subjects:
+        if not subject or subject in resolved:
+            continue
+
+        exact = names.get(subject)
+
+        if exact is not None:
+            resolved[subject] = exact
+            continue
+
+        # Longest first, so 環宇-KY is preferred over a shorter name inside it.
+        for name in sorted(names, key=len, reverse=True):
+            if name in subject or subject in name:
+                resolved[subject] = names[name]
+                break
+
+    return resolved
+
+
+def segment_source_document(
+    *,
+    db: Session,
+    source: SourceDocument,
+    provider: LLMProvider,
+    segmentation_version: str = DEFAULT_SEGMENTATION_VERSION,
+    replace: bool = False,
+) -> list[DocumentSegment]:
+    raw_text = source.raw_text or ""
+
+    if not raw_text.strip():
+        raise SegmentationError(f"Document {source.id} has no text to segment.")
+
+    existing = db.scalar(
+        select(func.count(DocumentSegment.id)).where(
+            DocumentSegment.segmentation_version == segmentation_version,
+            DocumentSegment.source_document_id == source.id,
+        )
+    )
+
+    if existing and not replace:
+        raise SegmentationError(
+            f"Document {source.id} is already segmented under "
+            f"{segmentation_version!r}. Pass replace to redo it, or open a new "
+            "version -- overwriting silently would move ground that golden cases "
+            "and reported figures stand on."
+        )
+
+    raw = provider.generate_tool_input(
+        prompt=render_prompt(
+            SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+            {"title": source.title or "", "text": raw_text},
+        ),
+        tool=build_segment_document_tool(),
+        tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
+    )
+    resolved = resolve_segments(raw_text, raw.get("segments") or [])
+    company_ids = resolve_subject_company_ids(
+        db, [segment.subject for segment in resolved]
+    )
+
+    if existing:
+        db.execute(
+            delete(DocumentSegment).where(
+                DocumentSegment.segmentation_version == segmentation_version,
+                DocumentSegment.source_document_id == source.id,
+            )
+        )
+
+    segments = [
+        DocumentSegment(
+            segmentation_version=segmentation_version,
+            source_document_id=source.id,
+            segment_index=segment.segment_index,
+            anchor=segment.anchor,
+            start_offset=segment.start_offset,
+            end_offset=segment.end_offset,
+            subject=segment.subject,
+            subject_company_id=(
+                company_ids.get(segment.subject) if segment.subject else None
+            ),
+            model_name=getattr(provider, "model", None),
+        )
+        for segment in resolved
+    ]
+    db.add_all(segments)
+    db.commit()
+
+    return segments
+
+
+def read_segment_text(raw_text: str, segment: DocumentSegment) -> str:
+    """The segment's text, with the anchor re-checked.
+
+    The same guard the golden cases use: an edit to raw_text shifts every later
+    offset, and a silently shifted segment measures the model against text nobody
+    chose.
+    """
+
+    text = raw_text[segment.start_offset : segment.end_offset]
+
+    if not text.startswith(segment.anchor):
+        raise SegmentationError(
+            f"Segment {segment.id} no longer starts with its anchor "
+            f"{segment.anchor!r}. The document changed under the segmentation; "
+            "re-segment as a new version rather than trusting these offsets."
+        )
+
+    return text

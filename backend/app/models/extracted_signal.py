@@ -21,6 +21,13 @@ class ExtractedSignal(Base):
     extraction_run: Mapped["ExtractionRun | None"] = relationship(
         back_populates="extracted_signals"
     )
+    # Which unit of the document this came from. Null for signals
+    # extracted before the document was segmented, when a signal could
+    # only point at the whole report.
+    segment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document_segments.id"),
+        nullable=True,
+    )
     company_id: Mapped[int | None] = mapped_column(
         ForeignKey("companies.id"),
         nullable=True,
