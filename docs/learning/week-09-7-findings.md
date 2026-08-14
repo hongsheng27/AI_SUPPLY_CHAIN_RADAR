@@ -606,6 +606,59 @@ prompt caching 已啟用，三次 pass 的實際輸入 92,691 tokens
               （不快取時理論送出 1,709,982 字）
 ```
 
+## 量測憑證：哪個檔案支撐哪個數字（2026-08-14 整理）
+
+`outputs/` 在 `.gitignore` 裡（語料原文與 API 產出不進公開 repo），所以下面的檔案
+只存在本機。這一節的用途是把「文件裡引用的數字」對上「產生它的檔案」，以及標明
+哪些刪掉要重新付費。
+
+### 刪掉要重新付費
+
+```text
+outputs/eval/query-embeddings.json          1.7M  98 個評測問句的 Voyage 向量
+                                                  以問句字串為鍵；改動任何問句即失效
+outputs/eval/retrieval-index-title.json     2.3M  title 變體的 chunk 向量
+outputs/eval/retrieval-index-clean.json     2.3M  clean_fixed 變體的 chunk 向量
+outputs/eval/block-extraction-d16.json       68K  d16 逐段抽取探測，98 次 Claude 呼叫
+outputs/eval/llm-segmentation.json           12K  分段 anchor 前提測試
+outputs/backups/*.dump                       2.2M week-9 狀態的唯一還原點
+```
+
+### 數字對應的檔案
+
+```text
+履歷 bullet 2  source recall@5 67% → 77%
+               outputs/eval/holdout-dense.json
+               outputs/eval/holdout-title_hybrid-jieba.json
+               outputs/eval/holdout-dense-title.json（標題單獨的分解）
+
+檢索消融表      u3d-*.json（兩個融合 bug 修好之後的那一批；u3、u3b、u3c 已刪）
+jieba_recovered 被否決  u3e-*.json
+
+履歷 bullet 3  exact match 0.10 → 0.50
+               outputs/eval/golden-v1.2.json            v1.2 基準
+               outputs/eval/golden-v1.6-three-passes.json  三次重複，雜訊全距
+               outputs/eval/golden-v1.7.json            v1.7 單次
+```
+
+檢索類的 JSON 理論上都能免費重跑（BM25 不需要 API，dense 用快取向量），前提是
+`query-embeddings.json` 還在。抽取類的不行 —— 模型會重新抽樣，重跑得到的是新樣本
+而不是同一份憑證。
+
+### 已刪除的與理由
+
+```text
+u2-* u3-* u3b-* u3c-*     被 u3d-* 取代 —— u3d 才是 top_k 計數與 RRF key 空間
+                          兩個 bug 都修好之後量的
+retrieval-* 系列           spike 時期的檢索輸出，題目集與計數方式都已改變
+v1.1-pass* v2-pass*        spike 時期的抽取 dump，prompt 版本已不存在於程式
+oracle.json smoke-mock.json *.log   spike 雜項
+golden-all.json golden-v1.6.json    與其他檔內容重複
+outputs/review/*.txt       給人閱讀的審閱檔，可從資料庫幾秒重新產生
+```
+
+留下的原則：**免費可重製的就留最新一批，付費或不可重製的一律留著。**
+
 ## 尚未執行
 
 ```text
