@@ -82,6 +82,38 @@ capacity_expansion
 
 不能因為 evidence text 很直接，就把 secondary source 標成 primary。
 
+#### 套用到本語料（2026-08-14 補）
+
+本語料 20 份文件全部來自定錨。實際套用時：
+
+- 標題寫「財報電話會議摘要」的文件（d20-d23）是定錨整理的版本，不是公司自己發布的
+  逐字稿，所以是 `secondary`，即使段落引述經營層發言與財報數字。
+- 段落中出現「定錨認為」「根據定錨研調」「定錨預估」時，該段是定錨自己的解讀，
+  為 `tertiary`。全語料 370 段中有 80 段（22%）含這類用語。
+- 只有文件本身就是公司官方文件時才是 `primary`。d2（TSMC 2025 Annual Report）是
+  目前唯一符合的。
+
+這些規則原本只寫在本文件裡，沒有進入 extraction prompt，導致模型看到「經營層表示」
+就判 `primary`（42% 如此），該欄準確率只有 0.25。補進 prompt 後升到 0.65。
+記錄於 `docs/learning/week-09-7-findings.md`。
+
+#### 未決：研究機構自撰、文中無標記的產業分析
+
+`d24`（載板產業將在2026~2028年進入擴產循環，`source_type = industry_report`）整份
+是定錨自己的產業判斷，但文中一次都沒有出現「定錨認為」這類用語。它同時符合兩個定義：
+
+- `secondary` 那一行寫著「產業研究」
+- `tertiary` 那一行寫著「第二手解讀」
+
+現行 golden case 標 `secondary`，判準是「文中沒有標記」。但那是一個決定，不是從上述
+定義推導出來的必然結果 —— 定義對這類文件沒有說法。
+
+影響：d24 段落 1（case 13/14）是邊界案例，原則性的 prompt 規則會判 `tertiary`，
+於是這 2 筆在量測時算模型錯，而成因是本文件的空白。20 筆中的 2 筆 = 10pp。
+
+決定它之前不要修改 golden case 標籤。本文件已有的規則適用：新增或修改 expected
+signal 的理由必須來自原始文字與標註準則，不能因為某個模型剛好輸出了該答案就修改。
+
 ### Evidence Directness
 
 `evidence_directness` 評估 evidence 與該 signal 自己的 company 或 node 之間的關係。

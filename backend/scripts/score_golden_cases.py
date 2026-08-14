@@ -97,12 +97,17 @@ def main() -> None:
         # Keyed on (document, segment_index) because the record stores the index,
         # which is stable, rather than the segment row id.
         by_segment: dict[tuple[int, int], list[dict]] = {}
+        # How many signals the grounding check threw out for this segment, recorded
+        # during extraction. Read rather than assumed zero: the rejection is the
+        # auto-reject the product claims, and a replay that reports a pass rate of
+        # 1.0 because it never looked is worse than reporting nothing.
+        rejected_by_segment: dict[tuple[int, int], int] = {}
 
         for run in runs:
             for entry in (run.raw_output or {}).get("segments", []):
-                by_segment[(run.source_document_id, entry["segment_index"])] = entry[
-                    "grounded"
-                ]
+                key = (run.source_document_id, entry["segment_index"])
+                by_segment[key] = entry["grounded"]
+                rejected_by_segment[key] = entry.get("rejected_count", 0)
 
         groups: list[GroupEvaluation] = []
 
@@ -150,10 +155,9 @@ def main() -> None:
                     case_evaluations=evaluations,
                     actual_signals=actual,
                     used_indexes=used,
-                    # Rejections happened during extraction, not here. Counted as
-                    # zero rather than guessed, so grounding_pass_rate from a replay
-                    # says "nothing was rejected in this scoring", not a made-up rate.
-                    rejected_signal_count=0,
+                    rejected_signal_count=rejected_by_segment.get(
+                        (document_id, segment.segment_index), 0
+                    ),
                 )
             )
 
@@ -166,6 +170,8 @@ def main() -> None:
           f"{metrics['passed_cases']} / {metrics['partial_cases']} / {metrics['failed_cases']}")
     print(f"  false_positive_count  {metrics['false_positive_count']}")
     print(f"  produced_signal_count {metrics['produced_signal_count']}")
+    print(f"  grounding_pass_rate   {metrics['grounding_pass_rate']:.4f}"
+          f"  (rejected {metrics['rejected_signal_count']})")
     print("\n  per-field accuracy (denominated on every case, so bounded by coverage):")
 
     for field in EVALUATED_FIELDS:
