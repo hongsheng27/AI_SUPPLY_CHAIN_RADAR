@@ -65,6 +65,18 @@ def main() -> None:
         action="store_true",
         help="Print every case the model did not match, and every unmatched signal.",
     )
+    parser.add_argument(
+        "--runs",
+        type=int,
+        nargs="+",
+        default=None,
+        help=(
+            "Score these extraction runs instead of the current generation. Needed "
+            "to reproduce a figure after the corpus is re-extracted: the held-out "
+            "0.6667 belongs to prompt v1.2, whose runs stopped being current the "
+            "moment v1.8 replaced them."
+        ),
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
 
@@ -92,7 +104,7 @@ def main() -> None:
                 )
             ).all()
         }
-        wanted = list(db.scalars(current_extraction_run_ids()).all())
+        wanted = args.runs or list(db.scalars(current_extraction_run_ids()).all())
         runs = db.scalars(
             select(ExtractionRun).where(ExtractionRun.id.in_(wanted))
         ).all()
