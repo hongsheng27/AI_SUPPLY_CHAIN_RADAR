@@ -28,6 +28,8 @@ from backend.app.models import (
     ThesisImpact,
     WeeklyReport,
 )
+from backend.app.models.company_alias import CompanyAlias
+from backend.app.models.document_segment import DocumentSegment
 from backend.app.schemas.ask import (
     AnswerConfidence,
     AskResponse,
@@ -37,12 +39,15 @@ from backend.app.services.extraction_run_service import (
     ExtractionRunFailedError,
 )
 from backend.scripts.seed_supply_chain_graph import RELATIONS
+from backend.tests.helpers import add_whole_document_segments
 
 TEST_TABLES = [
     Company.__table__,
     SupplyChainNode.__table__,
     PromptVersion.__table__,
     SourceDocument.__table__,
+    DocumentSegment.__table__,
+    CompanyAlias.__table__,
     DocumentChunk.__table__,
     CompanyNodeExposure.__table__,
     SupplyChainNodeRelation.__table__,
@@ -67,6 +72,7 @@ class GroundedExtractionProvider:
         prompt: str,
         tool: dict,
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict:
         return {
             "signals": [
@@ -97,6 +103,7 @@ class TruncatedExtractionProvider:
         prompt: str,
         tool: dict,
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict:
         self.last_usage = {
             "input_tokens": 100,
@@ -294,6 +301,8 @@ def workspace_client() -> Generator[TestClient, None, None]:
     Base.metadata.create_all(bind=engine, tables=TEST_TABLES)
     with testing_session() as db:
         seed_workspace(db)
+        add_whole_document_segments(db)
+        db.commit()
 
     def override_get_db() -> Generator[Session, None, None]:
         with testing_session() as db:
@@ -466,9 +475,9 @@ def test_truncated_extraction_persists_failed_run_usage(
     assert run["status"] == "failed"
     assert run["input_token_count"] == 100
     assert run["output_token_count"] == 4096
-    assert run["error_message"] == (
-        "Claude response was truncated at max_tokens=4096."
-    )
+    # Wrapped with which segment failed, and that the retry was spent. A run reads
+    # many segments now, so "which one" is the part worth recording.
+    assert "Claude response was truncated at max_tokens=4096." in run["error_message"]
 
 
 def test_ask_has_no_page_load_get_and_validates_post(

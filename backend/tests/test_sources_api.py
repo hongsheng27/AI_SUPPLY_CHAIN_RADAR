@@ -15,19 +15,24 @@ from backend.app.api.dependencies import (
 from backend.app.core.database import Base
 from backend.app.main import app
 from backend.app.models.company import Company
+from backend.app.models.company_alias import CompanyAlias
 from backend.app.models.document_chunk import DocumentChunk
+from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.rag.embeddings import MockEmbeddingProvider
+from backend.tests.helpers import add_whole_document_segments
 
 TEST_TABLES = [
     Company.__table__,
     SupplyChainNode.__table__,
     PromptVersion.__table__,
     SourceDocument.__table__,
+    DocumentSegment.__table__,
+    CompanyAlias.__table__,
     DocumentChunk.__table__,
     ExtractionRun.__table__,
     ExtractedSignal.__table__,
@@ -44,6 +49,7 @@ class EmptyExtractionProvider:
         prompt: str,
         tool: dict,
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict:
         return {"signals": []}
 
@@ -149,6 +155,8 @@ def client() -> Generator[TestClient, None, None]:
 
     with testing_session() as db:
         seed_sources(db)
+        add_whole_document_segments(db)
+        db.commit()
 
     def override_get_db() -> Generator[Session, None, None]:
         with testing_session() as db:

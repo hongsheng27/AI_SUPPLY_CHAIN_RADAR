@@ -123,6 +123,43 @@ METADATA_FIELDS = (
 )
 
 
+# Everything before this marker is identical on every call: the rules and the
+# controlled vocabulary. Everything after it is the segment's metadata and text.
+CACHE_BOUNDARY = "\n<source_metadata>"
+
+
+def cacheable_prefix(template: str | None = None) -> str:
+    """The leading part of the rendered prompt that never varies.
+
+    Per-segment extraction made this the dominant cost. A whole-document run sent
+    the fixed rules and tool schema 20 times against 100,868 characters of corpus --
+    half the input. Per segment it sends them 370 times, so 95% of the input is the
+    same characters over and over.
+
+    Split rather than restructured: the two text blocks concatenate to exactly the
+    string that was rendered, so the model sees what it saw before and the v1.2
+    measurements stay comparable. Moving the rules into a system prompt would cache
+    just as well and would also change what the model is shown.
+    """
+
+    resolved = template or EXTRACT_SIGNAL_PROMPT_TEMPLATE
+    index = resolved.find(CACHE_BOUNDARY)
+
+    if index == -1:
+        # A recorded version may predate the marker. Caching is an optimisation, so
+        # its absence is not an error.
+        return ""
+
+    if resolved.count(CACHE_BOUNDARY) != 1:
+        raise ValueError(
+            f"{CACHE_BOUNDARY!r} occurs {resolved.count(CACHE_BOUNDARY)} times in the "
+            "template, so the cache boundary is ambiguous. A marker that also appears "
+            "inside a rule silently truncated this prompt once before."
+        )
+
+    return resolved[:index]
+
+
 def build_extract_signal_prompt_template() -> str:
     """The template as authored in code, for registering a new PromptVersion."""
 

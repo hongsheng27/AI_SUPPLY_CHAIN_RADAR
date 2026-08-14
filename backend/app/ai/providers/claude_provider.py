@@ -32,6 +32,41 @@ def parse_json_prefix(value: str) -> Any | None:
     return parsed
 
 
+CACHE_CONTROL = {"type": "ephemeral"}
+
+
+def cacheable(tool: dict[str, Any]) -> dict[str, Any]:
+    """The tool definition, marked for caching.
+
+    The schema is 2,802 characters and identical on every call, which is over half
+    the fixed cost of extracting one segment.
+    """
+
+    return {**tool, "cache_control": CACHE_CONTROL}
+
+
+def user_content(prompt: str, cache_prefix: str | None) -> Any:
+    """The prompt, split so its unchanging head can be cached.
+
+    Two text blocks concatenate to exactly the string passed in, so the model reads
+    what it would have read as one block. That matters more than the saving: moving
+    the rules into a system prompt would cache equally well and would also change
+    what the model is shown, which would break comparison with measurements already
+    taken.
+
+    Falls back to a single block when the prefix is absent or does not match, since
+    caching is an optimisation and a mismatch must not change the request.
+    """
+
+    if not cache_prefix or not prompt.startswith(cache_prefix):
+        return prompt
+
+    return [
+        {"type": "text", "text": cache_prefix, "cache_control": CACHE_CONTROL},
+        {"type": "text", "text": prompt[len(cache_prefix) :]},
+    ]
+
+
 def repair_tool_input(raw: dict[str, Any]) -> dict[str, Any]:
     """Undo a tool input whose value arrived as a JSON string.
 
@@ -84,6 +119,7 @@ class ClaudeProvider(LLMProvider):
         prompt: str,
         tool: dict[str, Any],
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict[str, Any]:
         self.last_usage = None
         self.last_stop_reason = None
@@ -91,13 +127,24 @@ class ClaudeProvider(LLMProvider):
         response = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
-            tools=[tool],
+            tools=[cacheable(tool)],
             tool_choice={"type": "tool", "name": tool_name},
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "user", "content": user_content(prompt, cache_prefix)}
+            ],
         )
+        usage = response.usage
         self.last_usage = {
-            "input_tokens": response.usage.input_tokens,
-            "output_tokens": response.usage.output_tokens,
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            # Reported so a run can show whether caching actually engaged. Without
+            # them a cached call and an uncached one look identical except in price.
+            "cache_creation_input_tokens": getattr(
+                usage, "cache_creation_input_tokens", 0
+            )
+            or 0,
+            "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", 0)
+            or 0,
         }
         self.last_stop_reason = response.stop_reason
 

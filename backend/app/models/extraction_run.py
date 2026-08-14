@@ -28,6 +28,14 @@ class ExtractionRun(Base):
     model_name: Mapped[str]
     input_token_count: Mapped[int | None] = mapped_column(nullable=True)
     output_token_count: Mapped[int | None] = mapped_column(nullable=True)
+    # Which segmentation this run read. A signal count is stated against a
+    # division of the document, so the run records it. Null for runs that
+    # predate segmentation and read whole documents.
+    segmentation_version: Mapped[str | None] = mapped_column(nullable=True)
+    # exact or resolved. Recorded rather than inferred from the code at the time:
+    # an earlier run was labelled "exact match" while its code had quietly gained
+    # normalization.
+    company_mapping_mode: Mapped[str | None] = mapped_column(nullable=True)
     status: Mapped[str]
     raw_output: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
     error_message: Mapped[str | None] = mapped_column(nullable=True)

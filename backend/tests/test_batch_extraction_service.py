@@ -3,15 +3,20 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import Base
+from backend.app.models.company import Company
+from backend.app.models.company_alias import CompanyAlias
+from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
+from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.services.batch_extraction_service import (
     run_batch_source_extraction,
 )
 from backend.app.services.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
 )
+from backend.tests.helpers import add_whole_document_segments
 
 
 class SelectiveExtractionProvider:
@@ -24,6 +29,7 @@ class SelectiveExtractionProvider:
         prompt: str,
         tool: dict,
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict:
         if "FAIL THIS SOURCE" in prompt:
             raise RuntimeError("Selective provider failure.")
@@ -39,6 +45,10 @@ def test_batch_extraction_skips_isolates_failure_and_continues() -> None:
             SourceDocument.__table__,
             PromptVersion.__table__,
             ExtractionRun.__table__,
+            DocumentSegment.__table__,
+            CompanyAlias.__table__,
+            Company.__table__,
+            SupplyChainNode.__table__,
         ],
     )
 
@@ -90,6 +100,7 @@ def test_batch_extraction_skips_isolates_failure_and_continues() -> None:
                 status="success",
             )
         )
+        add_whole_document_segments(db)
         db.commit()
 
         response = run_batch_source_extraction(
@@ -114,9 +125,10 @@ def test_batch_extraction_skips_isolates_failure_and_continues() -> None:
     ]
     assert response.results[0].extraction_run_id == 10
     assert response.results[2].extraction_run_id is not None
-    assert response.results[2].error_message == (
-        "Selective provider failure."
-    )
+    # The message now names the segment and says the retry was used, which is
+    # the point of extracting per segment; the provider's reason is still carried.
+    assert "Selective provider failure." in response.results[2].error_message
+    assert "failed twice" in response.results[2].error_message
     assert persisted_runs[-1].source_document_id == 4
     assert persisted_runs[-1].status == "success"
     engine.dispose()
@@ -130,6 +142,10 @@ def test_batch_extraction_processes_only_requested_sources_in_request_order() ->
             SourceDocument.__table__,
             PromptVersion.__table__,
             ExtractionRun.__table__,
+            DocumentSegment.__table__,
+            CompanyAlias.__table__,
+            Company.__table__,
+            SupplyChainNode.__table__,
         ],
     )
 
@@ -156,6 +172,7 @@ def test_batch_extraction_processes_only_requested_sources_in_request_order() ->
                 ),
             ]
         )
+        add_whole_document_segments(db)
         db.commit()
 
         response = run_batch_source_extraction(
@@ -184,6 +201,10 @@ def test_batch_extraction_rejects_missing_requested_source_before_running() -> N
             SourceDocument.__table__,
             PromptVersion.__table__,
             ExtractionRun.__table__,
+            DocumentSegment.__table__,
+            CompanyAlias.__table__,
+            Company.__table__,
+            SupplyChainNode.__table__,
         ],
     )
 
@@ -196,6 +217,7 @@ def test_batch_extraction_rejects_missing_requested_source_before_running() -> N
                 raw_text="Existing source text.",
             )
         )
+        add_whole_document_segments(db)
         db.commit()
 
         with pytest.raises(SourceDocumentsNotFoundError) as exc_info:

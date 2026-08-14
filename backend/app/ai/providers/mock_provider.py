@@ -12,6 +12,7 @@ class MockProvider(LLMProvider):
         prompt: str,
         tool: dict[str, Any],
         tool_name: str,
+        cache_prefix: str | None = None,
     ) -> dict[str, Any]:
         if tool_name == "map_thesis_impact":
             return {

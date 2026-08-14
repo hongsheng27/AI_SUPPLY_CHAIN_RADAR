@@ -118,3 +118,20 @@ def test_get_latest_successful_run_ids_by_source() -> None:
     assert mock_result == {1: 13}
     assert claude_result == {2: 14}
     engine.dispose()
+
+
+def test_a_field_the_model_could_not_determine_is_stored_as_null() -> None:
+    """The prompt asks for "unknown" when a field cannot be determined.
+
+    Right for an enum, wrong for a name: stored as written it becomes a company
+    called unknown in the graph and on screen.
+    """
+
+    from backend.app.services.extraction_run_service import stored_name
+
+    assert stored_name("unknown") is None
+    assert stored_name(" Unknown ") is None
+    assert stored_name("未知") is None
+    assert stored_name(None) is None
+    assert stored_name("Micron") == "Micron"
+    assert stored_name("Unknown Semiconductor") == "Unknown Semiconductor"

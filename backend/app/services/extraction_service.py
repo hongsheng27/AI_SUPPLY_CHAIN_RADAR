@@ -4,6 +4,7 @@ from backend.app.ai.prompts.extract_signal import (
     EXTRACT_SIGNAL_TOOL_NAME,
     build_extract_signal_prompt,
     build_extract_signal_tool,
+    cacheable_prefix,
 )
 from backend.app.ai.providers.base import LLMProvider
 from backend.app.schemas.extracted_signal import MultiSignalExtractionResult
@@ -38,5 +39,6 @@ def extract_signals_from_source(
         ),
         tool=build_extract_signal_tool(),
         tool_name=EXTRACT_SIGNAL_TOOL_NAME,
+        cache_prefix=cacheable_prefix(prompt_template),
     )
     return validate_multi_signal_extraction(raw_result)
