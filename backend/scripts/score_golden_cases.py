@@ -165,7 +165,8 @@ def main() -> None:
 
     print(f"split={args.split}  cases={metrics['total_cases']}")
     print(f"  exact_match_rate      {metrics['exact_match_rate']:.4f}")
-    print(f"  citation_coverage     {metrics['citation_coverage']:.4f}")
+    print(f"  triple_match_rate     {metrics['triple_match_rate']:.4f}   (company+node+signal_type)")
+    print(f"  citation_coverage     {metrics['citation_coverage']:.4f}   (company+node only)")
     print(f"  passed / partial / failed  "
           f"{metrics['passed_cases']} / {metrics['partial_cases']} / {metrics['failed_cases']}")
     print(f"  false_positive_count  {metrics['false_positive_count']}")

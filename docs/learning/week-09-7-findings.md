@@ -659,16 +659,133 @@ outputs/review/*.txt       給人閱讀的審閱檔，可從資料庫幾秒重�
 
 留下的原則：**免費可重製的就留最新一批，付費或不可重製的一律留著。**
 
+## Unit 9 — extraction 的 held-out 量測（完成 2026-08-14）
+
+### 順序，因為順序才是這個數字的全部價值
+
+```text
+1  抽選規則寫成程式碼並執行            select_holdout_segments.py
+2  那 21 個段落被抽取（v1.7）           抽取先於標註
+3  人工標註，只標 company / node / type
+4  評分一次，數字凍結
+5  逐筆對原文複審分歧
+```
+
+第 2 步在第 3 步之前，所以沒有任何標籤可能被調整去迎合答案。第 4 步凍結之後才做第 5 步。
+
+### 凍結值
+
+```text
+21 段（12 段有訊號、9 段標「無」），18 筆案例
+
+exact_match_rate     0.6667    12/18
+triple_match_rate    0.6667    12/18   （只標三欄，與 exact 同義）
+citation_coverage    0.7222    13/18
+grounding_pass_rate  1.0000
+9 段空段落 -> 模型產出 8 筆
+```
+
+對照 dev/test 的 triple 0.80。n=18，一筆 = 5.6pp，比例的標準誤約 ±21pp，兩個區間重疊
+—— 不能宣稱真的下降。0.7222 是誠實值，不是「差不多 0.8」。
+
+### 六筆分歧複審後：標註零錯誤
+
+```text
+S03  Tesla | null | capex_increase          模型掛上原文沒有的 CSP Capex（"CSP" 三字不在文中）
+S04  Anthropic | CSP Capex | cap_expansion  模型歸給 AMD（部署機房的是 Anthropic）
+S19  null | MLCC | demand_increase          模型歸給 NVIDIA（NVIDIA 是被舉例的平台）
+S20  null | Power Semi | tech_transition    模型歸給文中點名的台廠，且方向相反
+S03  Tesla | Advanced Node | cap_expansion  模型漏抽
+S03  Tesla | null | cap_expansion           模型漏抽
+```
+
+S20 最值得記（語料原文不轉錄，只述結構）。該段是一張 PSU 功率元件用量表，主軸是技術
+世代在換：低功率級以矽為主，高功率級全面導入氮化鎵。文中點名的那家台廠所在的料號，
+是**跨世代都存在、沒有被換掉的那一列**，而且文中明說台廠在碳化矽與氮化鎵上著墨有限。
+
+所以技術轉換是功率架構的，不是那家公司的。把 technology_transition 掛在該公司身上不只
+是證據不足，方向是反的。
+
+我第一次判這筆給模型（理由：公司在原文中被指名），使用者指出主體錯了。這是本次唯一
+一筆我判錯而被糾正的裁決。
+
+因為沒有標註錯誤，`0.7222` 既是凍結值也是終值，沒有往上修的空間。
+
+### 裁決只審分歧會產生單向偏誤
+
+只重看模型不同意的案例，模型剛好同意的標籤永遠不會被檢查，所以校正後的數字只可能往上
+—— 那是上界，不是更好的估計。這次因為零錯誤所以沒有動到，但規則要先寫下來。
+
+判準本來就寫在 `docs/evaluation.md`，而且是事前寫的：修改 expected signal 的理由必須
+來自原始文字與標註準則，不能因為某個模型剛好輸出了該答案就修改。
+
+## Unit 9b — 用 held-out 錯誤改 prompt，以及 held-out 就此用完（2026-08-14）
+
+使用者對 S20 的那句話成為 v1.8 的規則：
+
+```text
+- company 必須是該段文字直接描述其自身狀況發生變化的一方。造成該變化的上游或下游
+  另一方，以及被當作舉例、規格參照或平台範例提到的公司，都不是這個 signal 的 company。
+- 若正在變化的是某個環節而不是某家公司，company 請使用 null，並以 supply_chain_node
+  表示該環節。文字中出現公司名稱不足以使它成為 company。
+```
+
+寫成原則、不含語料字串 —— v1.4 就是寫死具體標記才出問題的。
+
+取捨是明確選的：用 held-out 的錯誤改 prompt，那 21 段就變成開發集。`0.7222` 仍然為真，
+但它是 **v1.7 的 held-out 值**；v1.8 沒有 held-out 數字，不假裝有。要再有一個乾淨的值
+必須重抽新段落。held-out 本來就是一次性的。
+
+### v1.8 對 dev/test：沒有實質差別，而指標差點說反話
+
+```text
+              exact    triple   coverage   produced
+v1.7          0.5000   0.8000   0.9000     25
+v1.8          0.5000   0.8000   0.8500     24
+```
+
+只有兩筆變動。case 15 是純重抽噪音（兩版對該段產出完全相同的訊號，只有
+`evidence_level` 翻面）。case 25 才是重點，而它的成因是指標本身，記在
+`docs/evaluation.md` 的 Metrics 一節：v1.8 少產一筆沒有標籤要的 `demand_increase`，
+那筆原本在撐著一個從未被正確回答的 partial。
+
+留下 v1.8 的理由不是 dev/test 的數字（那邊分不出來），是它修的三個 held-out 錯誤都是
+已驗證的錯，而 `triple_match_rate` 與 `exact_match_rate` 都沒有退步 —— 沒有 v1.5 那種
+過頭。
+
+### 兩個順帶挖到的問題
+
+```text
+段落內重複     108 / 1047 = 10.3%，分布在 76 段
+```
+
+prompt 明文寫「不要重複抽取相同 company、supply_chain_node、signal_type 的 signal」，
+模型 10% 的時候不遵守。產品層去重把它蓋掉，所以在畫面上看不見，但任何讀 per-segment
+記錄的評估都會高估產出。`score_holdout.py` 現在與產品一致，先去重再算，false positive
+從 36 降到 30。
+
+第二個是空段落的行為。d16 段40 的末句只是列出四家台廠的名字，標明它們屬於某個技術路線
+的既有供應鏈 —— 一份名單，沒有任何事件。模型從那一句掏出 4 筆 `technology_transition`，
+一家一筆，佔 9 段空段落全部誤判的一半。dev/test 完全量不到這個行為，
+因為那 20 筆全部來自有訊號的段落。負例佔 held-out 的 43%（9/21），是這次標註最不像
+「打分數」而最像「測行為」的部分。
+
 ## 尚未執行
 
 ```text
-Unit 4  20 筆 extraction golden cases
-Unit 5  citation coverage 與 grounding pass rate
 Unit 6  dump / replay 與 mapping-mode
-Unit 7  entity resolution
-Unit 8  prompt v2（第一個要花 API 的）
-Unit 9  extraction 的 held-out split
 Unit 10 收斂與合併回 main
+```
+
+### 已知待決（都不是 bug，是決定）
+
+```text
+全語料版本混雜     d20-d24 是 v1.8，其餘 15 份是 v1.7（370 段重跑約半小時 API）
+廠務節點           資料庫第 18 個節點不在 prompt，docs/evaluation.md 已記
+自由現金流         無對應 signal_type，docs/evaluation.md 已記
+15 個 signal_type  無書面判準（含 technology_transition）
+8 家公司           不在 Company 表（環宇-KY、家碩、和淞、敘豐、捷敏、SpaceX、Google、OpenAI）
+d16                48/98 區塊重複，語料資料問題
 ```
 
 ## 帶到履歷之外的收穫

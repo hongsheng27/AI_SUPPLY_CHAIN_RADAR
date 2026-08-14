@@ -79,6 +79,8 @@ EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系�
 - 若 source text 本身沒有指名公司，但描述的是 section_subject 的營運狀況，company 請填 section_subject。
 - 若 source text 明確指名了其他公司，以 source text 為準，不要改用 section_subject。
 - section_subject 只用於補上被省略的主詞，不可用它覆蓋原文寫明的公司。
+- company 必須是該段文字直接描述其自身狀況發生變化的一方。造成該變化的上游或下游另一方，以及被當作舉例、規格參照或平台範例提到的公司，都不是這個 signal 的 company。
+- 若正在變化的是某個環節而不是某家公司，company 請使用 null，並以 supply_chain_node 表示該環節。文字中出現公司名稱不足以使它成為 company。
 - summary 請使用繁體中文，可以保留 NVIDIA、Micron、CoWoS、ABF、GPU、ASIC 等英文專有名詞。
 - enum 欄位必須使用 schema 允許的英文值，例如 signal_type、sentiment、evidence_level。
 - evidence_level 判斷的是「這個說法從何而來」，不是句子寫得多明確。

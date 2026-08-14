@@ -33,11 +33,59 @@ capacity_constraint
 capacity_expansion
 ```
 
+## Metrics
+
+三個層級，由寬到嚴：
+
+```text
+citation_coverage    company + node 相符（partial 或 pass）
+triple_match_rate    company + node + signal_type 全對
+exact_match_rate     連標註欄位也全對
+```
+
+`citation_coverage` 的用途是把「模型沒找到」和「找到了但欄位標錯」分開。這兩者在
+exact match 底下都是失分，看起來一樣。它量到過真實的差別：entity resolution 上線時
+coverage 從 0.53 動到 0.78，而 exact match 完全沒動 —— 訊號本來就抽到了，只是掛不到
+公司身上。單看 exact match，那件工作等於沒有價值。
+
+### citation_coverage 在共用 (company, node) 的組裡會退化
+
+partial 只要求 company 與 node 相符。所以當同一 group 裡有多筆 case 共用
+`(company, node)`、只差 `signal_type` 時，**任何一筆落在該節點上的訊號都能覆蓋其中任何
+一筆 case**，而且多產就多覆蓋。
+
+```text
+week11_real_corpus   20 筆，10 筆與同組另一筆共用 (company, node)   50%
+week11_holdout       18 筆，6 筆                                   33%
+```
+
+這不是理論問題，它差點造成一個錯誤決定。d24 有一組三筆 case 全是
+`null | ABF Substrate`，只差 signal_type：
+
+```text
+case 23   capacity_constraint
+case 24   capex_increase
+case 25   capacity_expansion
+```
+
+v1.7 對該段產出三筆，其中 `demand_increase` 沒有任何標籤要它。case 23、24 正確配對，
+case 25 靠那筆多餘的 `demand_increase` 拿到 partial —— 它從未被正確回答過。v1.8 少產
+了那一筆誤判，case 25 就掉成 fail，coverage 從 0.90 讀成 0.85。
+
+`triple_match_rate` 對兩個版本都是 0.80。差距只存在於會被多產量推高的那個指標裡。
+
+因此：**比較兩個 prompt 版本時以 `triple_match_rate` 為準。** `citation_coverage` 用來
+診斷失敗的種類，不用來排序版本。
+
 ## Exhaustive Labeling
 
 每個 evaluation group 應盡可能標註輸入文字中所有有效的 distinct signals。
 
 如果 golden cases 只標註部分訊號，模型抽出的其他合理訊號會被錯誤計算成 false positive。
+
+held-out 的 30 個 false positive 主要是標註不完整，不是幻覺：人工標了 18 筆，模型產出
+43 筆。這個數字在標註未窮盡前不可讀成幻覺率。可讀的是被標為「無訊號」的段落 —— 那裡
+的任何產出都是誤判，因為標註者明確判定該段沒有訊號。
 
 新增 expected signal 的理由必須來自原始文字與標註準則，不能因為某個模型剛好輸出了該答案就修改 golden answer。
 
@@ -113,6 +161,48 @@ capacity_expansion
 
 決定它之前不要修改 golden case 標籤。本文件已有的規則適用：新增或修改 expected
 signal 的理由必須來自原始文字與標註準則，不能因為某個模型剛好輸出了該答案就修改。
+
+#### 未決：自由現金流轉負沒有對應的 signal_type
+
+19 個 `signal_type` 裡沒有描述自由現金流的值。語料中有 6 個段落提到自由現金流或
+FCF（370 段的 1.6%），其中兩種形態不同：
+
+- Tesla（`d8` 段 15）把 FCF 轉負寫成資本支出成長的**後果**，所以 `capex_increase`
+  就涵蓋了它，沒有缺口。
+- Oracle（`d10` 段 8）只有「FCF 轉為負值」這個觀察本身，沒有任何供應鏈行為，現行
+  詞彙表沒有能標的值。
+
+不新增，理由是時序而非設計：控制詞彙的變更會改變模型能輸出什麼，而 held-out 的 21
+個段落已經在現行 19 個值之下抽取完畢。此時新增一個值，等於製造一個模型結構上不可能
+產出的標籤，那會讓 coverage 反映詞彙表的缺口而不是模型的能力 —— 與上一節 d24 同類。
+
+要新增的順序是固定的，且不可在抽取與標註之間進行：
+
+    加 enum 值 -> 註冊新 PromptVersion -> 重抽全語料 -> 重測 dev/test -> 之後的標註才可用
+
+相關：19 個 `signal_type` 中只有 `demand_increase`、`capacity_expansion`、
+`capacity_constraint`、`capex_increase` 四個在本文件有書面判準。其餘 15 個（含
+`technology_transition`）沒有，標註時無規則可援引。
+
+#### 未決：廠務工程節點存在於資料庫但不在 prompt
+
+`supply_chain_nodes` 有 18 筆，prompt 給模型的清單只有 17 個。缺的是
+`Semiconductor Facility Engineering / Cleanroom`（`category = infrastructure`）。
+它是 Week 9.5 spike 中「新增第十八個節點使一個 case 回歸，因為模型改選了更新、更具體
+的選項」的那一個，之後從 prompt 移除但留在資料庫裡。
+
+後果是它永遠不會出現在抽取結果中：全語料 1,050 筆訊號裡出現 0 次。任何用它標註的
+golden case 都是模型結構上不可能配對的標籤，會記成模型失分而非詞彙缺口。held-out
+標註時發生過一次（d11 段 2，講者整段在談台積電廠務工程的裝機時程與金額），該筆已移除
+而非改標到別的節點 —— 17 個節點裡最接近的
+`Semiconductor & Advanced Packaging Equipment` 指的是設備，與無塵室、機電、水氣化
+工程不是同一件事，改掛過去是為了讓案例可計分而更動標籤。
+
+這個缺口有實際份量：`d11` 整份文件的主題就是廠務工程。要決定的是產品問題而非評估問題
+—— 圖要不要涵蓋這一層。決定前，標註不得使用第 18 個節點。
+
+守門在 `backend/scripts/seed_holdout_cases.py`：節點不在
+`ALLOWED_SUPPLY_CHAIN_NODES` 的標註行會被拒絕而不是修補。
 
 ### Evidence Directness
 

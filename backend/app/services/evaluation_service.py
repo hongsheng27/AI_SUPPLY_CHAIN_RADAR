@@ -103,11 +103,27 @@ def find_company_node_match(
     return None
 
 
+# The four annotation fields a case may leave unlabelled. company, node and
+# signal_type are excluded on purpose: a NULL expected_company_id means "the text
+# names no company", which is a judgement, not a missing one.
+OPTIONAL_FIELDS = ("sentiment", "evidence_level", "evidence_directness", "salience")
+
+
 def compare_signal_fields(
     case: EvaluationCase,
     actual: MappedActualSignal,
-) -> dict[str, bool]:
-    return {
+) -> dict[str, bool | None]:
+    """Field-by-field comparison. None means the case did not label the field.
+
+    Unlabelled is distinct from wrong. The held-out set annotates only company,
+    node and signal_type, because that triple is what a labeller can decide from
+    the source text alone in the time available. Comparing the model's sentiment
+    against a NULL expectation would score it against no opinion and report the
+    result as a failure -- 19 cases could never reach exact match, and the number
+    would look like a model that got everything wrong.
+    """
+
+    matches: dict[str, bool | None] = {
         "company": actual.company_id == case.expected_company_id,
         "node": actual.node_id == case.expected_node_id,
         "signal_type": (actual.signal.signal_type.value == case.expected_signal_type),
@@ -121,11 +137,19 @@ def compare_signal_fields(
         "salience": (actual.signal.salience.value == case.expected_salience),
     }
 
+    for field in OPTIONAL_FIELDS:
+        if getattr(case, f"expected_{field}") is None:
+            matches[field] = None
+
+    return matches
+
 
 def classify_field_matches(
-    field_matches: dict[str, bool],
+    field_matches: dict[str, bool | None],
 ) -> EvaluationResultStatus:
-    if all(field_matches.values()):
+    labelled = [value for value in field_matches.values() if value is not None]
+
+    if all(labelled):
         return EvaluationResultStatus.PASS
 
     if field_matches["company"] and field_matches["node"]:
@@ -417,6 +441,28 @@ def calculate_evaluation_metrics(
         if total_cases
         else 0.0
     )
+    # company, node and signal_type all correct, ignoring the annotation fields.
+    #
+    # Added because citation_coverage degrades where several cases in one group share
+    # a company and node: partial only requires those two, so any signal on that node
+    # covers any of those cases and producing more of them raises the number. Half
+    # the dev/test cases sit in such a group. It cost a real decision -- v1.8 read as
+    # 5pp worse on coverage purely because it stopped producing one signal no label
+    # wanted, which had been propping up a partial on a case never answered
+    # correctly. Requiring signal_type removes the free pass while staying looser
+    # than exact match, which the held-out labels cannot reach at all.
+    metrics["triple_match_rate"] = (
+        sum(
+            bool(evaluation.field_matches)
+            and bool(evaluation.field_matches["company"])
+            and bool(evaluation.field_matches["node"])
+            and bool(evaluation.field_matches["signal_type"])
+            for evaluation in evaluations
+        )
+        / total_cases
+        if total_cases
+        else 0.0
+    )
     # Of everything the model produced, the share whose evidence really is a
     # verbatim substring of the source. This is the auto-reject the product claims,
     # measured as a rate rather than the bare count it was before.
@@ -425,17 +471,27 @@ def calculate_evaluation_metrics(
 
     for field in EVALUATED_FIELDS:
         correct_count = sum(
-            evaluation.field_matches is not None and evaluation.field_matches[field]
+            evaluation.field_matches is not None
+            and bool(evaluation.field_matches[field])
+            for evaluation in evaluations
+        )
+        # Every case that labelled this field, including cases the model never
+        # matched -- those score zero rather than dropping out. Read from the case
+        # rather than from field_matches, which is None for exactly those cases.
+        labelled_count = sum(
+            field not in OPTIONAL_FIELDS
+            or getattr(evaluation.case, f"expected_{field}") is not None
             for evaluation in evaluations
         )
 
-        # Denominated on every case, not on matched ones, so a field's accuracy can
-        # never exceed citation_coverage: a case the model never found scores zero
-        # on all seven. Reading a low field accuracy therefore means either the
-        # label disagrees or the signal was never found, and the two are told apart
-        # by comparing against coverage.
+        # Denominated on every case that labelled the field, not on matched ones, so
+        # a field's accuracy can never exceed citation_coverage: a case the model
+        # never found scores zero on all of them. Reading a low field accuracy
+        # therefore means either the label disagrees or the signal was never found,
+        # and the two are told apart by comparing against coverage.
         metrics[f"{field}_accuracy"] = (
-            correct_count / total_cases if total_cases > 0 else 0.0
+            correct_count / labelled_count if labelled_count > 0 else 0.0
         )
+        metrics[f"{field}_labelled_count"] = labelled_count
 
     return metrics
