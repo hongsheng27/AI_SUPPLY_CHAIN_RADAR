@@ -396,12 +396,44 @@ def calculate_evaluation_metrics(
         "rejected_signal_count": sum(group.rejected_signal_count for group in groups),
     }
 
+    produced = sum(len(group.actual_signals) for group in groups)
+    rejected = metrics["rejected_signal_count"]
+    attempted = produced + rejected
+
+    # Seven fields all correct. The headline, and the strictest reading.
+    metrics["exact_match_rate"] = (
+        metrics["passed_cases"] / total_cases if total_cases else 0.0
+    )
+    # Matched an extracted signal at all, whatever the labels said. Separates "the
+    # model never found this" from "it found it and labelled a field wrong", which
+    # exact match alone cannot distinguish -- both land as a failure.
+    #
+    # The distinction is not academic: entity resolution once moved coverage from
+    # 53% to 78% while exact match did not move at all, because the signals were
+    # already being found and simply could not be attached to a company. Judged on
+    # exact match alone that work looked worthless.
+    metrics["citation_coverage"] = (
+        (metrics["passed_cases"] + metrics["partial_cases"]) / total_cases
+        if total_cases
+        else 0.0
+    )
+    # Of everything the model produced, the share whose evidence really is a
+    # verbatim substring of the source. This is the auto-reject the product claims,
+    # measured as a rate rather than the bare count it was before.
+    metrics["grounding_pass_rate"] = produced / attempted if attempted else 0.0
+    metrics["produced_signal_count"] = produced
+
     for field in EVALUATED_FIELDS:
         correct_count = sum(
             evaluation.field_matches is not None and evaluation.field_matches[field]
             for evaluation in evaluations
         )
 
+        # Denominated on every case, not on matched ones, so a field's accuracy can
+        # never exceed citation_coverage: a case the model never found scores zero
+        # on all seven. Reading a low field accuracy therefore means either the
+        # label disagrees or the signal was never found, and the two are told apart
+        # by comparing against coverage.
         metrics[f"{field}_accuracy"] = (
             correct_count / total_cases if total_cases > 0 else 0.0
         )

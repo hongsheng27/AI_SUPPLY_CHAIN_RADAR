@@ -454,6 +454,158 @@ hybrid × jieba                0.7667   micro 0.7727   2.37 docs   ← 對正式
 履歷詞條不受影響（它只宣稱總體 67% → 77%），但面試答案要改：不能說
 「標題索引是主要來源」。
 
+## Unit 5 — citation coverage、grounding pass rate，與 prompt v1.2 → v1.7（完成 2026-08-14）
+
+### 兩個指標把三種失敗分開
+
+原本只有 pass / partial / fail，而「不通過」有三種完全不同的成因。補上：
+
+```text
+citation_coverage    (pass + partial) / 全部 —— 模型至少找到了這個訊號
+exact_match_rate     pass / 全部 —— 而且七欄位全對
+grounding_pass_rate  通過逐字比對的 / 模型產出的全部
+```
+
+分開之後才看得出瓶頸在哪一層。這次的答案是：coverage 高（找得到）、grounding 零拒絕
+（不編造），問題全在中間的標籤層 —— 而那是最容易修的一層。
+
+per-field accuracy 的分母是「全部案例」而非「配對到的案例」，所以任一欄位的準確率
+不可能超過 coverage。讀到某欄位很低時，比對 coverage 就能分辨是「沒找到」還是「標錯」。
+
+### 評分讀錯來源，安靜地錯了 25 個百分點
+
+第一版評分讀 `extracted_signals`（產品的去重後表格），得到 coverage 0.55。
+改讀 run 的逐段紀錄（`raw_output.segments[].grounded`）之後是 0.80。
+
+```text
+產品需要   一份文件裡同一個 (company, node, signal_type) 只留一筆
+評測需要   看那一段抽出了什麼
+
+d22 段9   模型抽出 golden case 期望的全部三筆
+          但跨段去重時輸給別段的同鍵訊號
+          → 在表裡看起來像「什麼都沒抽到」
+```
+
+0.55 那個數字沒有任何地方會報錯。這就是 dump / replay 不是工程整潔而是評測正確性前提
+的原因：**產品的儲存形式與評測需要的形式不同**。
+
+### 最大的單一損失來自「規則只寫在人看的文件裡」
+
+```text
+evidence_level_accuracy  0.25    其他六欄 0.40 - 0.55（貼近 coverage 上限）
+```
+
+`docs/evaluation.md` 寫著「不能因為 evidence text 很直接，就把 secondary source 標成
+primary」，而整批語料都是定錨整理的摘要，所以應為 secondary。但**那條規則從未進入
+extraction prompt**，模型看到「經營層表示」就判 primary，42% 如此。
+
+那不是模型判斷差，是它從未被告知規則。反事實計算：若該欄全對，exact match 會從
+0.10 跳到 0.60。
+
+### prompt 迭代與四次修正
+
+```text
+v1.2   沒有 evidence_level 規則        exact 0.10  ev_level 0.25  directness 0.75
+v1.3   加「文件性質」判準 + 「有標記→tertiary」
+       → primary 消失，但 tertiary 過度套用（d24 整份被判 tertiary）
+v1.4   加「必須有標記才可 tertiary」
+       → dev 4/4 對，但寫死機構名稱與特定用語，且是為了配合標籤而寫
+v1.5   改講原則，拿掉標記要求
+       → 但把「摘要 ≠ 原始紀錄」那句一起刪了；模型看到標題「財報電話會議摘要」
+         就判 primary，dev 2/4
+v1.6   兩者並存                        exact 0.47  ev_level 0.63  directness 0.67
+v1.7   加「兩欄必須獨立判斷」            exact 0.50  ev_level 0.65  directness 0.85
+```
+
+v1.4 那一步是**往評測集擬合** —— 為了讓 2 筆算對，寫了一條在新語料上會失效的規則
+（機構名稱與必要字串）。使用者指出之後才改成原則性寫法，代價是那 2 筆會算錯。
+方向很重要：評測是用來改進產品的，不是產品用來討好評測的。
+
+v1.5 的回退是有用的資訊 —— 它證明「摘要不等於原始紀錄」那句在做必要工作。
+
+### 同一個模式出現三次
+
+```text
+1  evidence_level 的語料約定只在文件裡        → 那一欄 0.25
+2  我把 evidence_level 從 1 行擴到 4 行        → 相鄰的 directness 掉 8pp
+3  「兩欄必須獨立判斷」也只在文件裡             → v1.7 補上，directness 0.67 → 0.85
+```
+
+第二次特別值得記：**修一個欄位的規則弄壞了另一個欄位**，因為兩者概念相鄰，而
+「它們必須分開判斷」這件事只有人知道。`docs/evaluation.md` 早就寫了這句話。
+
+### 雜訊底線：三次重複量出全距 0.05 - 0.10
+
+`temperature` 在 `08bd777` 被移除，所以每次呼叫都是新的抽樣。v1.6 跑三次：
+
+```text
+指標                    第1次  第2次  第3次   平均   全距
+exact_match_rate        0.50   0.40   0.50   0.47   0.10
+citation_coverage       0.85   0.85   0.90   0.87   0.05
+evidence_level          0.65   0.60   0.65   0.63   0.05
+evidence_directness     0.60   0.70   0.70   0.67   0.10
+```
+
+我先前從第 1 次的 directness −15pp 推斷雜訊是 ±3 筆，那是錯的 —— 那是三次裡最極端的
+一次。實際全距最大 2 筆。
+
+所以之後的規則是：**雜訊底線量一次就好，之後單次量測即可，效果小於 2 筆才需要重複。**
+連「抽出幾筆」都會浮動（d20 第一次 31 筆、第二次 30 筆）。
+
+### schema 從「必填」改為「容忍缺漏」
+
+d21 第一次重跑失敗：模型漏填 `salience`，Pydantic 拒絕整個 payload，**21 個段落的
+抽取因為一個欄位全部被丟棄**。
+
+`confidence_level` 與 `time_horizon` 本來就有 `unknown` 預設值，但 `sentiment`、
+`evidence_level`、`evidence_directness`、`salience` 沒有 —— 明明四個 enum 都有
+unknown 成員，而 prompt 明文說「無法判斷請用 unknown」。
+
+修法兩面兼顧：
+
+```text
+tool schema   仍然要求全部欄位（REQUESTED_SIGNAL_FIELDS 把它們加回 required）
+              —— 有預設值的欄位會從產生的 schema 掉出 required，
+                 那等於告訴模型可以省略
+解析          容忍缺漏，填入 unknown
+signal_type   維持必填 —— 沒有類型的訊號不是訊號
+```
+
+### 這一輪的數字與它的限制
+
+```text
+seven-field exact match   0.10 → 0.50（v1.7 單次；v1.6 三次平均 0.47，全距 0.10）
+citation coverage         0.80 → 0.90
+evidence_level            0.25 → 0.65
+evidence_directness       0.75 → 0.85
+dev  exact 0.60 / coverage 0.80
+test exact 0.40 / coverage 1.00
+```
+
+限制：
+
+```text
+20 筆 / 5 份文件      1 筆 = 5pp，只能分辨 ≥ 3 筆的效果
+test 10 筆            1 筆 = 10pp，held-out 數字很脆弱
+test 的 0.40 裡有 0.20  來自 d24 段落 1 的邊界案例：
+                      golden 標 secondary，原則性規則判 tertiary，
+                      而 docs/evaluation.md 對「研究機構自撰、文中無標記的
+                      產業分析」沒有說法。這是約定的空白，不是模型的錯。
+標籤來自 AI            人類覆核尚未做，所以目前是「AI 提議、未經人審」
+只涵蓋 5 份文件         另外 15 份完全沒有標註
+v1.7 未經重複驗證       單次 +18pp 超出雜訊全距 0.10，方向可信但非已驗證
+```
+
+### 紀律紀錄
+
+```text
+v1.3 → v1.7 的所有調整只在 dev 4 個段落上驗證
+看過 test 一次：發現 v1.3 的 tertiary 過度套用（d24 三段）
+              修正依據是 docs/evaluation.md 的定義，不是分數
+prompt caching 已啟用，三次 pass 的實際輸入 92,691 tokens
+              （不快取時理論送出 1,709,982 字）
+```
+
 ## 尚未執行
 
 ```text

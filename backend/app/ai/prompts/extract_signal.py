@@ -25,8 +25,31 @@ ALLOWED_SUPPLY_CHAIN_NODES = [
 ]
 
 
+# Asked for even though the parser tolerates their absence. A field with a default
+# drops out of the generated schema's "required" list, which would tell the model it
+# may omit them -- and an omitted annotation is a lost judgement, not a free pass.
+# Requiring them in the request while accepting a reply without them asks for
+# everything and survives a partial answer.
+REQUESTED_SIGNAL_FIELDS = (
+    "signal_type",
+    "sentiment",
+    "summary",
+    "confidence_level",
+    "evidence_level",
+    "evidence_directness",
+    "salience",
+    "time_horizon",
+)
+
+
 def build_extract_signal_tool() -> dict:
     schema = MultiSignalExtractionResult.model_json_schema()
+    signal_schema = schema.get("$defs", {}).get("ExtractedSignalCreate")
+
+    if signal_schema is not None:
+        required = set(signal_schema.get("required", []))
+        signal_schema["required"] = sorted(required | set(REQUESTED_SIGNAL_FIELDS))
+
     return {
         "name": EXTRACT_SIGNAL_TOOL_NAME,
         "description": "Extract distinct supply-chain signals from a real industry source text.",
@@ -58,6 +81,13 @@ EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系�
 - section_subject 只用於補上被省略的主詞，不可用它覆蓋原文寫明的公司。
 - summary 請使用繁體中文，可以保留 NVIDIA、Micron、CoWoS、ABF、GPU、ASIC 等英文專有名詞。
 - enum 欄位必須使用 schema 允許的英文值，例如 signal_type、sentiment、evidence_level。
+- evidence_level 判斷的是「這個說法從何而來」，不是句子寫得多明確。
+- primary 只用於文件本身就是當事人產出的原始紀錄，例如公司自己發布的年報、財報、法說會逐字稿、監管文件、官方簡報。
+- 由第三方轉述、摘要或整理當事人說法的文件為 secondary。摘要不等於原始紀錄：標題寫「財報電話會議摘要」的文件是他人整理的版本，屬於 secondary 而非 primary，即使段落引述經營層發言、財報數字或產品規格。
+- 該段內容是撰稿者自己的推論、預測、因果判斷或評價時為 tertiary。判準是這個說法由撰稿者提出，而非由他轉述；研究機構的判斷用語是常見徵兆，但不是必要條件。
+- evidence_directness 與 evidence_level 必須各自獨立判斷，不可互相牽動。
+- evidence_directness 只看「證據文字與這個 signal 的 company 或 node 之間的關係」：文字直接描述該公司或該節點發生的事件為 direct；文字描述其客戶、供應商、上下游或同業而間接影響它為 indirect；只有背景關聯為 contextual。
+- 來源文件的性質不影響 evidence_directness。一份 secondary 的產業研究可以包含 direct evidence。
 - supply_chain_node 優先使用 <allowed_supply_chain_nodes> 中的 exact name；如果沒有適合節點，請使用 null。
 - 不要自行創造新的 supply-chain node label。
 - evidence_text 必須是從 source text 逐字複製的一段連續 substring。

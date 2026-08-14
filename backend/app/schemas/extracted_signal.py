@@ -78,13 +78,21 @@ class ExtractedSignalCreate(BaseModel):
         default=None,
         description="Supply-chain node this signal is about, if clearly identified.",
     )
+    # The signal's identity, so it stays required: a signal with no type is not a
+    # signal, and there is nothing to record.
     signal_type: SignalType
-    sentiment: Sentiment
     summary: str = Field(min_length=1)
+    # Annotations about the signal rather than its identity. Each enum carries an
+    # unknown member and the prompt tells the model to use it when a field cannot be
+    # determined, so an omitted field means the same thing. Defaulted rather than
+    # required because the alternative is worse: one omitted salience discarded a
+    # whole document's extraction, losing 21 segments over one field. The tool
+    # schema still asks for all of them -- see build_extract_signal_tool.
+    sentiment: Sentiment = Sentiment.UNKNOWN
     confidence_level: ConfidenceLevel = ConfidenceLevel.UNKNOWN
-    evidence_level: EvidenceLevel
-    evidence_directness: EvidenceDirectness
-    salience: Salience
+    evidence_level: EvidenceLevel = EvidenceLevel.UNKNOWN
+    evidence_directness: EvidenceDirectness = EvidenceDirectness.UNCLEAR
+    salience: Salience = Salience.UNKNOWN
     time_horizon: TimeHorizon = TimeHorizon.UNKNOWN
     evidence_text: str | None = Field(
         default=None,
