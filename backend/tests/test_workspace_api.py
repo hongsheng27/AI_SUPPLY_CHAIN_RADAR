@@ -39,7 +39,10 @@ from backend.app.services.extraction_run_service import (
     ExtractionRunFailedError,
 )
 from backend.scripts.seed_supply_chain_graph import RELATIONS
-from backend.tests.helpers import add_whole_document_segments
+from backend.tests.helpers import (
+    add_whole_document_segments,
+    register_extraction_template,
+)
 
 TEST_TABLES = [
     Company.__table__,
@@ -302,6 +305,9 @@ def workspace_client() -> Generator[TestClient, None, None]:
     with testing_session() as db:
         seed_workspace(db)
         add_whole_document_segments(db)
+        # seed_workspace's PromptVersion is placeholder text that no run sends, and
+        # extraction refuses unless the template it does send is on record.
+        register_extraction_template(db)
         db.commit()
 
     def override_get_db() -> Generator[Session, None, None]:

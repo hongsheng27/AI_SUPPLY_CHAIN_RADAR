@@ -24,7 +24,10 @@ from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.rag.embeddings import MockEmbeddingProvider
-from backend.tests.helpers import add_whole_document_segments
+from backend.tests.helpers import (
+    add_whole_document_segments,
+    register_extraction_template,
+)
 
 TEST_TABLES = [
     Company.__table__,
@@ -156,6 +159,7 @@ def client() -> Generator[TestClient, None, None]:
     with testing_session() as db:
         seed_sources(db)
         add_whole_document_segments(db)
+        register_extraction_template(db)
         db.commit()
 
     def override_get_db() -> Generator[Session, None, None]:

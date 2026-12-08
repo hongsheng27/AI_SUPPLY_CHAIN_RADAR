@@ -4,13 +4,33 @@ Extraction reads document segments now, so a test about batching, or about an AP
 route, needs segments to exist before it can extract anything. One segment spanning
 the whole document keeps those tests measuring what they were written to measure,
 rather than turning each of them into a segmentation test.
+
+The same goes for the extraction template: extraction refuses to run under one that
+prompt_versions does not hold, so those tests register it first.
 """
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.models.document_segment import DocumentSegment
+from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
+
+
+def register_extraction_template(db: Session) -> PromptVersion:
+    """Record the template the code renders, as register_prompt_version would."""
+
+    prompt_version = PromptVersion(
+        name="extract_signals",
+        version="test",
+        task_type="signal_extraction",
+        prompt_text=EXTRACT_SIGNAL_PROMPT_TEMPLATE,
+    )
+    db.add(prompt_version)
+    db.flush()
+
+    return prompt_version
 
 
 def add_whole_document_segments(

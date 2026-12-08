@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.ai.providers.base import LLMProvider
 from backend.app.models import (
     DocumentSegment,
@@ -33,8 +34,11 @@ class ExtractionRunOutcome:
 
 
 class ExtractionRunFailedError(RuntimeError):
-    def __init__(self, *, run_id: int, message: str) -> None:
+    def __init__(self, *, run_id: int | None, message: str) -> None:
         super().__init__(message)
+        # None when the run was refused before its row existed. Not 0: callers
+        # report this as a run id, and the batch response rejects 0, which took the
+        # whole batch down instead of failing one source.
         self.run_id = run_id
 
 
@@ -222,7 +226,7 @@ def run_source_extraction(
 
     if not segments:
         raise ExtractionRunFailedError(
-            run_id=0,
+            run_id=None,
             message=(
                 f"Document {source.id} has no segments under "
                 f"{segmentation_version!r}. Run backend.scripts."
@@ -232,14 +236,33 @@ def run_source_extraction(
             ),
         )
 
+    # Matched on the text rather than taken as the newest row. The run sends the
+    # template in code, and the newest row describes that only if every edit was
+    # registered -- nothing enforced it, so an unregistered edit was recorded under
+    # the version before it.
     prompt_version = db.scalar(
         select(PromptVersion)
-        .where(PromptVersion.task_type == "signal_extraction")
+        .where(
+            PromptVersion.task_type == "signal_extraction",
+            PromptVersion.prompt_text == EXTRACT_SIGNAL_PROMPT_TEMPLATE,
+        )
         .order_by(PromptVersion.id.desc())
     )
+
+    if prompt_version is None:
+        raise ExtractionRunFailedError(
+            run_id=None,
+            message=(
+                "The extraction template is not recorded in prompt_versions, so this "
+                "run could not say which prompt produced it. Register it first: "
+                "backend.scripts.register_prompt_version --task signal_extraction "
+                "--version <label>."
+            ),
+        )
+
     extraction_run = ExtractionRun(
         source_document_id=source.id,
-        prompt_version_id=(prompt_version.id if prompt_version else None),
+        prompt_version_id=prompt_version.id,
         model_provider=provider.__class__.__name__,
         model_name=getattr(provider, "model", "mock"),
         segmentation_version=segmentation_version,

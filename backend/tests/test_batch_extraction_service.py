@@ -16,7 +16,10 @@ from backend.app.services.batch_extraction_service import (
 from backend.app.services.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
 )
-from backend.tests.helpers import add_whole_document_segments
+from backend.tests.helpers import (
+    add_whole_document_segments,
+    register_extraction_template,
+)
 
 
 class SelectiveExtractionProvider:
@@ -101,6 +104,7 @@ def test_batch_extraction_skips_isolates_failure_and_continues() -> None:
             )
         )
         add_whole_document_segments(db)
+        register_extraction_template(db)
         db.commit()
 
         response = run_batch_source_extraction(
@@ -173,6 +177,7 @@ def test_batch_extraction_processes_only_requested_sources_in_request_order() ->
             ]
         )
         add_whole_document_segments(db)
+        register_extraction_template(db)
         db.commit()
 
         response = run_batch_source_extraction(
@@ -230,5 +235,71 @@ def test_batch_extraction_rejects_missing_requested_source_before_running() -> N
         persisted_run_count = len(db.scalars(select(ExtractionRun)).all())
 
     assert exc_info.value.source_ids == [999]
+    assert persisted_run_count == 0
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("segmented", "registered", "message"),
+    [
+        (False, True, "has no segments"),
+        (True, False, "register_prompt_version"),
+    ],
+    ids=["unsegmented_document", "unregistered_template"],
+)
+def test_batch_extraction_reports_a_refusal_as_that_source_failing(
+    segmented: bool,
+    registered: bool,
+    message: str,
+) -> None:
+    """A run refused before its row exists fails one source, not the batch.
+
+    The refusal has no run id to report. It used to report 0, which the response
+    schema rejects -- raised inside the except clause, so the whole batch failed.
+    """
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[
+            SourceDocument.__table__,
+            PromptVersion.__table__,
+            ExtractionRun.__table__,
+            DocumentSegment.__table__,
+            CompanyAlias.__table__,
+            Company.__table__,
+            SupplyChainNode.__table__,
+        ],
+    )
+
+    with Session(engine) as db:
+        db.add(
+            SourceDocument(
+                id=1,
+                title="Refused source",
+                source_type="industry_report",
+                raw_text="Refused source text.",
+            )
+        )
+        db.flush()
+
+        if segmented:
+            add_whole_document_segments(db)
+
+        if registered:
+            register_extraction_template(db)
+
+        db.commit()
+
+        response = run_batch_source_extraction(
+            db=db,
+            provider=SelectiveExtractionProvider(),
+        )
+        persisted_run_count = len(db.scalars(select(ExtractionRun)).all())
+
+    assert response.status == "failed"
+    assert response.results[0].status == "failed"
+    assert response.results[0].extraction_run_id is None
+    assert message in response.results[0].error_message
     assert persisted_run_count == 0
     engine.dispose()
