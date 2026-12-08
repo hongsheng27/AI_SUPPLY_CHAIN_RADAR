@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator
 from datetime import UTC, datetime
 
@@ -452,6 +453,63 @@ def test_extraction_requires_explicit_post(
     assert response.status_code == 200
     assert response.json()["status"] == "success"
     assert response.json()["persisted_signal_count"] == 1
+
+
+MISSING_EVIDENCE_VIEWS = ("thesis page", "thesis list", "dashboard", "weekly report")
+
+
+def missing_evidence_by_view(client: TestClient) -> dict[str, int]:
+    """How many assumptions each view reports as missing evidence."""
+
+    detail = client.get("/theses/1").json()
+    listed = client.get("/theses").json()["items"][0]
+    dashboard = client.get("/dashboard").json()
+    report = client.post(
+        "/reports",
+        json={"start_date": "2026-07-20", "end_date": "2026-07-26"},
+    ).json()
+    reported = re.search(r"Assumptions missing evidence: (\d+)", report["content"])
+
+    return {
+        "thesis page": sum(
+            assumption["evidence_state"] == "missing_evidence"
+            for assumption in detail["assumptions"]
+        ),
+        "thesis list": listed["missing_evidence_count"],
+        "dashboard": dashboard["missing_assumption_count"],
+        "weekly report": int(reported.group(1)),
+    }
+
+
+def test_a_replaced_signal_moves_its_assumption_to_missing_in_every_view(
+    workspace_client: TestClient,
+) -> None:
+    """The seeded judgment supports assumption 1 through signal 1.
+
+    Re-extracting source 1 replaces signal 1, so the judgment stops counting. All
+    four views have to say so together: each used to count missing assumptions
+    its own way, and none of them knew about generations.
+    """
+
+    before = missing_evidence_by_view(workspace_client)
+
+    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    try:
+        extraction = workspace_client.post(
+            "/sources/1/extract",
+            headers={"X-Confirm-Provider-Action": "true"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    after = missing_evidence_by_view(workspace_client)
+    first = workspace_client.get("/theses/1").json()["assumptions"][0]
+
+    assert extraction.status_code == 200
+    assert before == dict.fromkeys(MISSING_EVIDENCE_VIEWS, 1)
+    assert after == dict.fromkeys(MISSING_EVIDENCE_VIEWS, 2)
+    assert first["impacts"] == []
+    assert first["superseded_impact_count"] == 1
 
 
 def test_truncated_extraction_persists_failed_run_usage(

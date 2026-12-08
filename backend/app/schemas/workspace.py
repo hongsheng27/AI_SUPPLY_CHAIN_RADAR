@@ -328,6 +328,9 @@ class ThesisAssumptionRead(BaseModel):
     importance: ImpactWeight
     evidence_state: AssumptionEvidenceState
     impacts: list[ThesisImpactRead]
+    # Judgments whose signal a later extraction replaced: kept, but left out of
+    # evidence_state and impacts.
+    superseded_impact_count: int
 
 
 class ThesisDetailResponse(BaseModel):

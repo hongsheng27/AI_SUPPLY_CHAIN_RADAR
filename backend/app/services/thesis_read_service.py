@@ -1,6 +1,6 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -21,7 +21,10 @@ from backend.app.schemas.workspace import (
     TraceableSignalRead,
 )
 from backend.app.services.thesis_service import (
+    counts_toward_evidence_state,
+    current_impacts_by_assumption,
     derive_assumption_evidence_state,
+    find_missing_assumptions,
 )
 
 BOUNDARY_NOTE = (
@@ -41,18 +44,9 @@ def list_theses(db: Session) -> ThesisListResponse:
             .where(ThesisAssumption.thesis_id == thesis.id)
             .order_by(ThesisAssumption.id)
         ).all()
-        impact_counts = dict(
-            db.execute(
-                select(
-                    ThesisImpact.assumption_id,
-                    func.count(ThesisImpact.id),
-                )
-                .where(
-                    ThesisImpact.thesis_id == thesis.id,
-                    ThesisImpact.assumption_id.is_not(None),
-                )
-                .group_by(ThesisImpact.assumption_id)
-            ).all()
+        missing = find_missing_assumptions(
+            assumptions,
+            current_impacts_by_assumption(db, thesis_id=thesis.id),
         )
         items.append(
             ThesisListItem(
@@ -60,10 +54,7 @@ def list_theses(db: Session) -> ThesisListResponse:
                 title=thesis.title,
                 status=thesis.status,
                 assumption_count=len(assumptions),
-                missing_evidence_count=sum(
-                    impact_counts.get(assumption.id, 0) == 0
-                    for assumption in assumptions
-                ),
+                missing_evidence_count=len(missing),
             )
         )
     return ThesisListResponse(items=items, total=len(items))
@@ -140,6 +131,7 @@ def get_thesis_detail(
             SourceDocument,
             Company.name,
             SupplyChainNode.name,
+            counts_toward_evidence_state().label("counted"),
         )
         .join(
             ExtractedSignal,
@@ -160,8 +152,15 @@ def get_thesis_detail(
 
     orm_impacts_by_assumption: dict[int, list[ThesisImpact]] = defaultdict(list)
     read_impacts_by_assumption: dict[int, list[ThesisImpactRead]] = defaultdict(list)
+    superseded_counts: Counter[int] = Counter()
     unassigned_impacts = []
-    for impact, signal, source, company_name, node_name in impact_rows:
+    for impact, signal, source, company_name, node_name, counted in impact_rows:
+        if impact.assumption_id is not None and not counted:
+            # Kept, not counted, not listed: its signal was replaced by a later
+            # extraction. Only the number is shown.
+            superseded_counts[impact.assumption_id] += 1
+            continue
+
         impact_read = _impact_read(
             impact,
             signal,
@@ -186,6 +185,7 @@ def get_thesis_detail(
                 orm_impacts_by_assumption[assumption.id],
             ),
             impacts=read_impacts_by_assumption[assumption.id],
+            superseded_impact_count=superseded_counts[assumption.id],
         )
         for assumption, assumption_node_name in assumption_rows
     ]

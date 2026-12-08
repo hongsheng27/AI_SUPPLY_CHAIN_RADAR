@@ -1,6 +1,7 @@
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.ai.prompts.map_thesis_impact import (
@@ -25,6 +26,7 @@ from backend.app.schemas.thesis import (
     ThesisImpactMappingResult,
     ThesisImpactType,
 )
+from backend.app.services.extraction_run_service import current_extraction_run_ids
 
 
 def build_assumption_context(
@@ -191,3 +193,74 @@ def derive_assumption_evidence_state(
         return AssumptionEvidenceState.SUPPORTED
 
     return AssumptionEvidenceState.INCONCLUSIVE
+
+
+def counts_toward_evidence_state() -> ColumnElement[bool]:
+    """Whether a judgment counts: its signal is in the generation on display.
+
+    A judgment points at a signal id, and re-extracting a document replaces its
+    signals, so judgments on the replaced generation stay in the table. They are
+    kept, because deleting them would erase what was decided and on which
+    evidence. They stop counting, because the signal they judged is no longer
+    shown anywhere: an assumption whose only support sits on a replaced signal is
+    missing evidence until the new generation is judged.
+
+    The same rule every signal list applies, so no page counts a judgment on a
+    signal it would not show. Needs ExtractedSignal joined to ThesisImpact.
+    """
+
+    return ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids())
+
+
+def current_impacts_by_assumption(
+    db: Session,
+    *,
+    thesis_id: int | None = None,
+) -> dict[int, list[ThesisImpact]]:
+    """The judgments that count, grouped by the assumption they judge.
+
+    Judgments with no assumption are left out: they never decide a state.
+    """
+
+    statement = (
+        select(ThesisImpact)
+        .join(ExtractedSignal, ExtractedSignal.id == ThesisImpact.signal_id)
+        .where(
+            ThesisImpact.assumption_id.is_not(None),
+            counts_toward_evidence_state(),
+        )
+        .order_by(ThesisImpact.id)
+    )
+
+    if thesis_id is not None:
+        statement = statement.where(ThesisImpact.thesis_id == thesis_id)
+
+    grouped: dict[int, list[ThesisImpact]] = defaultdict(list)
+
+    for impact in db.scalars(statement):
+        grouped[impact.assumption_id].append(impact)
+
+    return dict(grouped)
+
+
+def find_missing_assumptions(
+    assumptions: Sequence[ThesisAssumption],
+    impacts_by_assumption: Mapping[int, Sequence[ThesisImpact]],
+) -> list[ThesisAssumption]:
+    """The assumptions that no counted judgment speaks to.
+
+    Decided by derive_assumption_evidence_state rather than by an emptiness check
+    of its own, so "missing" means the same in a count as on the thesis page.
+    """
+
+    missing = []
+
+    for assumption in assumptions:
+        state = derive_assumption_evidence_state(
+            impacts_by_assumption.get(assumption.id, ())
+        )
+
+        if state == AssumptionEvidenceState.MISSING:
+            missing.append(assumption)
+
+    return missing

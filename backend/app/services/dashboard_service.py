@@ -8,7 +8,6 @@ from backend.app.models import (
     SourceDocument,
     SupplyChainNode,
     ThesisAssumption,
-    ThesisImpact,
     WeeklyReport,
 )
 from backend.app.schemas.workspace import (
@@ -24,6 +23,10 @@ from backend.app.services.read_service_helpers import (
 from backend.app.services.source_document_service import (
     list_source_documents,
 )
+from backend.app.services.thesis_service import (
+    current_impacts_by_assumption,
+    find_missing_assumptions,
+)
 
 
 def _count(db: Session, model: type) -> int:
@@ -36,12 +39,9 @@ def get_dashboard_summary(
     source_list = list_source_documents(db)
     evaluation_runs = list_evaluation_runs(db)
     assumptions = db.scalars(select(ThesisAssumption)).all()
-    impacted_assumption_ids = set(
-        db.scalars(
-            select(ThesisImpact.assumption_id).where(
-                ThesisImpact.assumption_id.is_not(None)
-            )
-        ).all()
+    missing_assumptions = find_missing_assumptions(
+        assumptions,
+        current_impacts_by_assumption(db),
     )
     latest_report = db.scalar(
         select(WeeklyReport).order_by(
@@ -56,9 +56,7 @@ def get_dashboard_summary(
         company_count=_count(db, Company),
         node_count=_count(db, SupplyChainNode),
         thesis_count=_count(db, InvestmentThesis),
-        missing_assumption_count=sum(
-            assumption.id not in impacted_assumption_ids for assumption in assumptions
-        ),
+        missing_assumption_count=len(missing_assumptions),
         latest_sources=[
             DashboardSourceItem(**item.model_dump()) for item in source_list.items[:5]
         ],
