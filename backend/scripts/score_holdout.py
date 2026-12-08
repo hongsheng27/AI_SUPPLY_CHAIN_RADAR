@@ -3,22 +3,19 @@
     .venv/bin/python -m backend.scripts.score_holdout
     .venv/bin/python -m backend.scripts.score_holdout --disagreements
 
-Separate from score_golden_cases because it iterates segments, not cases. Nine of
-the twenty-one held-out segments were labelled as carrying no signal, and a
-case-driven loop cannot see them: with no case there is no group, so anything the
-model produced there is never counted. Half the labelling effort would measure
-nothing, and the one behaviour the dev/test set cannot show -- whether the model
-invents signals from a chart caption or a technical Q&A -- would go unmeasured.
+Separate from score_golden_cases because it iterates segments, not cases. Segments
+labelled as carrying no signal have no case, so a case-driven loop builds no group
+for them and never counts what the model produced there -- and those segments are
+the only place the false-positive rate can be read, since the dev/test set is drawn
+entirely from segments that do carry signals.
 
-The held-out labels cover company, supply_chain_node and signal_type only. The four
-annotation fields are NULL and the scorer treats NULL as unlabelled; the reported
-exact_match_rate is therefore over three fields here and seven on dev/test, and the
-two are not comparable. citation_coverage is.
+The held-out labels cover company, supply_chain_node and signal_type only; the four
+annotation fields are NULL and score as unlabelled. So exact_match_rate here is over
+three fields and seven on dev/test, and the two do not compare.
 
-Ordering that makes the number mean something: the twenty-one segments were
-extracted before any of them was labelled, so no label could be fitted to an
-answer, and the selection rule was written down before the draw
-(backend/scripts/select_holdout_segments.py).
+The ordering is what makes the number mean something: every segment was extracted
+before any of them was labelled, and the selection rule was written down before the
+draw (backend/scripts/select_holdout_segments.py).
 """
 
 import argparse
@@ -158,11 +155,9 @@ def main() -> None:
             actual = []
             # Collapse repeats of the same (company, node, signal_type) inside one
             # segment, which is what the product does before anything reaches a page.
-            # Scoring the raw per-segment record counts a duplicate as a separate
-            # false positive and measures output the product never emits. It is not a
-            # rare correction: 108 of 1,047 signals corpus-wide are within-segment
-            # repeats, across 76 segments, and the prompt tells the model not to
-            # produce them.
+            # Without this a duplicate counts as its own false positive, so the score
+            # describes output the product never emits. Not a rare correction; how
+            # often: docs/learning/week-09-7-findings.md, Unit 9c.
             seen: set[tuple[str | None, str | None, str]] = set()
 
             for entry in stored.get(key, []):

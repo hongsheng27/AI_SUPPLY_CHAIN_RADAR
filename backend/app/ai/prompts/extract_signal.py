@@ -163,15 +163,13 @@ CACHE_BOUNDARY = "\n<source_metadata>"
 def cacheable_prefix(template: str | None = None) -> str:
     """The leading part of the rendered prompt that never varies.
 
-    Per-segment extraction made this the dominant cost. A whole-document run sent
-    the fixed rules and tool schema 20 times against 100,868 characters of corpus --
-    half the input. Per segment it sends them 370 times, so 95% of the input is the
-    same characters over and over.
+    Reading one segment per call rather than one document made this the dominant
+    cost: the fixed rules and tool schema are resent for every segment.
 
-    Split rather than restructured: the two text blocks concatenate to exactly the
-    string that was rendered, so the model sees what it saw before and the v1.2
-    measurements stay comparable. Moving the rules into a system prompt would cache
-    just as well and would also change what the model is shown.
+    Split rather than restructured, because the two text blocks concatenate to
+    exactly the string that was rendered before -- the model sees what it saw, so
+    earlier measurements stay comparable. Moving the rules into a system prompt
+    would cache as well and would also change what the model is shown.
     """
 
     resolved = template or EXTRACT_SIGNAL_PROMPT_TEMPLATE

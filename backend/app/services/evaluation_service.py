@@ -431,26 +431,16 @@ def calculate_evaluation_metrics(
     # Matched an extracted signal at all, whatever the labels said. Separates "the
     # model never found this" from "it found it and labelled a field wrong", which
     # exact match alone cannot distinguish -- both land as a failure.
-    #
-    # The distinction is not academic: entity resolution once moved coverage from
-    # 53% to 78% while exact match did not move at all, because the signals were
-    # already being found and simply could not be attached to a company. Judged on
-    # exact match alone that work looked worthless.
+    # Not for ranking prompt versions: see triple_match_rate below.
     metrics["citation_coverage"] = (
         (metrics["passed_cases"] + metrics["partial_cases"]) / total_cases
         if total_cases
         else 0.0
     )
     # company, node and signal_type all correct, ignoring the annotation fields.
-    #
-    # Added because citation_coverage degrades where several cases in one group share
-    # a company and node: partial only requires those two, so any signal on that node
-    # covers any of those cases and producing more of them raises the number. Half
-    # the dev/test cases sit in such a group. It cost a real decision -- v1.8 read as
-    # 5pp worse on coverage purely because it stopped producing one signal no label
-    # wanted, which had been propping up a partial on a case never answered
-    # correctly. Requiring signal_type removes the free pass while staying looser
-    # than exact match, which the held-out labels cannot reach at all.
+    # Use this to rank prompt versions: citation_coverage gives partial credit on
+    # company and node alone, so where cases in a group share those two, producing
+    # more signals raises it. What that cost: docs/evaluation.md, Metrics.
     metrics["triple_match_rate"] = (
         sum(
             bool(evaluation.field_matches)
