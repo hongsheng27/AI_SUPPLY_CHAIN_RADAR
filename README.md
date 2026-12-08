@@ -19,10 +19,16 @@ Week 7 level: hand-written seed rows plus a single-pair mapping script, with one
 persisted `ThesisImpact` produced by a mock fixture. Its direction judgments have
 no golden cases, so no accuracy is claimed for that layer.
 
-Week 10's design was fully settled in a 2026-08-05 review and is recorded, with
-reasoning, in `docs/learning/week-10.md`; the candidate-generation architecture
-argument is in `docs/future-iterations.md` §14. Anyone resuming the project can
-implement from those two documents without re-deriving the decisions.
+Week 10's design was settled in a 2026-08-05 review and revised on 2026-12-08
+(v2). The revision adds a run ledger and per-call trace, a measurement stage that
+checks candidate recall against an exhaustive oracle and the judge against a
+human sample, and a bounded evidence-search agent. The agent can only nominate
+candidates, and it is built only if the measurement shows that fixed retrieval
+misses enough evidence, by a threshold set before the measurement runs. All of
+it is recorded, with reasoning, in `docs/learning/week-10.md`; the
+candidate-generation architecture argument is in `docs/future-iterations.md`
+§14. Anyone resuming the project can implement from those two documents without
+re-deriving the decisions.
 
 Week 9 real-corpus batch ingestion is complete. The product now supports
 reviewed multi-file upload, shared source selection, isolated per-source Claude

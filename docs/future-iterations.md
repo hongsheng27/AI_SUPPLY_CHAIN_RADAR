@@ -520,6 +520,31 @@ agent failure or budget exhaustion
 Agentic operation is an implementation technique, not product differentiation by
 itself.
 
+### 7.6 Status Note (2026-12-08): A Bounded Thesis-Side Agent in Week 10
+
+The Week 10 v2 design (`docs/learning/week-10.md` §2.8) builds a small part of
+this section. It sits on the thesis side rather than in Ask, and it is built only
+if a measurement gate, registered before the measurement runs, passes
+(decision D10):
+
+```text
+scope       runs only where fixed retrieval is weakest: assumptions with no
+            evidence, or with evidence in one direction only
+authority   nominates signal ids only; a deterministic pairwise judge is the only
+            writer, and the judge never sees the agent's reasons
+tools       three read-only tools plus a submit tool, each wrapping a tested
+            service from §7.3
+guardrails  the §7.4 list stands: every nominated id is validated, runs are
+            tracked, and turns, tool calls, tokens, and time are budgeted
+fallback    when the agent stops early, the fixed-retrieval result stands (§7.5)
+```
+
+Unlike the Iteration 8 sketch, runs are recorded in the SSOT §8.2 `PipelineRun`
+rather than a new ResearchRun table (§14.5.4). The loop (`agent_runtime`) and the
+provider method (`complete_turn`) are provider-neutral and not thesis-specific,
+so a later Agentic Ask can reuse them and be measured on the clean 30-question
+held-out retrieval set from Week 9.7 (`docs/learning/week-09-7-findings.md`).
+
 ## 8. How Week 7 Maps to the Future
 
 ### 8.1 Durable Foundations
@@ -1473,6 +1498,18 @@ stated.
        (20+ golden cases, citation coverage, Prompt v1 -> v2).
 
 14.5.4 PipelineRun granularity for batch mapping
+       [RESOLVED 2026-12-08 in the Week 10 v2 design,
+       docs/learning/week-10.md §2.9]
+       One batch mapping = one PipelineRun
+       (run_type="thesis_evidence_mapping"). Pair failures are counted in the
+       run metadata; the run is `failed` only when the whole batch aborts.
+       SSOT §8.2 is implemented as defined, with two adjustments: an integer
+       primary key to match the existing tables, and the ORM attribute named
+       `run_metadata` because `metadata` collides with Base.metadata.
+       ThesisImpact still has no run foreign key, so provenance reaches the
+       run ledger and the trace, not each impact row. Ask's cited answers
+       still have no run record.
+       Original record:
        Extraction has a natural run boundary (one document, one run). Batch
        mapping does not, and the granularity question is unresolved:
          a. one run per batch  -> what status when 300 pairs fail and 1,000 succeed?
@@ -1482,14 +1519,18 @@ stated.
        is a systemic provenance gap that deserves one consistent design (use
        SSOT §8.2 PipelineRun; do not invent DecompositionRun / MappingRun).
 
-14.5.5 Sampled recall measurement (unlocks a resume number)
+14.5.5 Sampled recall measurement
+       [SUPERSEDED 2026-12-08 by docs/learning/week-10.md §2.10]
+       The Week 10 v2 design measures candidate recall against an exhaustive
+       oracle over three evaluation assumptions registered in advance,
+       compares three candidate strategies, and checks the judge itself with
+       a stratified human sample. Only measured figures, with raw counts, may
+       be quoted.
+       Original record (method only):
        Measure retrieval_v1 recall by exhaustively scanning 1-3 assumptions
        ($3-9) and checking which directional signals the filter would have
        dropped. Sampling is the standard method for blocker recall; exhaustive
        measurement over every assumption adds nothing.
-       Without the number the claim is "designed candidate retrieval"; with it,
-       "candidate retrieval cut LLM calls by an order of magnitude at a measured
-       9x% recall".
 ```
 
 ### 14.6 Existing provider debts surfaced by the same review
@@ -1523,4 +1564,119 @@ Both are pre-existing and outside the Week 10 scope.
        Recommendation: keep the default on the first real run and measure the
        thinking cost before changing it. Changing two variables at once makes
        quality differences unattributable.
+```
+
+## 15. Directions from the 2026-12-08 Product and Technique Survey
+
+A survey of AI products for financial research (what they claim, and the
+techniques behind claims such as "trained on real data") was compared with the
+Week 10 v2 design on 2026-12-08. Week 10 v2 stays as designed
+(`docs/learning/week-10.md`); the only change it caused is that the agent became
+conditional on a measurement gate (decision D10). Every technique in the survey
+fits an existing slot in the v2 architecture, and none needs a new one. The items
+below are recorded for later and are not scheduled.
+
+One finding is worth keeping on its own: in the products checked, "trained on
+real data" mostly means retrieval or tool calls over licensed data with clickable
+citations, and figures come from structured data or code rather than from model
+training.
+
+### 15.1 Period-over-Period Comparison (Corrected)
+
+The survey proposed adding prior-period annual reports for 6-8 companies and
+diffing extracted signals across the two periods. Its data premise does not hold
+for this corpus, and two corrections must come before any diff.
+
+```text
+Corpus reality
+  The corpus folder has 26 files: 9 weekly industry reports, 8 industry-session
+  notes, 4 earnings-call summaries, 2 Computex reports, 2 company or industry
+  reports, and 1 macro-indicator file. There are no annual reports.
+  Only the 4 earnings-call summaries pair naturally across periods, and adding
+  prior-quarter summaries needs the same sourcing and copyright handling as the
+  current corpus. The 9 weekly reports form a time series, but each week covers
+  different topics: absence from one week is not a change.
+
+Correction 1: match on resolved ids, not raw strings
+  services/dedupe.py:26 keys on the raw LLM strings (company,
+  supply_chain_node, signal_type), not on company_id / node_id. Matching periods
+  on raw strings treats 台積電 and TSMC as two different things. Match on ids;
+  companies that have no id fall back to string matching.
+
+Correction 2: measure the extraction noise floor first
+  Before any signal diff, extract the same document twice and measure how much
+  the signal set changes. Without that floor, a real change cannot be told apart
+  from extraction randomness. This has not been measured.
+
+Cheapest version: an as-of timeline over the five states
+  The five evidence states are already computed at read time. Counting only
+  judgments whose source has published_at <= T answers "which assumptions
+  changed state between June and August" with no new data and no schema
+  change. It is the same computation as the Week 10 "changed in this batch"
+  summary (§12.1 item 4), on document time instead of processing time.
+  Caveat: published_at is stored as a string; check that it parses for every
+  source first.
+```
+
+### 15.2 Verified Numbers Layer
+
+```text
+Idea
+  Extract numeric facts (capex, revenue, capacity) with unit, period, and the
+  source span. A figure must appear verbatim in the source after normalization
+  (thousands, 億, %, full-width digits), which extends the existing grounding
+  rule. Derived figures such as YoY are computed in Python; the LLM does no
+  arithmetic and answers N/A when a figure is not found.
+
+Cost of entry
+  Needs a new numeric_fact table and an Alembic migration, so it requires a
+  separate design review and an SSOT update first.
+  The survey's main risk, tables broken by PDF-to-text conversion, does not
+  apply to the current corpus, which is plain text.
+
+Fit
+  A computed-figure tool for the agent plus a new evidence source. Its link to
+  the thesis flow is weaker than that of the other directions.
+```
+
+### 15.3 Pre-Delivery Verifier for Ask
+
+```text
+Idea
+  Before an Ask answer is returned, a separate check confirms that each claim is
+  supported by the excerpt it cites.
+Evaluation
+  Hand-label about 40 answers for claim-level citation support and report the
+  verifier's precision with raw counts.
+Note
+  On the thesis side the pairwise judge already verifies every candidate, so
+  this item belongs to Ask.
+```
+
+### 15.4 MCP Wrapper for the Read-Only Tools (Low Priority)
+
+```text
+Idea
+  Expose the Week 10 agent's read-only tools (passage search, signal lookup,
+  graph neighbors) as an MCP server so that external clients can call them.
+Why low priority
+  The tools already sit behind a provider-neutral adapter layer; the wrapper
+  adds a delivery channel, not a capability. Contract tests are enough to
+  verify it.
+```
+
+### 15.5 Not Pursued: Fine-Tuning and a Document-Level Grid
+
+```text
+Fine-tuning
+  It is mainly ML work, and the products checked mostly do not rely on it.
+  PromptVersion iteration, few-shot examples, and held-out evaluation already
+  cover the same need at far lower cost.
+
+Document-level long-context grid (one cell per assumption x document)
+  A ThesisImpact always points at one signal, so candidate recall has to be
+  measured at the signal level, which the v2 long-context baseline already
+  does. What a document-level grid would add, finding what extraction missed,
+  is covered by the agent's passages_without_signal report and the Week 9.7
+  held-out extraction evaluation.
 ```
