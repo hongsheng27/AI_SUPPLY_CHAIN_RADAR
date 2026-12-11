@@ -17,6 +17,7 @@ from backend.app.schemas.workspace import (
 from backend.app.services.evaluation_read_service import (
     list_evaluation_runs,
 )
+from backend.app.services.extraction_run_service import current_extraction_run_ids
 from backend.app.services.read_service_helpers import (
     list_traceable_signals,
 )
@@ -31,6 +32,19 @@ from backend.app.services.thesis_service import (
 
 def _count(db: Session, model: type) -> int:
     return int(db.scalar(select(func.count()).select_from(model)) or 0)
+
+
+def _count_current_signals(db: Session) -> int:
+    """Signals in the generation on display, the only ones any page lists."""
+
+    return int(
+        db.scalar(
+            select(func.count(ExtractedSignal.id)).where(
+                ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids())
+            )
+        )
+        or 0
+    )
 
 
 def get_dashboard_summary(
@@ -52,7 +66,7 @@ def get_dashboard_summary(
 
     return DashboardSummaryResponse(
         source_count=_count(db, SourceDocument),
-        signal_count=_count(db, ExtractedSignal),
+        signal_count=_count_current_signals(db),
         company_count=_count(db, Company),
         node_count=_count(db, SupplyChainNode),
         thesis_count=_count(db, InvestmentThesis),

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import Company, ExtractedSignal, SourceDocument, SupplyChainNode
 from backend.app.schemas.workspace import RelationType, TraceableSignalRead
+from backend.app.services.extraction_run_service import current_extraction_run_ids
 
 
 def normalize_relation_type(
@@ -41,6 +42,9 @@ def list_traceable_signals(
             SupplyChainNode,
             SupplyChainNode.id == ExtractedSignal.node_id,
         )
+        # The dashboard, the weekly report and the company and node pages all list
+        # through here, so a replaced signal would otherwise show on each of them.
+        .where(ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()))
     )
 
     if company_id is not None:

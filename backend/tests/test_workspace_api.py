@@ -512,6 +512,41 @@ def test_a_replaced_signal_moves_its_assumption_to_missing_in_every_view(
     assert first["superseded_impact_count"] == 1
 
 
+def test_a_replaced_signal_leaves_every_signal_list(
+    workspace_client: TestClient,
+) -> None:
+    """Re-extracting source 1 replaces signal 1 with a new signal of the same text.
+
+    The source page already showed only the new one. The dashboard count, the
+    company and node pages and the weekly report have to agree with it.
+    """
+
+    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    try:
+        extraction = workspace_client.post(
+            "/sources/1/extract",
+            headers={"X-Confirm-Provider-Action": "true"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    dashboard = workspace_client.get("/dashboard").json()
+    company = workspace_client.get("/companies/1").json()
+    node = workspace_client.get("/nodes/1").json()
+    report = workspace_client.post(
+        "/reports",
+        json={"start_date": "2026-07-20", "end_date": "2026-07-26"},
+    ).json()
+    listed = {
+        signal["id"] for signal in company["recent_signals"] + node["recent_signals"]
+    }
+
+    assert extraction.status_code == 200
+    assert dashboard["signal_count"] == 1
+    assert 1 not in listed
+    assert report["content"].count("TSMC expands advanced packaging.") == 1
+
+
 def test_truncated_extraction_persists_failed_run_usage(
     workspace_client: TestClient,
 ) -> None:
