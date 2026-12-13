@@ -1,15 +1,19 @@
 """DeepSeek through DeepInfra, the provider for development runs.
 
 DeepInfra serves its models behind an endpoint that accepts Claude's request
-shape: the Messages API, tool definitions, a forced tool choice and cache
-markers. So this provider is ClaudeProvider pointed at another address with
-another key, and only what differs lives here: the key, the address, the model
-and the reasoning switch.
+shape: the Messages API, tool definitions and cache markers. So this provider is
+ClaudeProvider pointed at another address with another key, and only what
+differs lives here: the key, the address, the model, how a tool is forced and
+the reasoning switch.
 
-Three things are assumed until R1b calls the service: that a forced tool choice
-is honoured, that cache markers produce cache reads, and that
-reasoning_effort="none" turns reasoning off. If one fails, the fix lands in this
-file and ClaudeProvider stays as it is.
+R1b checked the endpoint with Flash on 2026-12-12:
+
+- Claude's way of forcing a tool, {"type": "tool", "name": ...}, is refused with
+  a 400. DeepInfra converts the request to OpenAI's format, and that form does
+  not convert. {"type": "any"} converts and forces the call.
+- Cache markers are accepted, and a repeated prefix is read from the cache.
+- Reasoning stays off unless Claude's thinking field turns it on. DeepInfra's
+  own reasoning_effort has no effect on this endpoint.
 """
 
 import os
@@ -21,11 +25,8 @@ from backend.app.ai.providers.claude_provider import ClaudeProvider
 
 DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 DEFAULT_BASE_URL = "https://api.deepinfra.com/anthropic"
-# Off by default: reasoning tokens are billed as output. R4 measures whether
-# turning it on is worth the cost.
-DEFAULT_REASONING_EFFORT = "none"
 # Fixed rather than read from ANTHROPIC_MAX_TOKENS, which is set for Claude.
-# Lowered after R1b if Flash's output limit turns out to be smaller.
+# DeepInfra accepted it for Flash in R1b.
 DEFAULT_MAX_TOKENS = 16384
 
 
@@ -41,8 +42,8 @@ class DeepInfraProvider(ClaudeProvider):
             model=model or os.environ.get("DEEPINFRA_MODEL") or DEFAULT_MODEL,
             # The DeepInfra key fills both places the SDK can send a key from.
             # With both set, neither can fall back to an Anthropic credential in
-            # the environment, so a Claude key is never sent to DeepInfra. It
-            # also covers whichever header DeepInfra reads; R1b checks which.
+            # the environment, so a Claude key is never sent to DeepInfra.
+            # DeepInfra accepts either header (R1b).
             client=Anthropic(
                 api_key=api_key,
                 auth_token=api_key,
@@ -50,11 +51,38 @@ class DeepInfraProvider(ClaudeProvider):
             ),
             max_tokens=DEFAULT_MAX_TOKENS,
         )
-        self.reasoning_effort = (
-            os.environ.get("DEEPINFRA_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT
-        )
+        self.thinking_budget = read_thinking_budget(self.max_tokens)
+
+    def tool_choice(self, tool_name: str) -> dict[str, Any]:
+        # Forcing by name is refused here (see the module docstring). Every
+        # request offers this one tool only, so "any tool" means this tool.
+        return {"type": "any"}
 
     def request_options(self) -> dict[str, Any]:
-        # The SDK has no reasoning_effort parameter; extra_body adds the field to
-        # the JSON body as it is sent.
-        return {"extra_body": {"reasoning_effort": self.reasoning_effort}}
+        # Off by default: reasoning tokens are billed as output. R4 measures
+        # whether turning it on is worth the cost.
+        if not self.thinking_budget:
+            return {}
+
+        return {"thinking": {"type": "enabled", "budget_tokens": self.thinking_budget}}
+
+
+def read_thinking_budget(max_tokens: int) -> int:
+    """DEEPINFRA_THINKING_BUDGET: how many tokens Flash may reason before it
+    answers. Unset or 0 keeps reasoning off. The budget counts toward
+    max_tokens, so it must be smaller."""
+
+    raw = os.environ.get("DEEPINFRA_THINKING_BUDGET") or "0"
+
+    try:
+        budget = int(raw)
+    except ValueError:
+        budget = -1
+
+    if not 0 <= budget < max_tokens:
+        raise RuntimeError(
+            "DEEPINFRA_THINKING_BUDGET must be a whole number from 0 to "
+            f"{max_tokens - 1}, got {raw!r}."
+        )
+
+    return budget

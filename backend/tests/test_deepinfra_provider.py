@@ -53,7 +53,7 @@ def use_test_environment(monkeypatch: pytest.MonkeyPatch, **settings: str) -> No
     session, so without this its values would decide what these tests see.
     """
 
-    for name in ("DEEPINFRA_MODEL", "DEEPINFRA_BASE_URL", "DEEPINFRA_REASONING_EFFORT"):
+    for name in ("DEEPINFRA_MODEL", "DEEPINFRA_BASE_URL", "DEEPINFRA_THINKING_BUDGET"):
         monkeypatch.delenv(name, raising=False)
 
     monkeypatch.setenv("DEEPINFRA_API_KEY", DEEPINFRA_KEY)
@@ -87,7 +87,8 @@ def test_the_defaults_are_flash_with_reasoning_off(
     assert str(provider.client.base_url).startswith(
         "https://api.deepinfra.com/anthropic"
     )
-    assert provider.reasoning_effort == "none"
+    assert provider.thinking_budget == 0
+    assert provider.request_options() == {}
     assert provider.max_tokens == 16384
 
 
@@ -129,20 +130,25 @@ def test_only_the_deepinfra_key_is_sent(monkeypatch: pytest.MonkeyPatch) -> None
     assert request.headers["x-api-key"] == DEEPINFRA_KEY
     assert request.headers["authorization"] == f"Bearer {DEEPINFRA_KEY}"
     assert not any("must-not-leak" in value for value in request.headers.values())
-    # extra_body reaches the wire as a top-level field of the JSON body.
-    assert json.loads(request.content)["reasoning_effort"] == "none"
+    # Forced the way DeepInfra accepts, with nothing that turns reasoning on.
+    body = json.loads(request.content)
+    assert body["tool_choice"] == {"type": "any"}
+    assert "thinking" not in body
 
 
-def test_the_request_keeps_claudes_shape_and_adds_the_reasoning_switch(
+def test_the_request_forces_the_tool_and_turns_thinking_on_when_asked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The forced tool choice and the cache markers go out as they do to Claude.
+    """A forced tool call and the cache markers are what make extraction
+    checkable and cheap.
 
-    They are what make extraction checkable and cheap; DeepInfra only adds its
-    reasoning field next to them.
+    DeepInfra refuses Claude's way of forcing a tool by name, so the call is
+    forced as "any tool" instead; with one tool offered, that is the same call.
+    The cache markers go out as they do to Claude. Thinking is added only when a
+    budget is set.
     """
 
-    use_test_environment(monkeypatch, DEEPINFRA_REASONING_EFFORT="high")
+    use_test_environment(monkeypatch, DEEPINFRA_THINKING_BUDGET="2048")
     provider = DeepInfraProvider()
     sent: dict[str, Any] = {}
     response = SimpleNamespace(
@@ -166,10 +172,23 @@ def test_the_request_keeps_claudes_shape_and_adds_the_reasoning_switch(
         cache_prefix="RULES\n",
     )
 
-    assert sent["tool_choice"] == {"type": "tool", "name": TOOL_NAME}
-    assert sent["tools"][0]["cache_control"] == {"type": "ephemeral"}
+    assert sent["tool_choice"] == {"type": "any"}
+    assert sent["tools"] == [{**TOOL, "cache_control": {"type": "ephemeral"}}]
     assert sent["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
-    assert sent["extra_body"] == {"reasoning_effort": "high"}
+    assert sent["thinking"] == {"type": "enabled", "budget_tokens": 2048}
+
+
+@pytest.mark.parametrize("budget", ["16384", "-1", "a lot"])
+def test_a_thinking_budget_that_cannot_fit_is_refused(
+    monkeypatch: pytest.MonkeyPatch, budget: str
+) -> None:
+    """The budget counts toward max_tokens, so one that cannot fit is a setup
+    error, reported before any call is paid for."""
+
+    use_test_environment(monkeypatch, DEEPINFRA_THINKING_BUDGET=budget)
+
+    with pytest.raises(RuntimeError, match="DEEPINFRA_THINKING_BUDGET must be"):
+        DeepInfraProvider()
 
 
 def test_errors_name_deepinfra_rather_than_claude(

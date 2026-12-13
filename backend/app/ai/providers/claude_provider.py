@@ -102,6 +102,31 @@ def repair_tool_input(raw: dict[str, Any]) -> dict[str, Any]:
     return repaired
 
 
+def describe_blocks(content: Any) -> str:
+    """A response's blocks by type and size, for error messages.
+
+    Sizes rather than text, because the text can quote the corpus and errors end
+    up in logs. That is still enough to tell an answer written as prose from
+    reasoning that never reached an answer, or from no reply at all.
+    """
+
+    parts = []
+
+    for block in content or []:
+        kind = getattr(block, "type", "unknown")
+
+        if kind == "text":
+            parts.append(f"text {len(block.text)} chars")
+        elif kind == "thinking":
+            parts.append(f"thinking {len(block.thinking or '')} chars")
+        elif kind == "tool_use":
+            parts.append(f"tool_use {block.name}")
+        else:
+            parts.append(kind)
+
+    return ", ".join(parts) or "no blocks"
+
+
 class ClaudeProvider(LLMProvider):
     # How errors name the service. A subclass that reaches another service through
     # the same request shape overrides it, so a failure says which service failed.
@@ -131,6 +156,15 @@ class ClaudeProvider(LLMProvider):
         self.last_usage: dict[str, int] | None = None
         self.last_stop_reason: str | None = None
 
+    def tool_choice(self, tool_name: str) -> dict[str, Any]:
+        """How the request forces the named tool.
+
+        Every request here offers exactly one tool, so a service that cannot force
+        a tool by name can force "any tool" instead and get the same call.
+        """
+
+        return {"type": "tool", "name": tool_name}
+
     def request_options(self) -> dict[str, Any]:
         """Arguments added to every request on top of the shared ones.
 
@@ -155,7 +189,7 @@ class ClaudeProvider(LLMProvider):
             model=self.model,
             max_tokens=self.max_tokens,
             tools=[cacheable(tool)],
-            tool_choice={"type": "tool", "name": tool_name},
+            tool_choice=self.tool_choice(tool_name),
             messages=[
                 {"role": "user", "content": user_content(prompt, cache_prefix)}
             ],
@@ -186,7 +220,8 @@ class ClaudeProvider(LLMProvider):
             raise RuntimeError(
                 f"{self.display_name} stopped with "
                 f"stop_reason={response.stop_reason!r} "
-                f"before returning tool input for {tool_name}."
+                f"before returning tool input for {tool_name}; "
+                f"it returned {describe_blocks(response.content)}."
             )
 
         for block in response.content:

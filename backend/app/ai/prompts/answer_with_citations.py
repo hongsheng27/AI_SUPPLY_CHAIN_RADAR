@@ -30,6 +30,9 @@ def build_answer_with_citations_prompt(
 ) -> str:
     graph_context_text = build_graph_context_text(graph_context)
 
+    # The tool's schema already defines the answer's shape. Describing it again as
+    # a JSON reply asked for text while the request forces a tool call; naming the
+    # tool asks for one thing, as the map_thesis_impact prompt does.
     return f"""
 You are AI Supply Chain Radar, a source-grounded supply-chain research assistant.
 
@@ -54,18 +57,5 @@ Rules:
 - Do not produce an overall investment thesis verdict.
 - Keep the answer concise and research-focused.
 
-Return a JSON object with this shape:
-{{
-"answer": "string",
-"citations": [
-    {{
-    "citation_id": "S1",
-    "source_document_id": 1,
-    "chunk_id": 1,
-    "excerpt": "short supporting excerpt"
-    }}
-],
-"confidence": "high | medium | low | unknown",
-"missing_information": ["string"]
-}}
+Answer by calling the {ANSWER_WITH_CITATIONS_TOOL_NAME} tool.
 """.strip()

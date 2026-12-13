@@ -3,10 +3,11 @@
 雙軌 API 與英文語料重建 / A dual-track API and a rebuild on the English corpus
 
 > 草稿，2026-12-12；同日修訂：模型只留 Sonnet 5 和 Flash，只做英文。§6 的決定只剩 D4，它只影響 R7，要等 R4 的
-> 結果。最後的「參考」是實作細節，可以不讀。
+> 結果。同日 R1b 實測後再修訂：§4 的三個問題都有了答案，D6 也查過了。最後的「參考」是實作細節，可以不讀。
 >
 > Draft, 2026-12-12, revised the same day: only two models, Sonnet 5 and Flash, and English only. Of the decisions in
-> §6 only D4 is open; it affects only R7 and waits for R4's results. The Reference section at the end holds
+> §6 only D4 is open; it affects only R7 and waits for R4's results. Revised again the same day after R1b's live
+> checks: the three questions in §4 are answered, and D6 has been looked into. The Reference section at the end holds
 > implementation details and can be skipped.
 
 ## 1. 這份計畫做什麼 / What This Plan Does
@@ -80,28 +81,36 @@ costs about $0.10 for input and $0.29 for output on discount, or $0.20 and $0.60
 and $10. At our usage, a Flash call costs 3–6% of a Sonnet 5 call. Public benchmarks also show it holding its own
 against V4-Pro, which costs several times as much, so V4-Pro is not used.
 
-### 還沒確定的三件事 / Three Open Questions
+### 三件事的實測結果 / The Three Questions, Answered
 
-第一，DeepInfra 能不能「強制指定工具」，也就是要求模型一定照我們給的 JSON 格式回答；專案的抽取、分段、問答都靠這個。
-第二，「快取」有沒有生效：每次請求開頭那段相同的規則，從第二次起應該只收很低的價格。第三，能不能關掉 Flash 的推理：
-DeepInfra 的推理說明頁沒有列出 1017 版。後兩件只要有一件不行，Flash 的費用約變三倍，但仍只有 Sonnet 5 的一到兩成。
-這三件事 R1b 會先花幾美分實測。
+原本有三件事要實測：DeepInfra 能不能「強制指定工具」（要求模型一定照我們給的 JSON 格式回答；抽取、分段、問答都靠
+它）、快取有沒有生效、能不能關掉 Flash 的推理。R1b 在 2026-12-12 用 Flash 實測，三件都可以。
 
-First, whether DeepInfra supports a forced tool call, which makes the model answer in the JSON format we provide;
-extraction, segmentation and question answering all depend on it. Second, whether prompt caching works: the identical
-rules at the start of every request should be billed at a much lower price from the second call on. Third, whether
-Flash's reasoning can be turned off, since DeepInfra's reasoning page does not list the 1017 release. If either of the
-last two fails, Flash costs about three times as much, still only a tenth to a fifth of Sonnet 5. R1b tests all three
-first, for a few cents.
+Three things needed a live check: whether DeepInfra supports a forced tool call (which makes the model answer in the
+JSON format we provide; extraction, segmentation and question answering depend on it), whether caching works, and
+whether Flash's reasoning can be turned off. R1b tested them on Flash on 2026-12-12, and all three work.
 
-如果不能強制指定工具，還有退路：讓模型自己決定要不要用工具，程式檢查它有沒有用，沒有就重試一次。Claude 的新模型
-也已經不接受強制指定工具，所以這個改動遲早要做。R4 的「Flash 開推理」那組，如果 DeepInfra 不讓推理和強制指定工具
-同時開，也走這條路。
+第一，強制指定工具可以，但要換寫法。Claude 的寫法 `{"type": "tool", "name": …}` 是指名要哪個工具，DeepInfra 會回
+400；改用 `{"type": "any"}`，也就是一定要用工具、但不指名，就可以。我們每次只給一個工具，所以結果一樣。第二，快取
+有生效：重複送相同的開頭時，後面的呼叫會從快取讀取。第三，推理預設就是關的；要打開得用 Claude 格式的 `thinking`，
+DeepInfra 自己的 `reasoning_effort` 在這個入口沒有作用。推理和強制指定工具也能同時開。另外，Week 10 的 agent 需要
+的多輪工具呼叫也能用。
 
-If forced tool calls are not supported, there is a fallback: let the model decide whether to use the tool, have the
-program check that it did, and retry once if it did not. Claude's newer models no longer accept forced tool calls
-either, so this change will be needed sooner or later. R4's "Flash with reasoning on" setup takes the same route if
-DeepInfra does not allow reasoning together with a forced tool call.
+First, forced tool calls work, written another way. Claude's form, `{"type": "tool", "name": …}`, names the tool, and
+DeepInfra refuses it with a 400; `{"type": "any"}`, which requires a tool call without naming one, works. Every request
+offers a single tool, so the outcome is the same. Second, caching works: when the same opening is sent again, later
+calls read it from the cache. Third, reasoning is off by default; Claude's `thinking` field turns it on, while
+DeepInfra's own `reasoning_effort` has no effect on this endpoint. Reasoning and a forced tool call also work together.
+Multi-turn tool use, which Week 10's agent needs, works as well.
+
+所以不需要 R1c 的備案。推理開關的設定改名為 `DEEPINFRA_THINKING_BUDGET`，代表推理最多能用多少 token，不設或設 0
+就不開；R4 的「Flash 開推理」那組就用它。只有將來改用不接受強制指定工具的 Claude 新模型（例如 Sonnet 5.5）時，才
+需要「讓模型自己選、程式檢查、沒用就重試」的做法，這不在 R 階段。每次呼叫的數字在最後的參考。
+
+So R1c's fallback is not needed. The reasoning setting is renamed `DEEPINFRA_THINKING_BUDGET`: the most tokens Flash
+may spend reasoning, with reasoning off when it is unset or 0. R4's "Flash with reasoning on" setup uses it. Only a
+later move to a newer Claude model that refuses forced tool calls, such as Sonnet 5.5, would need the "let the model
+choose, check, retry" approach, and that is outside the R stage. Per-call figures are in the Reference section.
 
 ### 模型分工 / Which Model Does What
 
@@ -221,11 +230,26 @@ Decided: Flash, in English. Users can still switch to Sonnet 5 in the interactiv
 
 ### D6 Ask 按鈕要不要現在查？ / Fix the Ask button now?
 
-已定，照建議：放進 R1b 一起測，只花幾美分。目前的錯誤是模型沒照格式回答就結束了，可能和 Sonnet 5 預設開啟推理模式
-有關。
+已定，照建議，R1b 查過了。錯誤是模型沒用工具回答就結束了，原本猜和 Sonnet 5 預設開啟推理有關。用畫面上的範例問題在
+Sonnet 5 試了三種寫法：原樣、關掉推理、prompt 改成指名工具。三次都正常用工具回答，錯誤沒有重現；三次的推理 token
+也都是 0，所以「推理造成」的猜測不成立。當初出錯的問題沒有留下紀錄，沒辦法用同一題重試。
 
-Decided as recommended: yes, as part of R1b, for a few cents. The model currently stops without answering in the
-required format, possibly because Sonnet 5 turns on its reasoning mode by default.
+Decided as recommended, and looked into in R1b. The model stopped without answering through the tool, and the guess
+was that Sonnet 5's default reasoning caused it. The UI's sample question went to Sonnet 5 in three forms: as is, with
+reasoning off, and with the prompt naming the tool. All three answered through the tool, so the error did not recur,
+and all three used zero reasoning tokens, so the reasoning guess does not hold. The question that failed was not
+logged, so it cannot be retried.
+
+還是先修了兩處。第一，Ask 的 prompt 結尾原本要求「回傳一個 JSON object」並附上格式範本，但請求其實強制要用工具，
+等於同時要兩種回答方式；現在只用一句話要模型用 `answer_with_citations` 工具回答，跟 `map_thesis_impact` 的寫法一
+致。第二，模型沒用工具就結束時，錯誤訊息會列出它回了什麼（區塊的類型和長度，不含內容），再出錯就看得出它是改用
+文字回答、只推理沒回答，還是什麼都沒回。
+
+Two fixes went in anyway. First, the Ask prompt used to end by asking for "a JSON object", with a template of its
+shape, while the request forces a tool call, so it asked for two ways of answering at once; it now just tells the
+model to answer with the `answer_with_citations` tool, as the `map_thesis_impact` prompt does. Second, when a model
+stops without calling the tool, the error lists what it returned (block types and sizes, never the text), so a
+recurrence will show whether the model answered in prose, reasoned without answering, or returned nothing.
 
 ## 7. 步驟 / Steps
 
@@ -239,7 +263,7 @@ English segments, so it now comes after R5 and R6. After R8, work returns to 10.
 | 版本 | 做什麼 | What it does | 花費 Cost |
 |---|---|---|---|
 | R1 | 接上 DeepInfra（程式和測試） | Connect DeepInfra (code and tests) | $0 |
-| R1b | 實測強制指定工具、快取、Flash 能否關推理、Ask 按鈕 | Test forced tool calls, caching, turning off Flash's reasoning, and the Ask button | < $0.1 |
+| R1b | 實測強制指定工具、快取、Flash 能否關推理、Ask 按鈕 | Test forced tool calls, caching, turning off Flash's reasoning, and the Ask button | < $0.1（實際 actual ≈ $0.09） |
 | R2 | 加上檢查：開發軌只能在 dev 資料庫跑，正式資料庫只接受指定模型 | Add the checks: development runs stay in the dev database, and the main databases accept only the assigned model | $0 |
 | R3 | 重建中文分段：換掉 id 6、加入 8 份新文件、用 Sonnet 5 重新分段、對齊評估案例；不抽取 | Rebuild the Chinese segments: replace id 6, add 8 new documents, re-segment on Sonnet 5, re-align the test cases; no extraction | ≈ $1 |
 | R5 | 建英文資料庫，匯入 26 份，搬分段和評估案例 | Build the English database, import 26 documents, carry over segments and test cases | $0 |
@@ -260,10 +284,10 @@ The work items below follow the order in which the versions run. Each version st
 
 | # | 工作項目 | Work item |
 |---|---|---|
-| 1 | 新增 `DeepInfraProvider`，繼承 `ClaudeProvider`，讀 `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_REASONING_EFFORT`（預設 `none`） | Add `DeepInfraProvider`, a subclass of `ClaudeProvider` that reads `DEEPINFRA_API_KEY`, `DEEPINFRA_MODEL` (default Flash-1017), `DEEPINFRA_BASE_URL` and `DEEPINFRA_REASONING_EFFORT` (default `none`) |
+| 1 | 新增 `DeepInfraProvider`，繼承 `ClaudeProvider`，讀 `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 Flash-1017）、`DEEPINFRA_BASE_URL`、推理開關（R1 時是 `DEEPINFRA_REASONING_EFFORT`，R1b 改成 `DEEPINFRA_THINKING_BUDGET`，預設 0 不開） | Add `DeepInfraProvider`, a subclass of `ClaudeProvider` that reads `DEEPINFRA_API_KEY`, `DEEPINFRA_MODEL` (default Flash-1017), `DEEPINFRA_BASE_URL` and a reasoning switch (`DEEPINFRA_REASONING_EFFORT` in R1, replaced in R1b by `DEEPINFRA_THINKING_BUDGET`, default 0, reasoning off) |
 | 2 | `ClaudeProvider` 小改：可從外面傳入 client 和 max_tokens、新增 `request_options()`、錯誤訊息改用 `display_name`；Claude 的行為不變 | Small changes to `ClaudeProvider`: it accepts a client and max_tokens from outside, gains `request_options()`, and names itself through `display_name` in errors; Claude behaves exactly as before |
 | 3 | `config.py` 加 `LLMProviderName.DEEPINFRA`，`factory.py` 依設定建立它；前端的 `llm_provider` 型別加上 `"deepinfra"` | Add `LLMProviderName.DEEPINFRA` to `config.py` and build it in `factory.py`; add `"deepinfra"` to the frontend's `llm_provider` type |
-| 4 | 測試：DeepInfra 五個、Claude 一個，全部用假的 client | Tests: five for DeepInfra and one for Claude, all with a fake client |
+| 4 | 測試：DeepInfra 六個、Claude 一個，全部用假的 client | Tests: six for DeepInfra and one for Claude, all with a fake client |
 | 5 | 版本表 `week-10-versions.md` 插入 R1–R8 | Add R1–R8 to the version table in `week-10-versions.md` |
 | 驗證 Check | 後端測試全過、前端 lint 乾淨；不打 API | Backend tests pass and the frontend lint is clean; no API calls |
 
@@ -277,6 +301,7 @@ The work items below follow the order in which the versions run. Each version st
 | 3 | 查 Ask 按鈕（D6）：用 Sonnet 5 重現 `stop_reason='end_turn'` 的錯誤，找出原因並修好 | Fix the Ask button (D6): reproduce the `stop_reason='end_turn'` error on Sonnet 5, find the cause and fix it |
 | 4 | 實測結果和實際花費寫回這份文件 | Record the results and the actual spend in this document |
 | 註 Note | 強制指定工具不能用（或開推理時不能用），「自動呼叫工具＋檢查＋重試」的備案另切一版 R1c | If forced tool calls do not work, or not with reasoning on, the "auto tool + check + retry" fallback gets its own version, R1c |
+| 結果 Result | 完成 2026-12-12，實際花費約 $0.09。三個問題的答案見 §4，Ask 見 D6。provider 改用 `{"type": "any"}` 強制工具、用 `thinking` 開推理；Ask 的 prompt 結尾改成指名工具；沒用工具就結束時，錯誤訊息列出回應的區塊。強制指定工具可用，不需要 R1c | Done 2026-12-12 for about $0.09. §4 has the three answers and D6 the Ask findings. The provider forces the tool with `{"type": "any"}` and turns reasoning on with `thinking`; the Ask prompt now ends by naming the tool; an answer without the tool call is reported by its blocks. Forced tool calls work, so R1c is not needed |
 
 #### R2 防混用檢查 / The Mixing Guard（$0）
 
@@ -327,7 +352,7 @@ The work items below follow the order in which the versions run. Each version st
 | # | 工作項目 | Work item |
 |---|---|---|
 | 1 | 抽取腳本加「只跑標註段落」的選項 | Give the extraction script an option to run only the labelled segments |
-| 2 | 在 `ai_radar_dev`，三組各把 41 段跑 3 次：Sonnet 5、Flash 不開推理、Flash 開推理 | In `ai_radar_dev`, run the 41 segments three times on each setup: Sonnet 5, Flash with reasoning off, Flash with reasoning on |
+| 2 | 在 `ai_radar_dev`，三組各把 41 段跑 3 次：Sonnet 5、Flash 不開推理、Flash 開推理（用 `DEEPINFRA_THINKING_BUDGET` 打開，預算跑前先跟你確認） | In `ai_radar_dev`, run the 41 segments three times on each setup: Sonnet 5, Flash with reasoning off, Flash with reasoning on (set with `DEEPINFRA_THINKING_BUDGET`, its budget agreed with you before the run) |
 | 3 | 用 `score_golden_cases.py`、`score_holdout.py` 算 precision 和 recall，另外算失敗率、token 數和實際花費 | Score precision and recall with `score_golden_cases.py` and `score_holdout.py`, and count failures, tokens and actual spend |
 | 4 | 三組並排成一張表給你決定 D4，結果寫回這份文件 | Put the three side by side in one table for you to settle D4, and record the outcome here |
 | 5 | 英文結果跟標註對不上的地方，逐筆查是不是譯文的問題 | Wherever English results disagree with the labels, check each case for a translation problem |
@@ -363,8 +388,7 @@ below a fifth of that, usually below a tenth. Before each paid step, a small mea
 
 | 中文 | English |
 |---|---|
-| DeepInfra 若不支援強制指定工具，就改成讓模型自己選、程式檢查、沒用就重試。 | If DeepInfra does not support forced tool calls, let the model choose, check that it used the tool, and retry if not. |
-| 快取沒生效或 Flash 的推理關不掉：費用約變三倍，仍只有 Sonnet 5 的一到兩成，照用；Flash 完全跑不通才退回 Sonnet 5。 | If caching fails or Flash's reasoning cannot be turned off, costs rise about threefold, still a tenth to a fifth of Sonnet 5's, so Flash stays; only if Flash cannot work at all does the work fall back to Sonnet 5. |
+| 強制指定工具、快取、關推理在 DeepInfra 上都可行（R1b，見 §4），原本這兩項風險已排除。 | Forced tool calls, caching and turning reasoning off all work on DeepInfra (R1b, see §4), so the two risks listed here before are gone. |
 | 重新分段若跟 9.7 不同、評估案例對不上，程式會擋下，逐筆處理並寫明原因。 | If the new segmentation differs from 9.7 and test cases no longer line up, the program stops, and each case is handled with its reason recorded. |
 | 少了雙語比較，還沒發現的翻譯錯誤比較難看到：R4 和評估案例裡英文結果跟標註對不上的地方，逐筆回頭查譯文，照既有規則修正。 | Without the bilingual comparison, translation errors not yet found are harder to spot: wherever English results disagree with the labels in R4 or the test cases, the translation is checked and fixed under the existing rules. |
 | 譯文不能進 git：語料資料夾已被 git 忽略，但 `work/` 還沒有，每次 commit 前檢查。 | The translation must never be committed: the corpus folder is git-ignored, but `work/` is not, so it is checked before every commit. |
@@ -387,8 +411,9 @@ it yourself into `DEEPINFRA_API_KEY` in `.env`. Please do not paste the key into
 | 模型 Models | `deepseek-ai/DeepSeek-V4.1-Flash-1017`（開發軌、Week 10 development track, Week 10）、`claude-sonnet-5`（R3 分段、R7 的選項 R3 segmentation, R7 option） |
 | 價格 Prices（每百萬 token per 1M tokens：輸入 in／快取 cached／輸出 out） | V4.1-Flash 0.098 / 0.003 / 0.294（折扣價 discounted；原價 list 0.20 / 0.006 / 0.60）；Sonnet 5 2 / – / 10 |
 | 每次呼叫估算 Per-call estimate | 依 9.7 估算 estimated from 9.7：快取前綴 cached prefix 5K＋新輸入 new input 0.8K＋輸出 output 0.6K token；每 1000 次 per 1,000 calls：Sonnet 5 ≈ $8.6，Flash ≈ $0.27–0.55 |
-| 推理開關 Reasoning switch | DeepInfra 用 `reasoning_effort` 控制，說明頁只列 V4-Pro-0813、V4-Flash-0731；1017 版在 R1b 實測 set with `reasoning_effort`; the docs list only those two, so 1017 is tested in R1b |
-| 新設定 New settings | `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 default：Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_REASONING_EFFORT`（預設 default：`none`）、`LLM_RUN_MODE`（`dev` 預設 default／`final`） |
+| 推理開關 Reasoning switch | Claude 格式的 `thinking: {"type": "enabled", "budget_tokens": N}`；DeepInfra 自己的 `reasoning_effort`（`none` 和 `high` 都試過）在 Anthropic 入口沒有作用（R1b） Claude's `thinking` field; DeepInfra's own `reasoning_effort` (`none` and `high` both tried) has no effect on the Anthropic endpoint (R1b) |
+| 強制指定工具 Forcing a tool | `{"type": "any"}` 可用 works；`{"type": "tool", "name": …}` 回 400，錯誤訊息提到 OpenAI 的 tool choice 型別，看來 DeepInfra 內部轉成 OpenAI 格式時轉不過去 returns a 400 whose message names OpenAI's tool-choice type, so the conversion DeepInfra does internally seems to fail on it；OpenAI 的 `"required"` 和 function 寫法也都回 400 OpenAI's `"required"` and function forms also return 400 |
+| 新設定 New settings | `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 default：Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_THINKING_BUDGET`（預設 default：0，不開推理 reasoning off；必須小於 must be below max_tokens 16384）、`LLM_RUN_MODE`（`dev` 預設 default／`final`） |
 | 新程式 New code | `DeepInfraProvider`（繼承 subclasses `ClaudeProvider`）、R1b 探測腳本 probe script、`import_translated_corpus.py`、抽取腳本只跑標註段落的選項 extraction option for labelled segments only |
 | 資料庫 Databases | `ai_radar`（中文，只做分段和評估案例 Chinese, segments and test cases only；R3 後 28 份 docs）、`ai_radar_en`（英文，正式使用 English, the working database；26 份 docs）、`ai_radar_dev`（開發軌用的複本 copy for development runs） |
 | 評估案例 Test cases | golden 20 個在 id 20–24；held-out 21 個在 id 8–19，標註表 worksheet：`outputs/review/holdout-worksheet.md` |
@@ -396,6 +421,10 @@ it yourself into `DEEPINFRA_API_KEY` in `.env`. Please do not paste the key into
 | 譯文修正 Translation fixes | 兩批共 95 行 95 lines in two passes；備份 backups：`outputs/backups/` |
 | 要拆的行 Line to split | 功率元件 power semiconductors：英文第 56 行 = 中文第 56–57 行 English line 56 = Chinese lines 56–57 |
 | 價格查詢 Prices checked | 2026-12-12；每次花錢前重查 re-check before each paid step |
+| R1b 抽取實測 R1b extraction call | 用自編的短文（不送語料）invented short text, no corpus：強制工具 forced 輸入 in 2,276／輸出 out 478 token；同一開頭再送 same opening again：新輸入 new input 100＋快取讀取 cache read 2,176；開推理 reasoning on（預算 budget 2048）：輸出 out 1,072，那次沒有快取讀取 no cache read on that call。認證 auth：`X-Api-Key` 或 or `Authorization: Bearer` 都接受 both accepted；max_tokens 16384 接受 accepted |
+| R1b 花費 R1b spend | DeepInfra 計費 10 次 10 billed calls，$0.00116（後台實際數字，按折扣價 dashboard figure, at the discount price；另有 6 次回 400 不計費 6 more calls returned 400 and were not billed）；Ask 探測 Ask probe（Sonnet 5）3 次 calls $0.0836；合計 total ≈ $0.085 |
+| R1b 紀錄 R1b records | `outputs/probes/`（git 忽略 git-ignored）：`deepinfra-r1b-20261213-041615Z.json`、`deepinfra-r1b-follow-up-20261213-043530Z.json`、`ask-end-turn-20261213-041750Z.json`；檔名是 UTC 時間 file names use UTC，實測在當地 2026-12-12 runs were on 2026-12-12 local |
+| 重試 Ask 錯誤 Retrying the Ask error | 想起當初的問題時 if the original question turns up：`uv run python -m backend.scripts.probe_ask_end_turn --run --question "…"`，Sonnet 5 兩次呼叫 two Sonnet 5 calls ≈ $0.04 |
 
 來源 Sources：
 

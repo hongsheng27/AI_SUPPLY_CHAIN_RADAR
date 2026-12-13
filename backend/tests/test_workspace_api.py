@@ -386,7 +386,7 @@ def test_capabilities_are_read_only_and_explicit(
     response = workspace_client.get("/capabilities")
 
     assert response.status_code == 200
-    assert response.json()["llm_provider"] in {"mock", "claude"}
+    assert response.json()["llm_provider"] in {"mock", "claude", "deepinfra"}
     assert response.json()["embedding_provider"] in {"mock", "voyage"}
     assert isinstance(response.json()["real_llm_enabled"], bool)
     assert isinstance(response.json()["real_embedding_enabled"], bool)
