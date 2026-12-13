@@ -143,3 +143,48 @@ def test_a_prefix_that_does_not_match_sends_the_prompt_whole() -> None:
     assert user_content("the prompt", "something else") == "the prompt"
     assert user_content("the prompt", None) == "the prompt"
     assert user_content("the prompt", "") == "the prompt"
+
+
+def test_claude_sends_only_the_shared_request_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """request_options() is empty for Claude.
+
+    It is where a subclass adds its own service's fields. Claude's requests stay
+    exactly as before, so they still match the runs already measured.
+    """
+
+    provider = build_provider(monkeypatch)
+    sent: dict[str, object] = {}
+    response = SimpleNamespace(
+        usage=SimpleNamespace(
+            input_tokens=100,
+            output_tokens=25,
+        ),
+        stop_reason="tool_use",
+        content=[
+            SimpleNamespace(
+                type="tool_use",
+                name=TOOL_NAME,
+                input={"signals": []},
+            )
+        ],
+    )
+
+    def create(**kwargs: object) -> SimpleNamespace:
+        sent.update(kwargs)
+        return response
+
+    provider.client = SimpleNamespace(
+        messages=SimpleNamespace(
+            create=create,
+        )
+    )
+
+    provider.generate_tool_input(
+        prompt="Test prompt",
+        tool=TOOL,
+        tool_name=TOOL_NAME,
+    )
+
+    assert set(sent) == {"model", "max_tokens", "tools", "tool_choice", "messages"}

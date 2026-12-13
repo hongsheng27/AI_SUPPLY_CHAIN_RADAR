@@ -103,15 +103,42 @@ def repair_tool_input(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 class ClaudeProvider(LLMProvider):
-    def __init__(self, *, model: str | None = None) -> None:
+    # How errors name the service. A subclass that reaches another service through
+    # the same request shape overrides it, so a failure says which service failed.
+    display_name = "Claude"
+
+    def __init__(
+        self,
+        *,
+        model: str | None = None,
+        client: Anthropic | None = None,
+        max_tokens: int | None = None,
+    ) -> None:
         self.model = model or os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
-        self.max_tokens = int(os.environ.get("ANTHROPIC_MAX_TOKENS", "16384"))
-        api_key = os.environ.get("ANTHROPIC_API_KEY")
-        if not api_key:
-            raise RuntimeError("ANTHROPIC_API_KEY is required to call Claude.")
-        self.client = Anthropic(api_key=api_key)
+        self.max_tokens = max_tokens or int(
+            os.environ.get("ANTHROPIC_MAX_TOKENS", "16384")
+        )
+
+        # A subclass passes a client already pointed at its own service with its
+        # own key, so only Claude itself needs the Anthropic key.
+        if client is None:
+            api_key = os.environ.get("ANTHROPIC_API_KEY")
+            if not api_key:
+                raise RuntimeError("ANTHROPIC_API_KEY is required to call Claude.")
+            client = Anthropic(api_key=api_key)
+
+        self.client = client
         self.last_usage: dict[str, int] | None = None
         self.last_stop_reason: str | None = None
+
+    def request_options(self) -> dict[str, Any]:
+        """Arguments added to every request on top of the shared ones.
+
+        Claude needs none. A subclass returns what its service needs, such as
+        DeepInfra's reasoning switch, instead of copying the request code.
+        """
+
+        return {}
 
     def generate_tool_input(
         self,
@@ -132,6 +159,7 @@ class ClaudeProvider(LLMProvider):
             messages=[
                 {"role": "user", "content": user_content(prompt, cache_prefix)}
             ],
+            **self.request_options(),
         )
         usage = response.usage
         self.last_usage = {
@@ -150,12 +178,13 @@ class ClaudeProvider(LLMProvider):
 
         if response.stop_reason == "max_tokens":
             raise RuntimeError(
-                f"Claude response was truncated at max_tokens={self.max_tokens}."
+                f"{self.display_name} response was truncated "
+                f"at max_tokens={self.max_tokens}."
             )
 
         if response.stop_reason != "tool_use":
             raise RuntimeError(
-                "Claude stopped with "
+                f"{self.display_name} stopped with "
                 f"stop_reason={response.stop_reason!r} "
                 f"before returning tool input for {tool_name}."
             )
@@ -164,4 +193,6 @@ class ClaudeProvider(LLMProvider):
             if getattr(block, "type", None) == "tool_use" and block.name == tool_name:
                 return repair_tool_input(dict(block.input))
 
-        raise RuntimeError(f"Claude did not return tool input for {tool_name}.")
+        raise RuntimeError(
+            f"{self.display_name} did not return tool input for {tool_name}."
+        )

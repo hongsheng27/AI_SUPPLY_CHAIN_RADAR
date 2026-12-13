@@ -225,7 +225,7 @@ export type AskActionResponse = {
 };
 
 export type ProviderCapabilities = {
-  llm_provider: "mock" | "claude";
+  llm_provider: "mock" | "claude" | "deepinfra";
   embedding_provider: "mock" | "voyage";
   real_llm_enabled: boolean;
   real_embedding_enabled: boolean;

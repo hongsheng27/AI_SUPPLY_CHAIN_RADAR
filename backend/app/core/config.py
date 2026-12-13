@@ -5,6 +5,7 @@ from enum import StrEnum
 class LLMProviderName(StrEnum):
     MOCK = "mock"
     CLAUDE = "claude"
+    DEEPINFRA = "deepinfra"
 
 
 class EmbeddingProviderName(StrEnum):
