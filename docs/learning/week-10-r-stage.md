@@ -1,0 +1,408 @@
+# Week 10 R 階段計畫 / Week 10 R-Stage Plan
+
+雙軌 API 與英文語料重建 / A dual-track API and a rebuild on the English corpus
+
+> 草稿，2026-12-12；同日修訂：模型只留 Sonnet 5 和 Flash，只做英文。§6 的決定只剩 D4，它只影響 R7，要等 R4 的
+> 結果。最後的「參考」是實作細節，可以不讀。
+>
+> Draft, 2026-12-12, revised the same day: only two models, Sonnet 5 and Flash, and English only. Of the decisions in
+> §6 only D4 is open; it affects only R7 and waits for R4's results. The Reference section at the end holds
+> implementation details and can be skipped.
+
+## 1. 這份計畫做什麼 / What This Plan Does
+
+R 階段排在 Week 10 的 10.01b 和 10.02 之間，要做兩件事。第一，開發和除錯改用便宜的 DeepSeek Flash，Week 10 也用
+Flash；語料的完整抽取用哪個模型，等 R4 比較完再定（D4）。第二，改用你翻好的英文語料重建整套資料，之後只做英文，
+學校報告的結果也全是英文。
+
+The R stage sits between versions 10.01b and 10.02 of Week 10 and does two things. First, development and debugging
+move to the cheap DeepSeek Flash, and Week 10 uses Flash too; which model runs the full corpus extraction is settled
+after R4's comparison (D4). Second, the whole dataset is rebuilt from your English translation, and from then on the
+project runs in English only, so the school report's results are all in English.
+
+## 2. 為什麼現在做 / Why Now
+
+本機資料庫遺失後，9.7 的分段、抽出的 654 筆 signal、held-out 評估案例（調 prompt 時不看、留到最後檢驗的人工標註）
+都不在了，不管做不做英文都得重建。趁這次重建一起加入英文和便宜模型，額外的工作最少。期限是 10.20：10.02 到 10.19
+用假資料（mock）開發，到 10.20 才需要真正的資料。
+
+When the local database was lost, 9.7's segments, its 654 extracted signals and the held-out test cases (hand-labelled
+cases kept aside for the final check) went with it, so they have to be rebuilt whether or not English is added. Adding
+English and the cheap model during that rebuild means the least extra work. The deadline is 10.20: versions 10.02 to
+10.19 are built on mock data, and only 10.20 needs the real data.
+
+## 3. 已經完成的 / Already Done
+
+26 份英文譯文已經校對，兩批共修正 95 行。公司別名補了 65 個（commit `fd400f9`）：英文裡提到公司的 854 處，現在有
+853 處能對到正確的公司；中文 833 處對到 832 處。兩邊各剩的一處，是原文本身把股票代號標錯了。
+
+The 26 English translations have been proofread, with 95 lines corrected in two passes. 65 company aliases were added
+(commit `fd400f9`). Of the 854 company mentions in the English, 853 now resolve to the right company; in Chinese, 832
+of 833 do. The one miss on each side is a wrong ticker in the source text itself.
+
+## 4. 雙軌 API / The Dual-Track API
+
+### 兩條軌道 / Two Tracks
+
+開發軌用 Flash 試跑、調整、除錯，結果只用來確認流程有沒有通。正式軌照本節最後「模型分工」指定的模型跑，只有它的
+數字可以寫進報告和履歷。另外，不花錢的假資料（mock）照舊給畫面和單元測試用。
+
+The development track uses Flash to try things out, tune and debug; its results only show whether the pipeline works.
+The final track runs on the models assigned in "Which Model Does What" at the end of this section, and only its
+numbers may go into the report or the resume. Mock data, which costs nothing, stays in place for the UI and unit tests.
+
+兩條軌道的結果絕不能混在一起。程式把每份文件最近一次的抽取當作「目前的結果」，所以只要在正式資料庫跑一次開發軌，
+畫面和統計就會悄悄換成試跑的結果；就算兩條軌道用的是同一個模型也一樣。對策是讓開發軌只能在另一個複製出來的資料庫
+（`ai_radar_dev`）跑，正式資料庫只接受指定模型的正式執行；程式在建立模型連線時就檢查，不符合就拒絕執行。
+
+The two tracks must never mix. The program treats each document's most recent extraction as its current result, so a
+single development run in the main database would silently replace what the screens and statistics show, even when
+both tracks use the same model. The safeguard: development runs may happen only in a separate copy of the database
+(`ai_radar_dev`), and the main databases accept only final runs of the assigned model. The program checks this as it
+creates the model connection and refuses to run otherwise.
+
+### 開發軌為什麼用 DeepInfra / Why DeepInfra for Development
+
+DeepInfra 是美國公司，在自己的伺服器上執行 DeepSeek 公開釋出的模型，請求不會送到中國的 DeepSeek。它的隱私說明寫明
+不記錄請求內容、也不拿來訓練模型，但沒寫伺服器在哪個國家。註冊可以用 Google、GitHub 或 email，不需要中國手機。
+
+DeepInfra is a US company that runs DeepSeek's openly released models on its own servers, so requests never reach
+DeepSeek in China. Its privacy page says it neither logs request content nor uses it to train models, though it does
+not say which country its servers are in. You can sign up with Google, GitHub or email; no Chinese phone number is
+needed.
+
+它也便宜。開發軌用 DeepSeek V4.1-Flash（1017 版）：以每百萬 token 計，目前打折後輸入約 $0.10、輸出約 $0.29，
+原價是 $0.20 和 $0.60；Sonnet 5 是輸入 $2、輸出 $10。照我們的用量算，Flash 每次呼叫只要 Sonnet 5 的 3%–6%。
+公開評測上，它也不輸貴上好幾倍的 V4-Pro，所以不用 V4-Pro。
+
+It is also cheap. The development track uses DeepSeek V4.1-Flash (the 1017 release): per million tokens it currently
+costs about $0.10 for input and $0.29 for output on discount, or $0.20 and $0.60 at list price, against Sonnet 5's $2
+and $10. At our usage, a Flash call costs 3–6% of a Sonnet 5 call. Public benchmarks also show it holding its own
+against V4-Pro, which costs several times as much, so V4-Pro is not used.
+
+### 還沒確定的三件事 / Three Open Questions
+
+第一，DeepInfra 能不能「強制指定工具」，也就是要求模型一定照我們給的 JSON 格式回答；專案的抽取、分段、問答都靠這個。
+第二，「快取」有沒有生效：每次請求開頭那段相同的規則，從第二次起應該只收很低的價格。第三，能不能關掉 Flash 的推理：
+DeepInfra 的推理說明頁沒有列出 1017 版。後兩件只要有一件不行，Flash 的費用約變三倍，但仍只有 Sonnet 5 的一到兩成。
+這三件事 R1b 會先花幾美分實測。
+
+First, whether DeepInfra supports a forced tool call, which makes the model answer in the JSON format we provide;
+extraction, segmentation and question answering all depend on it. Second, whether prompt caching works: the identical
+rules at the start of every request should be billed at a much lower price from the second call on. Third, whether
+Flash's reasoning can be turned off, since DeepInfra's reasoning page does not list the 1017 release. If either of the
+last two fails, Flash costs about three times as much, still only a tenth to a fifth of Sonnet 5. R1b tests all three
+first, for a few cents.
+
+如果不能強制指定工具，還有退路：讓模型自己決定要不要用工具，程式檢查它有沒有用，沒有就重試一次。Claude 的新模型
+也已經不接受強制指定工具，所以這個改動遲早要做。R4 的「Flash 開推理」那組，如果 DeepInfra 不讓推理和強制指定工具
+同時開，也走這條路。
+
+If forced tool calls are not supported, there is a fallback: let the model decide whether to use the tool, have the
+program check that it did, and retry once if it did not. Claude's newer models no longer accept forced tool calls
+either, so this change will be needed sooner or later. R4's "Flash with reasoning on" setup takes the same route if
+DeepInfra does not allow reasoning together with a forced tool call.
+
+### 模型分工 / Which Model Does What
+
+模型只留兩個：Sonnet 5 和 Flash。開發軌和 Week 10 都用 Flash（D5）。Ask、Week 10 的拆解和對應這些互動功能，使用者
+可以在兩個模型之間自己選，預設是 Flash。R3 的重新分段照舊用 Sonnet 5 跑一次，之後固定不變。
+
+Only two models remain: Sonnet 5 and Flash. The development track and Week 10 both use Flash (D5). In the interactive
+features (Ask, and Week 10's decomposition and mapping), users can pick either model; the default is Flash. R3's
+re-segmentation runs once on Sonnet 5, as before, and then stays fixed.
+
+語料的完整抽取（R7）用哪個模型還沒定（D4）。R4 用 41 段人工標註的英文段落比較三組：Sonnet 5、Flash 不開推理、
+Flash 開推理，各跑 3 次。我把三組的 precision、recall 和失敗率並排給你看，由你決定，不事先訂門檻。
+
+Which model runs the full corpus extraction (R7) is still open (D4). R4 compares three setups on the 41 hand-labelled
+English segments, three runs each: Sonnet 5, Flash with reasoning off, and Flash with reasoning on. I put their
+precision, recall and failure rates side by side, and you decide; no threshold is set in advance.
+
+## 5. 英文語料重建 / Rebuilding with the English Corpus
+
+### 兩個資料庫 / Two Databases
+
+只做英文，但中文資料庫還是要留著，因為分段和評估案例都從中文來。現有的 `ai_radar` 放中文，只做分段、不做抽取；
+新建的 `ai_radar_en` 放英文，之後的抽取、檢索和 Week 10 都在這裡跑。英文資料庫從中文資料庫複製出來，所以公司和節點
+的編號完全一樣；每份英文文件也沿用中文原文的編號，評估案例可以直接搬過去用。
+
+The project runs in English only, but the Chinese database stays, because the segments and the test cases come from
+the Chinese side. The existing `ai_radar` holds Chinese and is only segmented, never extracted; a new `ai_radar_en`
+holds English, and all later extraction, retrieval and Week 10 work runs there. The English database is copied from
+the Chinese one, so company and node ids are identical, and each English document keeps the id of its Chinese
+original, so the test cases carry over unchanged.
+
+### 分段直接照搬 / Reusing the Chinese Segments
+
+英文不再請模型重新分段。譯文和中文原文逐行對齊，所以中文的分段位置可以照行號直接搬到英文。這樣兩種語言的段落
+一一對應，評估案例可以直接搬過去，也省下一筆費用。唯一要先修的是功率元件那份：英文把表格裡同一格的兩行合成了
+一行，匯入前要拆回去。
+
+The English is not segmented by the model again. The translation is aligned line by line with the Chinese original, so
+the Chinese segment boundaries can be carried over to the English by line number. The segments then match one to one,
+the test cases carry over directly, and a round of model calls is saved. The one fix needed first is in the
+power-semiconductor file, where the English merged two lines of one table cell; they are split back before import.
+
+### 英文 prompt / English Prompts
+
+抽取用的 prompt 要出英文版（v1.9-en）：規則逐條翻譯、不增不減，摘要改用英文寫。Week 10 用來判斷 thesis 的 prompt
+目前也是中文；Week 10 用英文跑（D5），所以它也要出英文版。
+
+The extraction prompt needs an English version (v1.9-en), translated rule for rule with nothing added or dropped, and
+with summaries written in English. The prompt Week 10 uses to judge theses is also in Chinese today; Week 10 runs in
+English (D5), so it needs an English version too.
+
+### 不做雙語比較 / No Bilingual Comparison
+
+只做英文（D1），所以不做中英文的比較報告，也不再跟 9.7 的中文結果對照。英文結果好不好，改看 R4 的三組比較和評估
+案例。
+
+With English only (D1), there is no Chinese-English comparison report and no comparison with 9.7's Chinese results.
+The quality of the English results is judged instead by R4's three-way comparison and by the test cases.
+
+## 6. 決定 / Decisions
+
+### D1 雙語並行，還是只做英文？ / Both languages, or English only?
+
+已定：只做英文。中文資料庫只用來產生分段和評估案例，不做中文抽取，也不做雙語比較和 9.7 對照。
+
+Decided: English only. The Chinese database only supplies segments and test cases; there is no Chinese extraction,
+no bilingual comparison and no comparison with 9.7.
+
+### D2 用哪些文件？ / Which documents?
+
+已定，照建議：用 26 份有中英對照的文件。其中 2493 那份是資料庫 id 6 那段摘錄的全文，id 6 直接換成全文，不然同一份
+報告會被抽兩次。
+
+Decided as recommended: the 26 documents that exist in both languages. One of them, 2493, is the full text of the
+excerpt stored as id 6, so id 6 is replaced with the full text; otherwise the same report would be extracted twice.
+
+### D3 開發軌接哪裡？ / Where does the development track connect?
+
+已定，照建議：DeepInfra，走它模仿 Claude API 格式的入口，現有程式幾乎原樣沿用，也不用加新套件。DeepSeek 官方 API
+需要中國手機，不採用。
+
+Decided as recommended: DeepInfra, through its entry point that mimics the Claude API, so the existing code is reused
+almost as is and no new package is needed. DeepSeek's official API requires a Chinese phone number, so it is ruled out.
+
+### D4 完整抽取用哪個模型？ / Which model runs the full extraction?
+
+待定，等 R4。R7 會把 26 份英文文件完整抽一次，抽出來的 signal 是之後畫面上的清單，也是 Week 10 判斷 thesis 的證據；
+報告裡的準確度也用同一個模型量。只做英文之後，選 Sonnet 5 原本最大的理由（能跟 9.7 比）已經不在了，剩下的取捨是
+品質和錢。
+
+Open until R4. R7 extracts the 26 English documents once; the resulting signals fill the lists on screen and are the
+evidence Week 10 uses to judge theses, and the report's accuracy figures are measured on the same model. With English
+only, the main reason to pick Sonnet 5 (comparing with 9.7) is gone, which leaves quality against cost.
+
+| 項目 Item | Flash | Sonnet 5 |
+|---|---|---|
+| 費用（跑一次）Cost (one run) | ≈ $0.1–3 | ≈ $4–14 |
+| 品質 Quality | R4 才知道；公開評測看可能略差 known after R4; public benchmarks hint slightly lower | 可能最好 likely the best |
+| 好處 Upside | 全程同一個模型，最單純 one model throughout, the simplest | 底子最好，Week 10 讀到的 signal 較乾淨 the strongest base; Week 10 reads cleaner signals |
+| 代價 Downside | 抽錯的 signal 會一路帶進 Week 10 和報告 extraction errors carry into Week 10 and the report | 跟 Week 10 用不同模型，報告要交代原因 differs from Week 10's model; the report must say why |
+
+建議：抽取只跑一次，兩者只差約 $4–11，但它的品質會影響後面所有東西，是整個專案最值得花錢買品質的地方；Week 10
+呼叫次數多，用 Flash 省得最多。所以 R4 裡 Flash 跟 Sonnet 5 差不多，就全用 Flash；差得明顯，就只在這一次用
+Sonnet 5。兩種結果都好講：「全程用便宜模型，品質只差一點」，或「一次性的抽取用強模型，大量互動用便宜模型」。
+
+Recommended: extraction runs only once and the two options differ by only about $4–11, yet its quality affects
+everything after it, so this is where paying for quality is most worth it; Week 10 makes many calls, so Flash saves the
+most there. If Flash is close to Sonnet 5 in R4, use Flash throughout; if the gap is clear, use Sonnet 5 for this one
+run only. Either outcome makes a good story: "a cheap model throughout, with little loss in quality", or "a strong
+model for the one-off extraction and a cheap one for high-volume interaction".
+
+### D5 Week 10 用哪個模型、哪種語言？ / Which model and language for Week 10?
+
+已定：Flash，英文。互動功能裡，使用者也能改選 Sonnet 5。
+
+Decided: Flash, in English. Users can still switch to Sonnet 5 in the interactive features.
+
+### D6 Ask 按鈕要不要現在查？ / Fix the Ask button now?
+
+已定，照建議：放進 R1b 一起測，只花幾美分。目前的錯誤是模型沒照格式回答就結束了，可能和 Sonnet 5 預設開啟推理模式
+有關。
+
+Decided as recommended: yes, as part of R1b, for a few cents. The model currently stops without answering in the
+required format, possibly because Sonnet 5 turns on its reasoning mode by default.
+
+## 7. 步驟 / Steps
+
+每一版做完就停，等你說「下一版」。會花錢的版本先估金額、問過你才跑；建立新資料庫之前也會先問。只做英文以後，R4 要用
+英文段落比較，所以排到 R5、R6 之後。R8 做完後回到 10.02。
+
+Each version stops when it is done and waits for you to say "next version". Versions that cost money are estimated and
+run only after you approve, and so is creating any new database. With English only, R4 compares the models on the
+English segments, so it now comes after R5 and R6. After R8, work returns to 10.02.
+
+| 版本 | 做什麼 | What it does | 花費 Cost |
+|---|---|---|---|
+| R1 | 接上 DeepInfra（程式和測試） | Connect DeepInfra (code and tests) | $0 |
+| R1b | 實測強制指定工具、快取、Flash 能否關推理、Ask 按鈕 | Test forced tool calls, caching, turning off Flash's reasoning, and the Ask button | < $0.1 |
+| R2 | 加上檢查：開發軌只能在 dev 資料庫跑，正式資料庫只接受指定模型 | Add the checks: development runs stay in the dev database, and the main databases accept only the assigned model | $0 |
+| R3 | 重建中文分段：換掉 id 6、加入 8 份新文件、用 Sonnet 5 重新分段、對齊評估案例；不抽取 | Rebuild the Chinese segments: replace id 6, add 8 new documents, re-segment on Sonnet 5, re-align the test cases; no extraction | ≈ $1 |
+| R5 | 建英文資料庫，匯入 26 份，搬分段和評估案例 | Build the English database, import 26 documents, carry over segments and test cases | $0 |
+| R6 | 英文抽取 prompt（用 Flash 試） | English extraction prompt (tried on Flash) | < $1 |
+| R4 | 用英文比較三組（Sonnet 5、Flash 不開推理、Flash 開推理），只跑 41 個人工標註的段落，各跑 3 次；跑完你決定 D4 | Compare three setups in English (Sonnet 5, Flash with reasoning off, Flash with reasoning on) on the 41 hand-labelled segments, three runs each; you then settle D4 | ≈ $1–4 |
+| R7 | 英文完整抽取，模型照 D4 | Full English extraction on the model chosen in D4 | Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14 |
+| R8 | 英文重做檢索 | Rebuild English retrieval | $0（免費額度 free tier） |
+
+### 各版要做的事 / What Each Version Does
+
+下面照實際執行的順序，列出每一版要做的事。每一版做完照樣停下來，等你說「下一版」；R1b 和 R4 的結果可能讓後面幾版
+需要調整，到時會先說明。
+
+The work items below follow the order in which the versions run. Each version still stops and waits for you to say
+"next version". R1b's and R4's results may call for changes to later versions; any change is explained first.
+
+#### R1 接上 DeepInfra / Connect DeepInfra（$0）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 新增 `DeepInfraProvider`，繼承 `ClaudeProvider`，讀 `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_REASONING_EFFORT`（預設 `none`） | Add `DeepInfraProvider`, a subclass of `ClaudeProvider` that reads `DEEPINFRA_API_KEY`, `DEEPINFRA_MODEL` (default Flash-1017), `DEEPINFRA_BASE_URL` and `DEEPINFRA_REASONING_EFFORT` (default `none`) |
+| 2 | `ClaudeProvider` 小改：可從外面傳入 client 和 max_tokens、新增 `request_options()`、錯誤訊息改用 `display_name`；Claude 的行為不變 | Small changes to `ClaudeProvider`: it accepts a client and max_tokens from outside, gains `request_options()`, and names itself through `display_name` in errors; Claude behaves exactly as before |
+| 3 | `config.py` 加 `LLMProviderName.DEEPINFRA`，`factory.py` 依設定建立它；前端的 `llm_provider` 型別加上 `"deepinfra"` | Add `LLMProviderName.DEEPINFRA` to `config.py` and build it in `factory.py`; add `"deepinfra"` to the frontend's `llm_provider` type |
+| 4 | 測試：DeepInfra 五個、Claude 一個，全部用假的 client | Tests: five for DeepInfra and one for Claude, all with a fake client |
+| 5 | 版本表 `week-10-versions.md` 插入 R1–R8 | Add R1–R8 to the version table in `week-10-versions.md` |
+| 驗證 Check | 後端測試全過、前端 lint 乾淨；不打 API | Backend tests pass and the frontend lint is clean; no API calls |
+
+#### R1b 實測 / Live Checks（< $0.1，⚠）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 前置 Before | 你把 DeepInfra 的 key 貼進 `.env` 的 `DEEPINFRA_API_KEY` | You put the DeepInfra key into `DEEPINFRA_API_KEY` in `.env` |
+| 1 | 寫一支小探測腳本，用 Flash 每項打一兩次：強制指定工具、快取（同一前綴連打兩次，看第二次有沒有快取讀取）、關推理有沒有效、開推理時能不能強制指定工具、多輪工具呼叫（Week 10 的 agent 要用） | Write a small probe script that calls Flash once or twice per question: forced tool calls; caching (the same prefix twice, checking the second call for cache reads); whether reasoning turns off; whether a forced tool call works with reasoning on; multi-turn tool use, which Week 10's agent needs |
+| 2 | 依結果調整 provider，例如推理開關改用 Claude 格式的 `thinking`，或拿掉不支援的快取標記 | Adjust the provider to the results, for example switching the reasoning control to Claude's `thinking` field or dropping unsupported cache markers |
+| 3 | 查 Ask 按鈕（D6）：用 Sonnet 5 重現 `stop_reason='end_turn'` 的錯誤，找出原因並修好 | Fix the Ask button (D6): reproduce the `stop_reason='end_turn'` error on Sonnet 5, find the cause and fix it |
+| 4 | 實測結果和實際花費寫回這份文件 | Record the results and the actual spend in this document |
+| 註 Note | 強制指定工具不能用（或開推理時不能用），「自動呼叫工具＋檢查＋重試」的備案另切一版 R1c | If forced tool calls do not work, or not with reasoning on, the "auto tool + check + retry" fallback gets its own version, R1c |
+
+#### R2 防混用檢查 / The Mixing Guard（$0）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 新增執行模式設定 `LLM_RUN_MODE`：`dev`（預設）或 `final` | Add a run-mode setting, `LLM_RUN_MODE`: `dev` (the default) or `final` |
+| 2 | 建立模型連線時檢查：`dev` 只能連 `ai_radar_dev`；`final` 只能用允許清單上的模型（Sonnet 5、Flash-1017）；mock 不受限 | Check when the model connection is created: `dev` may connect only to `ai_radar_dev`; `final` may use only the allow-listed models (Sonnet 5, Flash-1017); mock is exempt |
+| 3 | 擋下時，錯誤訊息寫清楚原因和改法 | When a run is refused, the error says why and how to fix it |
+| 4 | 從 `ai_radar` 複製出 `ai_radar_dev`（建資料庫前先問你） | Copy `ai_radar` into `ai_radar_dev`, asking you before creating it |
+| 5 | 測試：每種組合都正確放行或擋下 | Tests: every combination is allowed or refused correctly |
+
+#### R3 重建中文分段 / Rebuild the Chinese Segments（≈ $1，⚠）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 先備份 `ai_radar` | Back up `ai_radar` first |
+| 2 | id 6 換成 `2493.txt` 的全文，id 不變 | Replace id 6 with the full text of `2493.txt`, keeping the id |
+| 3 | 加入資料庫還沒有的 8 份文件 | Add the 8 documents the database does not have yet |
+| 4 | 用 Sonnet 5 重新分段有英文的 26 份；只分段、不抽取 | Re-segment the 26 documents that have English, on Sonnet 5; segmentation only, no extraction |
+| 5 | 對齊評估案例（golden 20 個、held-out 21 個）；跟新分段對不上的，程式擋下，逐筆對齊並寫明原因 | Re-align the test cases (20 golden, 21 held-out); any that no longer match a segment are stopped and aligned one by one, with the reason recorded |
+| 6 | 舊的 5 個 legacy 案例不搬：id 2 沒有英文，id 6 換成了全文 | The 5 legacy cases are not carried over: id 2 has no English, and id 6 becomes the full text |
+| 驗證 Check | 26 份都有分段，41 個案例都對上一段 | All 26 documents are segmented and all 41 cases match a segment |
+
+#### R5 英文資料庫 / The English Database（$0）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 從 `ai_radar` 複製出 `ai_radar_en`（建資料庫前先問你） | Copy `ai_radar` into `ai_radar_en`, asking you before creating it |
+| 2 | 功率元件那份英文的第 56 行拆回兩行，確認 26 份都逐行對齊 | Split line 56 of the power-semiconductor English back into two lines and confirm that all 26 files align line by line |
+| 3 | 新腳本 `import_translated_corpus.py`：26 份英文全文換進對應的 id，語言標成英文；沒有英文的 id 2、7 移除 | New script `import_translated_corpus.py`: put each English text under its Chinese original's id and mark it as English; remove ids 2 and 7, which have no English |
+| 4 | 照行號把分段搬到英文：重算每段的起訖位置和開頭摘句，公司對應沿用 | Carry the segments over by line number: recompute each segment's offsets and anchor, keeping its company mapping |
+| 5 | 評估案例的段落原文換成英文，標註欄位（公司、節點、類型、情緒等）原樣沿用 | Replace each test case's segment text with the English, keeping the labelled fields (company, node, type, sentiment and so on) as they are |
+| 6 | `ai_radar_dev` 改從 `ai_radar_en` 重新複製（先問你） | Re-copy `ai_radar_dev` from `ai_radar_en`, asking you first |
+| 驗證 Check | 每份的段數跟中文一樣；抽查幾段中英對照；41 個案例都對上英文段落 | Each document has as many segments as in Chinese; a few segments are spot-checked against the Chinese; all 41 cases match an English segment |
+
+#### R6 英文 prompt / English Prompts（< $1，⚠）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 抽取 prompt 出英文版 v1.9-en：規則逐條翻譯、不增不減；摘要改寫英文；中文的標題提示換成英文對應 | English extraction prompt v1.9-en: rules translated one for one, nothing added or dropped; summaries in English; the Chinese title cues replaced by English equivalents |
+| 2 | Week 10 判斷 thesis 的 prompt（`map_thesis_impact`）也出英文版 | The Week 10 thesis-judging prompt (`map_thesis_impact`) gets an English version too |
+| 3 | 兩個都登記成新的 prompt 版本 | Register both as new prompt versions |
+| 4 | 在 `ai_radar_dev` 用 Flash 試跑幾段，檢查格式和輸出語言 | Try a few segments on Flash in `ai_radar_dev`, checking the format and the output language |
+| 註 Note | 分段和 Ask 的 prompt 本來就是英文，不用改 | The segmentation and Ask prompts are already in English and stay as they are |
+
+#### R4 英文比較三組 / Comparing Three Setups in English（≈ $1–4，⚠）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 抽取腳本加「只跑標註段落」的選項 | Give the extraction script an option to run only the labelled segments |
+| 2 | 在 `ai_radar_dev`，三組各把 41 段跑 3 次：Sonnet 5、Flash 不開推理、Flash 開推理 | In `ai_radar_dev`, run the 41 segments three times on each setup: Sonnet 5, Flash with reasoning off, Flash with reasoning on |
+| 3 | 用 `score_golden_cases.py`、`score_holdout.py` 算 precision 和 recall，另外算失敗率、token 數和實際花費 | Score precision and recall with `score_golden_cases.py` and `score_holdout.py`, and count failures, tokens and actual spend |
+| 4 | 三組並排成一張表給你決定 D4，結果寫回這份文件 | Put the three side by side in one table for you to settle D4, and record the outcome here |
+| 5 | 英文結果跟標註對不上的地方，逐筆查是不是譯文的問題 | Wherever English results disagree with the labels, check each case for a translation problem |
+
+#### R7 英文完整抽取 / Full English Extraction（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14，⚠）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 先用 D4 選的模型跑一兩份，量出實際花費，再問你 | Run one or two documents on the model chosen in D4 to measure the real cost, then ask you |
+| 2 | 在 `ai_radar_en` 用 `final` 模式跑完 26 份 | Run all 26 documents in `ai_radar_en` in `final` mode |
+| 3 | 失敗的段落重跑，確認每份都有成功的抽取 | Re-run failed segments and confirm that every document has a successful extraction |
+| 4 | 跑評估腳本，算出寫進報告的正式數字 | Run the scoring scripts for the figures that go into the report |
+| 5 | 在畫面上看一遍：signal 清單和首頁數字都換成英文的新結果 | Check the screens: the signal lists and the home-page counts show the new English results |
+
+#### R8 英文重做檢索 / Rebuild English Retrieval（$0，免費額度 free tier）
+
+| # | 工作項目 | Work item |
+|---|---|---|
+| 1 | 刪掉英文資料庫裡舊的中文 chunk，26 份英文重新切 chunk、算 embedding | Delete the old Chinese chunks from the English database, then re-chunk the 26 English documents and compute their embeddings |
+| 2 | 用英文在 Ask 問一兩題，確認引用的來源正確 | Ask one or two questions in English and confirm the citations point at the right sources |
+| 3 | 回到 10.02 | Return to 10.02 |
+
+## 8. 費用 / Cost
+
+R 階段總共約 $2–9（R7 用 Flash）或 $6–20（R7 用 Sonnet 5），差別全在 R7。Week 10 原本估計開發期要 $30–60；Week 10
+改用 Flash 後，開發和正式跑都降到兩成以下，通常不到一成。每次花錢前都會先小量實測，以實測金額為準。
+
+The R stage costs about $2–9 in total if R7 uses Flash, or $6–20 if it uses Sonnet 5; the whole difference is R7.
+Week 10's development was estimated at $30–60; with Week 10 on Flash, both its development and its final runs fall
+below a fifth of that, usually below a tenth. Before each paid step, a small measured run sets the actual figure.
+
+## 9. 主要風險 / Main Risks
+
+| 中文 | English |
+|---|---|
+| DeepInfra 若不支援強制指定工具，就改成讓模型自己選、程式檢查、沒用就重試。 | If DeepInfra does not support forced tool calls, let the model choose, check that it used the tool, and retry if not. |
+| 快取沒生效或 Flash 的推理關不掉：費用約變三倍，仍只有 Sonnet 5 的一到兩成，照用；Flash 完全跑不通才退回 Sonnet 5。 | If caching fails or Flash's reasoning cannot be turned off, costs rise about threefold, still a tenth to a fifth of Sonnet 5's, so Flash stays; only if Flash cannot work at all does the work fall back to Sonnet 5. |
+| 重新分段若跟 9.7 不同、評估案例對不上，程式會擋下，逐筆處理並寫明原因。 | If the new segmentation differs from 9.7 and test cases no longer line up, the program stops, and each case is handled with its reason recorded. |
+| 少了雙語比較，還沒發現的翻譯錯誤比較難看到：R4 和評估案例裡英文結果跟標註對不上的地方，逐筆回頭查譯文，照既有規則修正。 | Without the bilingual comparison, translation errors not yet found are harder to spot: wherever English results disagree with the labels in R4 or the test cases, the translation is checked and fixed under the existing rules. |
+| 譯文不能進 git：語料資料夾已被 git 忽略，但 `work/` 還沒有，每次 commit 前檢查。 | The translation must never be committed: the corpus folder is git-ignored, but `work/` is not, so it is checked before every commit. |
+
+## 10. 開工前你要做的事 / What You Need to Do First
+
+在 R1b 之前：註冊 DeepInfra，綁卡或預付 $5（夠整個 R 階段用），建立一把 API key，自己貼進 `.env` 的
+`DEEPINFRA_API_KEY`。請不要把 key 貼在對話裡。
+
+Before R1b: sign up for DeepInfra, add a card or prepay $5 (enough for the whole R stage), create an API key, and paste
+it yourself into `DEEPINFRA_API_KEY` in `.env`. Please do not paste the key into the chat.
+
+---
+
+## 參考：實作細節（可不讀）/ Reference: Implementation Details (Optional)
+
+| 項目 Item | 內容 Details |
+|---|---|
+| DeepInfra 入口 Endpoints | `https://api.deepinfra.com/anthropic`（主要 primary）；`https://api.deepinfra.com/v1/openai`（退路 fallback） |
+| 模型 Models | `deepseek-ai/DeepSeek-V4.1-Flash-1017`（開發軌、Week 10 development track, Week 10）、`claude-sonnet-5`（R3 分段、R7 的選項 R3 segmentation, R7 option） |
+| 價格 Prices（每百萬 token per 1M tokens：輸入 in／快取 cached／輸出 out） | V4.1-Flash 0.098 / 0.003 / 0.294（折扣價 discounted；原價 list 0.20 / 0.006 / 0.60）；Sonnet 5 2 / – / 10 |
+| 每次呼叫估算 Per-call estimate | 依 9.7 估算 estimated from 9.7：快取前綴 cached prefix 5K＋新輸入 new input 0.8K＋輸出 output 0.6K token；每 1000 次 per 1,000 calls：Sonnet 5 ≈ $8.6，Flash ≈ $0.27–0.55 |
+| 推理開關 Reasoning switch | DeepInfra 用 `reasoning_effort` 控制，說明頁只列 V4-Pro-0813、V4-Flash-0731；1017 版在 R1b 實測 set with `reasoning_effort`; the docs list only those two, so 1017 is tested in R1b |
+| 新設定 New settings | `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 default：Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_REASONING_EFFORT`（預設 default：`none`）、`LLM_RUN_MODE`（`dev` 預設 default／`final`） |
+| 新程式 New code | `DeepInfraProvider`（繼承 subclasses `ClaudeProvider`）、R1b 探測腳本 probe script、`import_translated_corpus.py`、抽取腳本只跑標註段落的選項 extraction option for labelled segments only |
+| 資料庫 Databases | `ai_radar`（中文，只做分段和評估案例 Chinese, segments and test cases only；R3 後 28 份 docs）、`ai_radar_en`（英文，正式使用 English, the working database；26 份 docs）、`ai_radar_dev`（開發軌用的複本 copy for development runs） |
+| 評估案例 Test cases | golden 20 個在 id 20–24；held-out 21 個在 id 8–19，標註表 worksheet：`outputs/review/holdout-worksheet.md` |
+| 9.7 基準 9.7 baseline | 370 段 segments、654 筆 signals；完整抽取 full extraction ≈ $3–10（Sonnet 5） |
+| 譯文修正 Translation fixes | 兩批共 95 行 95 lines in two passes；備份 backups：`outputs/backups/` |
+| 要拆的行 Line to split | 功率元件 power semiconductors：英文第 56 行 = 中文第 56–57 行 English line 56 = Chinese lines 56–57 |
+| 價格查詢 Prices checked | 2026-12-12；每次花錢前重查 re-check before each paid step |
+
+來源 Sources：
+
+- DeepInfra：<https://deepinfra.com/pricing>、<https://docs.deepinfra.com/integrations/anthropic.md>、
+  <https://docs.deepinfra.com/chat/tool-calling.md>、<https://docs.deepinfra.com/chat/reasoning.md>、
+  <https://docs.deepinfra.com/account/data-privacy.md>、<https://docs.deepinfra.com/account/signing-in.md>
+- 公開評測 Public benchmarks：<https://arena.ai/leaderboard/agent/tool-efficiency>、
+  <https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017>、<https://artificialanalysis.ai/models/deepseek-v4-pro>
+- DeepSeek 官方 official：<https://api-docs.deepseek.com/quick_start/pricing>
+- Claude：<https://platform.claude.com/docs/en/about-claude/models/overview>
