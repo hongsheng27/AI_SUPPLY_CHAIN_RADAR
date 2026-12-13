@@ -23,7 +23,7 @@ from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.services.entity_resolution import CompanyResolver
 
-DEFAULT_SEGMENTATION_VERSION = "v1"
+DEFAULT_SEGMENTATION_VERSION = "v2"
 
 
 class SegmentationError(RuntimeError):

@@ -16,6 +16,9 @@ from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
+from backend.app.services.document_segmentation_service import (
+    DEFAULT_SEGMENTATION_VERSION,
+)
 
 
 def register_extraction_template(db: Session) -> PromptVersion:
@@ -36,7 +39,7 @@ def register_extraction_template(db: Session) -> PromptVersion:
 def add_whole_document_segments(
     db: Session,
     *,
-    segmentation_version: str = "v1",
+    segmentation_version: str = DEFAULT_SEGMENTATION_VERSION,
 ) -> int:
     """Give every source document one segment covering all of its text."""
 

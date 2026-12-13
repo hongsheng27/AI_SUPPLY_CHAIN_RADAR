@@ -121,12 +121,12 @@ Only two models remain: Sonnet 5 and Flash. The development track and Week 10 bo
 features (Ask, and Week 10's decomposition and mapping), users can pick either model; the default is Flash. R3's
 re-segmentation runs once on Sonnet 5, as before, and then stays fixed.
 
-語料的完整抽取（R7）用哪個模型還沒定（D4）。R4 用 41 段人工標註的英文段落比較三組：Sonnet 5、Flash 不開推理、
-Flash 開推理，各跑 3 次。我把三組的 precision、recall 和失敗率並排給你看，由你決定，不事先訂門檻。
+語料的完整抽取（R7）用哪個模型還沒定（D4）。R4 用 30 段人工標註的英文段落比較三組：Sonnet 5、Flash 不開推理、
+Flash 開推理，各跑 3 次。我把三組的 recall、precision、失敗率、成本和延遲並排給你看，由你決定，不事先訂門檻。
 
-Which model runs the full corpus extraction (R7) is still open (D4). R4 compares three setups on the 41 hand-labelled
+Which model runs the full corpus extraction (R7) is still open (D4). R4 compares three setups on the 30 hand-labelled
 English segments, three runs each: Sonnet 5, Flash with reasoning off, and Flash with reasoning on. I put their
-precision, recall and failure rates side by side, and you decide; no threshold is set in advance.
+recall, precision, failure rates, cost and latency side by side, and you decide; no threshold is set in advance.
 
 ## 5. 英文語料重建 / Rebuilding with the English Corpus
 
@@ -161,6 +161,22 @@ power-semiconductor file, where the English merged two lines of one table cell; 
 The extraction prompt needs an English version (v1.9-en), translated rule for rule with nothing added or dropped, and
 with summaries written in English. The prompt Week 10 uses to judge theses is also in Chinese today; Week 10 runs in
 English (D5), so it needs an English version too.
+
+### 評估做到什麼程度 / How Far the Evaluation Goes
+
+2026-12-13 定案：R 階段不加新的評估機制，對外只報業界通用的幾個數字，而且換成英文系統的量測值。對外報告的是：訊號層級
+的 recall 和 precision（只比公司、節點、類型三欄，golden 和 held-out 合成一組算）、9 段無訊號段落上的 false
+positive、grounding 擋下幾筆、跑完整語料的成本和延遲中位數。7 欄位 exact match、證據等級等三個主觀欄位、bootstrap
+區間、dev／test 的切法，留作面試追問時的素材，不當主打數字。不做 LLM-as-judge：輸出是結構化欄位，程式比對才是標準
+做法。寫數字的規則：寫出樣本數，小樣本用「幾筆中幾筆」；一組資料只用來做一次決定；限制先自己講。
+
+Decided 2026-12-13: the R stage adds no new evaluation machinery; externally it reports only a few industry-standard
+figures, re-measured on the English system. Reported: signal-level recall and precision (company, node and type only,
+golden and held-out combined), false positives on the 9 no-signal segments, grounding rejections, and the cost and
+median latency of a full corpus run. Seven-field exact match, the three subjective annotation fields, bootstrap
+intervals and the dev/test split stay as interview material, not headline figures. No LLM-as-judge: the outputs are
+structured fields, where deterministic matching is the standard. Rules for every figure: state the sample size, use
+counts ("33 of 38") at small n, let one dataset make one decision, and state the limits first.
 
 ### 不做雙語比較 / No Bilingual Comparison
 
@@ -268,7 +284,7 @@ English segments, so it now comes after R5 and R6. After R8, work returns to 10.
 | R3 | 重建中文分段：換掉 id 6、加入 8 份新文件、用 Sonnet 5 重新分段、對齊評估案例；不抽取 | Rebuild the Chinese segments: replace id 6, add 8 new documents, re-segment on Sonnet 5, re-align the test cases; no extraction | ≈ $1 |
 | R5 | 建英文資料庫，匯入 26 份，搬分段和評估案例 | Build the English database, import 26 documents, carry over segments and test cases | $0 |
 | R6 | 英文抽取 prompt（用 Flash 試） | English extraction prompt (tried on Flash) | < $1 |
-| R4 | 用英文比較三組（Sonnet 5、Flash 不開推理、Flash 開推理），只跑 41 個人工標註的段落，各跑 3 次；跑完你決定 D4 | Compare three setups in English (Sonnet 5, Flash with reasoning off, Flash with reasoning on) on the 41 hand-labelled segments, three runs each; you then settle D4 | ≈ $1–4 |
+| R4 | 用英文比較三組（Sonnet 5、Flash 不開推理、Flash 開推理），只跑 30 個人工標註的段落，各跑 3 次；跑完你決定 D4 | Compare three setups in English (Sonnet 5, Flash with reasoning off, Flash with reasoning on) on the 30 hand-labelled segments, three runs each; you then settle D4 | ≈ $1–4 |
 | R7 | 英文完整抽取，模型照 D4 | Full English extraction on the model chosen in D4 | Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14 |
 | R8 | 英文重做檢索 | Rebuild English retrieval | $0（免費額度 free tier） |
 
@@ -324,7 +340,8 @@ The work items below follow the order in which the versions run. Each version st
 | 4 | 用 Sonnet 5 重新分段有英文的 26 份；只分段、不抽取 | Re-segment the 26 documents that have English, on Sonnet 5; segmentation only, no extraction |
 | 5 | 對齊評估案例（golden 20 個、held-out 21 個）；跟新分段對不上的，程式擋下，逐筆對齊並寫明原因 | Re-align the test cases (20 golden, 21 held-out); any that no longer match a segment are stopped and aligned one by one, with the reason recorded |
 | 6 | 舊的 5 個 legacy 案例不搬：id 2 沒有英文，id 6 換成了全文 | The 5 legacy cases are not carried over: id 2 has no English, and id 6 becomes the full text |
-| 驗證 Check | 26 份都有分段，41 個案例都對上一段 | All 26 documents are segmented and all 41 cases match a segment |
+| 驗證 Check | 26 份都有分段，30 個標註段落都剛好對上一段 | All 26 documents are segmented and all 30 labelled segments match exactly one segment |
+| 結果 Result | 完成 2026-12-13，實際 $0.58。26 份用 Sonnet 5 分成 557 段（版本 `v2`），每段都從行首開始。golden 的 9 段原本就對齊；held-out 有 3 段要調整（d12 合併 1 段，d16、d19 各切出 1 段），紀錄在 `outputs/r3/`。第 16 份原文把開頭 8,609 字整段重複了一次，你決定刪掉重複的部分，資料庫裡的副本從 17,294 字剩 8,685 字，再重新分段。held-out 的 S17 標註「矽品」對不到公司，你決定加別名 矽品 → ASE（英文的 SPIL 也一起加）。golden 的 dev／test 分組照標註表補回（9.5 的 dump 全標成 dev）。結果：golden 20 個、held-out 17 個案例加 9 段無訊號，全部剛好對上一段（held-out 原本 18 個，S17 兩筆因別名變成同一家公司，合成一個）。已知限制：有 39 段在 30 字以下，多是圖表標題，也有和內容分開的小節標題；都不在評估集裡，決定不修 | Done 2026-12-13 for $0.58. Sonnet 5 split the 26 documents into 557 segments (version `v2`), each starting a line. The 9 golden paragraphs already lined up; 3 held-out segments needed adjusting (one merged in d12, one cut out in each of d16 and d19), logged in `outputs/r3/`. Document 16 repeated its first 8,609 characters; at your decision the repeat was cut, taking the database copy from 17,294 to 8,685 characters, and it was re-segmented. Held-out S17 named 矽品, which resolved to no company; at your decision the alias 矽品 → ASE was added, with the English SPIL alongside. The golden dev/test split was restored from the label set, since the 9.5 dump had marked every case dev. Result: 20 golden cases, 17 held-out cases and 9 no-signal segments, each exactly one segment (held-out had 18; S17's two labels became one company through the alias and were merged). Known limitation: 39 segments are 30 characters or shorter, mostly figure captions but also section headings split from their text; none is in the evaluation set, so they are left as they are |
 
 #### R5 英文資料庫 / The English Database（$0）
 
@@ -336,7 +353,8 @@ The work items below follow the order in which the versions run. Each version st
 | 4 | 照行號把分段搬到英文：重算每段的起訖位置和開頭摘句，公司對應沿用 | Carry the segments over by line number: recompute each segment's offsets and anchor, keeping its company mapping |
 | 5 | 評估案例的段落原文換成英文，標註欄位（公司、節點、類型、情緒等）原樣沿用 | Replace each test case's segment text with the English, keeping the labelled fields (company, node, type, sentiment and so on) as they are |
 | 6 | `ai_radar_dev` 改從 `ai_radar_en` 重新複製（先問你） | Re-copy `ai_radar_dev` from `ai_radar_en`, asking you first |
-| 驗證 Check | 每份的段數跟中文一樣；抽查幾段中英對照；41 個案例都對上英文段落 | Each document has as many segments as in Chinese; a few segments are spot-checked against the Chinese; all 41 cases match an English segment |
+| 註 Note | 第 16 份的英文也要在同一處截斷：中文從第 236 行中間開始重複，英文第 236 行同樣是前一句的結尾接上全文第一行，切在第一行重新出現的地方 | Document 16's English must be cut at the same place: the Chinese repeat starts mid-way through line 236, and English line 236 likewise ends one sentence and then restarts the first line, so the cut goes where the first line reappears |
+| 驗證 Check | 每份的段數跟中文一樣；抽查幾段中英對照；30 個標註段落（golden 9 段、held-out 21 段）都對上英文段落 | Each document has as many segments as in Chinese; a few segments are spot-checked against the Chinese; all 30 labelled segments (9 golden, 21 held-out) match an English segment |
 
 #### R6 英文 prompt / English Prompts（< $1，⚠）
 
@@ -353,10 +371,12 @@ The work items below follow the order in which the versions run. Each version st
 | # | 工作項目 | Work item |
 |---|---|---|
 | 1 | 抽取腳本加「只跑標註段落」的選項 | Give the extraction script an option to run only the labelled segments |
-| 2 | 在 `ai_radar_dev`，三組各把 41 段跑 3 次：Sonnet 5、Flash 不開推理、Flash 開推理（用 `DEEPINFRA_THINKING_BUDGET` 打開，預算跑前先跟你確認） | In `ai_radar_dev`, run the 41 segments three times on each setup: Sonnet 5, Flash with reasoning off, Flash with reasoning on (set with `DEEPINFRA_THINKING_BUDGET`, its budget agreed with you before the run) |
-| 3 | 用 `score_golden_cases.py`、`score_holdout.py` 算 precision 和 recall，另外算失敗率、token 數和實際花費 | Score precision and recall with `score_golden_cases.py` and `score_holdout.py`, and count failures, tokens and actual spend |
+| 1b | 評分腳本改讀 `v2`：`score_golden_cases.py`、`score_holdout.py` 寫死了 `"v1"`；`score_holdout.py` 還用 9.x 的段落編號（`select_holdout_segments.py`）找 held-out 的 21 段，要改成用標註表的原文找。R3 沒改，因為只改版本名稱會讓它對到錯的段落 | Point the scoring scripts at `v2`: `score_golden_cases.py` and `score_holdout.py` hard-code `"v1"`, and `score_holdout.py` finds the 21 held-out segments by 9.x numbers (`select_holdout_segments.py`); it must find them by the worksheet's text instead. R3 left them alone, because changing only the version name would match the wrong segments |
+| 2 | 在 `ai_radar_dev`，三組各把 30 段跑 3 次，每次呼叫都計時：Sonnet 5、Flash 不開推理、Flash 開推理（用 `DEEPINFRA_THINKING_BUDGET` 打開，預算跑前先跟你確認） | In `ai_radar_dev`, run the 30 segments three times on each setup, timing every call: Sonnet 5, Flash with reasoning off, Flash with reasoning on (set with `DEEPINFRA_THINKING_BUDGET`, its budget agreed with you before the run) |
+| 3 | 用整組標註資料（golden 20 個、held-out 17 個案例加 9 段無訊號）算一次，不分 dev／test：recall、precision、無訊號段落的 false positive、失敗次數、成本、延遲中位數；3 次的波動寫成最小值到最大值，比對只看公司、節點、類型 | Score the whole labelled set once (20 golden and 17 held-out cases plus 9 no-signal segments), with no dev/test split: recall, precision, false positives on no-signal segments, failures, cost and median latency; the spread of the three runs as a min–max range, matching on company, node and type only |
 | 4 | 三組並排成一張表給你決定 D4，結果寫回這份文件 | Put the three side by side in one table for you to settle D4, and record the outcome here |
 | 5 | 英文結果跟標註對不上的地方，逐筆查是不是譯文的問題 | Wherever English results disagree with the labels, check each case for a translation problem |
+| 註 Note | 這組資料用來選模型後，就不再拿它調 prompt | Once this set has chosen the model, it is not used to tune prompts |
 
 #### R7 英文完整抽取 / Full English Extraction（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14，⚠）
 
@@ -365,7 +385,7 @@ The work items below follow the order in which the versions run. Each version st
 | 1 | 先用 D4 選的模型跑一兩份，量出實際花費，再問你 | Run one or two documents on the model chosen in D4 to measure the real cost, then ask you |
 | 2 | 在 `ai_radar_en` 用 `final` 模式跑完 26 份 | Run all 26 documents in `ai_radar_en` in `final` mode |
 | 3 | 失敗的段落重跑，確認每份都有成功的抽取 | Re-run failed segments and confirm that every document has a successful extraction |
-| 4 | 跑評估腳本，算出寫進報告的正式數字 | Run the scoring scripts for the figures that go into the report |
+| 4 | 跑評估腳本，算出寫進報告的正式數字；履歷第 1 條要的是「26 份報告 → 幾筆訊號、grounding 擋下幾筆」 | Run the scoring scripts for the figures that go into the report; resume bullet 1 needs "26 reports → N signals, M rejected by grounding" |
 | 5 | 在畫面上看一遍：signal 清單和首頁數字都換成英文的新結果 | Check the screens: the signal lists and the home-page counts show the new English results |
 
 #### R8 英文重做檢索 / Rebuild English Retrieval（$0，免費額度 free tier）
@@ -374,6 +394,7 @@ The work items below follow the order in which the versions run. Each version st
 |---|---|---|
 | 1 | 刪掉英文資料庫裡舊的中文 chunk，26 份英文重新切 chunk、算 embedding | Delete the old Chinese chunks from the English database, then re-chunk the 26 English documents and compute their embeddings |
 | 2 | 用英文在 Ask 問一兩題，確認引用的來源正確 | Ask one or two questions in English and confirm the citations point at the right sources |
+| 2b | 到時決定：履歷第 2 條的 recall@5 67%→77% 量的是中文語料，換成英文後就不再描述產品。建議把 30 題 held-out 問題翻成英文（正確答案是文件編號，可直接沿用），同樣兩組設定重量一次（免費額度） | Decide here: resume bullet 2's recall@5 67%→77% was measured on the Chinese corpus and stops describing the product once it is English. Suggested: translate the 30 held-out questions (their answers are document ids, which carry over) and measure the same two configurations once more, on the free tier |
 | 3 | 回到 10.02 | Return to 10.02 |
 
 ## 8. 費用 / Cost
@@ -417,8 +438,12 @@ it yourself into `DEEPINFRA_API_KEY` in `.env`. Please do not paste the key into
 | 新設定 New settings | `DEEPINFRA_API_KEY`、`DEEPINFRA_MODEL`（預設 default：Flash-1017）、`DEEPINFRA_BASE_URL`、`DEEPINFRA_THINKING_BUDGET`（預設 default：0，不開推理 reasoning off；必須小於 must be below max_tokens 16384）、`LLM_RUN_MODE`（`dev` 預設 default／`final`） |
 | 新程式 New code | `DeepInfraProvider`（繼承 subclasses `ClaudeProvider`）、R1b 探測腳本 probe script、`import_translated_corpus.py`、抽取腳本只跑標註段落的選項 extraction option for labelled segments only |
 | 資料庫 Databases | `ai_radar`（中文，只做分段和評估案例 Chinese, segments and test cases only；R3 後 28 份 docs）、`ai_radar_en`（英文，正式使用 English, the working database；26 份 docs）、`ai_radar_dev`（開發軌用的複本 copy for development runs） |
-| 評估案例 Test cases | golden 20 個在 id 20–24；held-out 21 個在 id 8–19，標註表 worksheet：`outputs/review/holdout-worksheet.md` |
+| 評估案例 Test cases | golden 20 個（dev 10、test 10）在 id 20–24；held-out 21 段在 id 8–19：17 個案例在 12 段（S17 的日月光和矽品都對到 ASE，合成一個），另 9 段無訊號；標註表 worksheet：`outputs/review/holdout-worksheet.md` golden 20 cases (10 dev, 10 test) in ids 20–24; held-out 21 segments in ids 8–19: 17 cases over 12 segments (S17's 日月光 and 矽品 both resolve to ASE and became one case) plus 9 no-signal segments |
 | 9.7 基準 9.7 baseline | 370 段 segments、654 筆 signals；完整抽取 full extraction ≈ $3–10（Sonnet 5） |
+| R3 分段 R3 segments | `v2`：26 份 documents、557 段 segments，全部 Sonnet 5；第 16 份截斷後 30 段 d16 after the cut: 30 segments；id 2、7 不分段 not segmented。新文件 new documents：id 25–32 |
+| R3 花費 R3 spend | 26 次呼叫 calls：輸入 in 161,268／輸出 out 23,076 token，$0.5533；第 16 份重分段 d16 re-run：8,649／1,088，$0.0282；合計 total $0.58（免費的 token 計數先量過 measured first with the free token count：161,268） |
+| R3 紀錄 R3 records | 備份 backup：`outputs/backups/ai_radar-before-r3-20261213-210406Z.dump`；對齊紀錄 alignment log：`outputs/r3/segment-alignment-20261213-210929Z.json`（只有位置 offsets only）；腳本 scripts：`import_corpus_documents.py`、`align_labelled_segments.py` |
+| 抽取 prompt 未登記 Extraction prompt unrecorded | `register_prompt_version --check` 顯示目前的抽取 prompt 不在 `prompt_versions` 裡（DRIFT）；R6 出英文版時一併登記 shows the current extraction prompt is not in `prompt_versions` (DRIFT); R6 registers it along with the English version |
 | 譯文修正 Translation fixes | 兩批共 95 行 95 lines in two passes；備份 backups：`outputs/backups/` |
 | 要拆的行 Line to split | 功率元件 power semiconductors：英文第 56 行 = 中文第 56–57 行 English line 56 = Chinese lines 56–57 |
 | 價格查詢 Prices checked | 2026-12-12；每次花錢前重查 re-check before each paid step |

@@ -62,6 +62,23 @@ ALIASES = (
         source="ticker_verified",
         note="ticker 3711 is 日月光投控; the corpus shortens it to 日月光.",
     ),
+    # A subsidiary rather than another name for the same listing, so it has its
+    # own source. Without it a held-out label naming 矽品 resolves to nothing.
+    Alias(
+        alias="矽品",
+        company="ASE",
+        source="subsidiary",
+        note=(
+            "矽品精密 (SPIL) has been wholly owned by 日月光投控 (3711) since 2018, "
+            "when the holding company was formed; it is no longer listed."
+        ),
+    ),
+    Alias(
+        alias="SPIL",
+        company="ASE",
+        source="subsidiary",
+        note="The English translation's name for 矽品; see the entry above.",
+    ),
     Alias(
         alias="台達電",
         company="Delta",

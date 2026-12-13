@@ -46,10 +46,10 @@ R 階段（R1–R8）插在 10.01b 和 10.02 之間：接上 DeepInfra、改用�
 | R1 | 接上 DeepInfra：`DeepInfraProvider`、`ClaudeProvider` 可從外面傳入 client、設定與前端型別 | Provider | 換一家模型服務只要動哪幾處 | 完成 2026-12-12 |
 | R1b | ⚠ 實測 Flash：強制指定工具、快取、關推理、多輪工具；查 Ask 按鈕（< $0.1，實際約 $0.09） | Provider | 相容入口跟原廠 API 差在哪 | 完成 2026-12-12 |
 | R2 | 防混用檢查：`LLM_RUN_MODE`＋資料庫名稱＋模型白名單；建 `ai_radar_dev` | Provider | 怎麼在源頭擋住資料混用 | 完成 2026-12-13 |
-| R3 | ⚠ 重建中文分段：換掉 id 6、加 8 份新文件、用 Sonnet 5 重新分段、對齊評估案例（≈ $1） | Data | 分段變了評估案例怎麼跟著走 | — |
+| R3 | ⚠ 重建中文分段：換掉 id 6、加 8 份新文件、用 Sonnet 5 重新分段、對齊評估案例（≈ $1） | Data | 分段變了評估案例怎麼跟著走 | 完成 2026-12-13（實際 $0.58） |
 | R5 | 英文資料庫 `ai_radar_en`：匯入 26 份、搬分段和評估案例 | Data | 兩種語言怎麼共用一套編號 | — |
 | R6 | ⚠ 英文 prompt：抽取（v1.9-en）和判斷 thesis 的 `map_thesis_impact`，用 Flash 試（< $1） | AI | 翻譯 prompt 時哪些地方不能動 | — |
-| R4 | ⚠ 英文比較三組：Sonnet 5、Flash 關推理、Flash 開推理，41 段各跑 3 次；跑完定 D4（≈ $1–4） | Offline | 怎麼用數字選模型 | — |
+| R4 | ⚠ 英文比較三組：Sonnet 5、Flash 關推理、Flash 開推理，30 段各跑 3 次；跑完定 D4（≈ $1–4） | Offline | 怎麼用數字選模型 | — |
 | R7 | ⚠ 英文完整抽取，模型照 D4（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14） | Offline | 整批抽取真實的成本與失敗率 | — |
 | R8 | 英文重做檢索（免費額度） | Offline | 換語言後檢索要重做哪些 | — |
 | 10.02 | 拆解的輸出格式、tool schema、mock 固定輸出 | Schema | 為什麼資料結構本身就是護欄 | — |
