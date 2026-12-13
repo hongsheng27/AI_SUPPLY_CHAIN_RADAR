@@ -528,11 +528,19 @@ def test_extract_all_rejects_invalid_requested_source_ids(
     client: TestClient,
     source_ids: list[int],
 ) -> None:
-    response = client.post(
-        "/sources/extract-all",
-        headers={"X-Confirm-Provider-Action": "true"},
-        json={"source_ids": source_ids},
+    # The provider is not what is under test, and the real one depends on .env.
+    app.dependency_overrides[get_llm_provider] = (
+        lambda: EmptyExtractionProvider()
     )
+
+    try:
+        response = client.post(
+            "/sources/extract-all",
+            headers={"X-Confirm-Provider-Action": "true"},
+            json={"source_ids": source_ids},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
 
     assert response.status_code == 422
 

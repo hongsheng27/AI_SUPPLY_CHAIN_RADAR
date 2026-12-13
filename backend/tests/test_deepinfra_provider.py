@@ -222,6 +222,6 @@ def test_errors_name_deepinfra_rather_than_claude(
 def test_the_factory_builds_it_when_llm_provider_is_deepinfra(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    use_test_environment(monkeypatch, LLM_PROVIDER="deepinfra")
+    use_test_environment(monkeypatch, LLM_PROVIDER="deepinfra", LLM_RUN_MODE="final")
 
     assert isinstance(build_llm_provider(), DeepInfraProvider)

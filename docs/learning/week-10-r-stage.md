@@ -312,6 +312,7 @@ The work items below follow the order in which the versions run. Each version st
 | 3 | 擋下時，錯誤訊息寫清楚原因和改法 | When a run is refused, the error says why and how to fix it |
 | 4 | 從 `ai_radar` 複製出 `ai_radar_dev`（建資料庫前先問你） | Copy `ai_radar` into `ai_radar_dev`, asking you before creating it |
 | 5 | 測試：每種組合都正確放行或擋下 | Tests: every combination is allowed or refused correctly |
+| 結果 Result | 程式完成 2026-12-13，$0。檢查放在 `build_llm_provider()`，所有呼叫模型的地方都經過它；API 被擋時回 409，訊息寫明原因和改法。Ask 只讀不寫，所以不檢查。資料庫只讀名稱，密碼不會出現在錯誤訊息裡。新測試 23 個。`ai_radar_dev` 同日從 `ai_radar` 複製建立，遷移版本和各表筆數都跟來源一致 | Code done 2026-12-13 for $0. The check sits in `build_llm_provider()`, which every model call goes through; the API answers a refusal with 409 and a message that says why and how to fix it. Ask writes nothing, so it is not checked. Only the database name is read, so the password never reaches an error message. 23 new tests. `ai_radar_dev` was copied from `ai_radar` the same day; its migration version and row counts match the source |
 
 #### R3 重建中文分段 / Rebuild the Chinese Segments（≈ $1，⚠）
 

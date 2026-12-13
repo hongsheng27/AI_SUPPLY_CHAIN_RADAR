@@ -13,6 +13,11 @@ class EmbeddingProviderName(StrEnum):
     VOYAGE = "voyage"
 
 
+class LLMRunMode(StrEnum):
+    DEV = "dev"
+    FINAL = "final"
+
+
 class Settings:
     def __init__(self) -> None:
         self.llm_provider = LLMProviderName(
@@ -24,6 +29,7 @@ class Settings:
                 EmbeddingProviderName.MOCK,
             )
         )
+        self.llm_run_mode = LLMRunMode(os.environ.get("LLM_RUN_MODE", LLMRunMode.DEV))
 
 
 def get_settings() -> Settings:

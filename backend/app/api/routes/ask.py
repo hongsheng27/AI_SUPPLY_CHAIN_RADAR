@@ -7,7 +7,7 @@ from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
     get_embedding_provider,
-    get_llm_provider,
+    get_read_only_llm_provider,
     require_explicit_provider_action,
 )
 from backend.app.rag.embeddings import EmbeddingProvider
@@ -34,7 +34,7 @@ def ask_with_evidence(
     ],
     llm_provider: Annotated[
         LLMProvider,
-        Depends(get_llm_provider),
+        Depends(get_read_only_llm_provider),
     ],
 ) -> AskActionResponse:
     result = answer_question(

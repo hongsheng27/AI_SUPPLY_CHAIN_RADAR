@@ -8,7 +8,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.app.api.dependencies import get_db, get_llm_provider
+from backend.app.api.dependencies import (
+    get_db,
+    get_llm_provider,
+    get_read_only_llm_provider,
+)
 from backend.app.core.database import Base
 from backend.app.main import app
 from backend.app.models import (
@@ -599,7 +603,9 @@ def test_ask_has_no_page_load_get_and_validates_post(
         "backend.app.api.routes.ask.answer_question",
         fake_answer_question,
     )
-    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    app.dependency_overrides[get_read_only_llm_provider] = lambda: (
+        GroundedExtractionProvider()
+    )
     try:
         assert workspace_client.get("/ask").status_code == 405
         invalid = workspace_client.post(
@@ -617,7 +623,7 @@ def test_ask_has_no_page_load_get_and_validates_post(
             headers={"X-Confirm-Provider-Action": "true"},
         )
     finally:
-        app.dependency_overrides.pop(get_llm_provider, None)
+        app.dependency_overrides.pop(get_read_only_llm_provider, None)
 
     assert invalid.status_code == 422
     assert unconfirmed.status_code == 428
