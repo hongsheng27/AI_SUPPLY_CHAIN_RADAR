@@ -56,7 +56,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | R8 | 英文重做檢索（免費額度） | Offline | 換語言後檢索要重做哪些 | 完成 2026-12-14（$0）；205 塊英文 chunk；英文 held-out recall@5 0.643 → 0.664（n = 30，分不出雜訊）；Ask 引用編號已從根源修正（30 題編號完全正確 121/171 → 199/199，約 $0.09） |
 | 10.02 | 拆解的輸出格式、tool schema、mock 固定輸出 | Schema | 為什麼資料結構本身就是護欄 | 完成 2026-12-14；`ThesisDecompositionResult`（1–6 條假設、不接受多餘欄位）、`decompose_thesis` 工具（節點名稱列成 17 個名稱的 enum，型別仍是 `str | None`）、英文 mock 輸出；新增 12 個測試 |
 | 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊；假設和 prompt 都寫英文，judge 註冊 R6 翻好的英文 `map_thesis_impact` | AI | 產品最關鍵的一段 prompt 怎麼寫 | 完成 2026-12-14；英文拆解 prompt（3 組「弱 → 可檢驗」改寫加自我檢查；節點清單和工具的 enum 來自同一個常數），工具的 importance 只列 high、medium、low；judge prompt 改成模板，163 組輸入的輸出與舊版逐字相同；`ai_radar_en` 登記 `thesis_decomposition` v1 和 `thesis_impact` v1-en，`--check` 四項都對上；新增 12 個測試 |
-| 10.04 | 拆解服務：敘事 → 草稿假設、節點精確比對、重新拆解 | Service | 一次 forced tool 呼叫經過哪些關卡 | — |
+| 10.04 | 拆解服務：敘事 → 草稿假設、節點精確比對、重新拆解 | Service | 一次 forced tool 呼叫經過哪些關卡 | 完成 2026-12-14；`thesis_decomposition_service.py`：呼叫前檢查（draft、有敘事、沒有判斷），呼叫後鎖住 thesis 那一列再檢查一次；節點精確比對，對不到的存 null 並回傳名稱；thesis 節點由程式推導（出現最多 → importance 較高 → 先列出的）；只 flush，由呼叫端 commit；新增 16 個測試 |
 | 10.05 | 狀態機與寫入路由：建立、拆解、確認、封存 | API | 為什麼只有使用者能按確認 | — |
 | 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | — |
 | 10.07 | 前端：拆解確認畫面 | UI | 流程 A 用 mock 走完一遍 | — |
