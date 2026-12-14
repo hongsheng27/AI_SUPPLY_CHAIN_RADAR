@@ -36,6 +36,8 @@
 R 階段（R1–R8）插在 10.01b 和 10.02 之間：接上 DeepInfra、改用英文語料重建資料。細節在
 `week-10-r-stage.md`。表裡照實際執行順序排，所以 R4 排在 R5、R6 之後。
 
+R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 用 mock 開發，用不到這些資料修正。
+
 ### 階段一：確定性 baseline（約 4–5 天）
 
 | 版本 | 內容 | 層 | 讀完會懂 | 狀態 |
@@ -52,8 +54,8 @@ R 階段（R1–R8）插在 10.01b 和 10.02 之間：接上 DeepInfra、改用�
 | R4 | ⚠ 英文比較三組：Sonnet 5、Flash 關推理、Flash 開推理，30 段各跑 3 次；跑完定 D4（≈ $1–4） | Offline | 怎麼用數字選模型 | 完成 2026-12-14（實際約 $0.83）；D4 = Flash 開推理 |
 | R7 | ⚠ 英文完整抽取，模型照 D4（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14） | Offline | 整批抽取真實的成本與失敗率 | 完成 2026-12-14（Flash 開推理，上限約 $0.68）；26 份 → 1,052 訊號，grounding 擋下 5 |
 | R8 | 英文重做檢索（免費額度） | Offline | 換語言後檢索要重做哪些 | 完成 2026-12-14（$0）；205 塊英文 chunk；英文 held-out recall@5 0.643 → 0.664（n = 30，分不出雜訊）；Ask 引用編號已從根源修正（30 題編號完全正確 121/171 → 199/199，約 $0.09） |
-| 10.02 | 拆解的輸出格式、tool schema、mock 固定輸出 | Schema | 為什麼資料結構本身就是護欄 | — |
-| 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊 | AI | 產品最關鍵的一段 prompt 怎麼寫 | — |
+| 10.02 | 拆解的輸出格式、tool schema、mock 固定輸出 | Schema | 為什麼資料結構本身就是護欄 | 完成 2026-12-14；`ThesisDecompositionResult`（1–6 條假設、不接受多餘欄位）、`decompose_thesis` 工具（節點名稱列成 17 個名稱的 enum，型別仍是 `str | None`）、英文 mock 輸出；新增 12 個測試 |
+| 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊；假設和 prompt 都寫英文，judge 註冊 R6 翻好的英文 `map_thesis_impact` | AI | 產品最關鍵的一段 prompt 怎麼寫 | — |
 | 10.04 | 拆解服務：敘事 → 草稿假設、節點精確比對、重新拆解 | Service | 一次 forced tool 呼叫經過哪些關卡 | — |
 | 10.05 | 狀態機與寫入路由：建立、拆解、確認、封存 | API | 為什麼只有使用者能按確認 | — |
 | 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | — |
@@ -70,23 +72,24 @@ R 階段（R1–R8）插在 10.01b 和 10.02 之間：接上 DeepInfra、改用�
 | 10.17 | 前端：對應按鈕與分步進度 | UI | 前端迴圈怎麼驅動分步 API | — |
 | 10.18 | 前端：詳情頁（原文、五態、缺口說明、被排除筆數、本批變化、邊界說明） | UI | 使用者最後看到的畫面 | — |
 | 10.19 | 前端：run 紀錄 | UI | 歷次對應怎麼回頭查 | — |
-| 10.20 | ⚠ 真實跑一次：先 3 次量 output tokens，再跑全批 | Run | 真實的成本、快取、延遲 | — |
+| R9 | R 階段收尾：補「-KY」別名並重新對應公司；沒有公司也沒有節點的訊號排到列表最後；`ai_radar_en` 的 4 條中文 thesis 假設，屆時還用就翻成英文；重新複製 `ai_radar_dev`（建資料庫前先問）；`source_index_service.py` 預設要不要改成 2,000/250（待決定） | Data | R 階段留下的資料問題怎麼收 | — |
+| 10.20 | ⚠ 真實跑一次：先 3 次量 output tokens，再跑全批（Flash、1,052 筆英文訊號、`ai_radar_en` 用 final 模式；judge 開不開推理跑前定） | Run | 真實的成本、快取、延遲 | — |
 
 ### 階段二：量尺（約 1.5–2 天）
 
 | 版本 | 內容 | 層 | 讀完會懂 | 狀態 |
 |---|---|---|---|---|
 | 10.21 | 預先登記：使用者挑三條假設、定 D10 門檻與 D3 規則 | 使用者 | 為什麼要先寫下來 | — |
-| 10.22 | ⚠ oracle 腳本＋實跑（估 $8–20、約 2.2 小時） | Offline | 「真值」怎麼建 | — |
+| 10.22 | ⚠ oracle 腳本＋實跑（Flash 重估：3,156 次，約 $2–5；時間用 10.20 實測換算，太長就重新考慮同步跑） | Offline | 「真值」怎麼建 | — |
 | 10.23 | 比較①：retrieval_v1 recall、通道貢獻、截斷損失 | Offline | 候選漏了什麼、漏在哪個通道 | — |
-| 10.24 | ⚠ 比較②：長 context baseline，跑 3 次算重疊率 | Offline | 全部塞進 context 行不行 | — |
+| 10.24 | ⚠ 比較②：長 context baseline，跑 3 次算重疊率（先確認 Flash 的 context 上限） | Offline | 全部塞進 context 行不行 | — |
 | 10.25 | judge 人工抽樣（使用者標 40–60 筆）→ precision；判定 D10 | 使用者＋Offline | oracle 的循環性怎麼補 | — |
 
 ### 階段三：agent（D10 門檻成立才做，約 3 天）
 
 | 版本 | 內容 | 層 | 讀完會懂 | 狀態 |
 |---|---|---|---|---|
-| 10.26 | provider.complete_turn、中立型別、mock 回合腳本 | Provider | 多輪 tool use 的訊息格式 | — |
+| 10.26 | provider.complete_turn、中立型別、mock 回合腳本（R1b 已確認 Flash 支援多輪工具呼叫） | Provider | 多輪 tool use 的訊息格式 | — |
 | 10.27 | agent_runtime：迴圈、預算、停止原因 | Service | agent 迴圈的每一個細節 | — |
 | 10.28 | 三個唯讀工具、submit 驗證 | Service | agent 為什麼碰不到寫入 | — |
 | 10.29 | agent prompt、觸發規則、接進第二輪 | AI | agent 在流程裡的位置 | — |

@@ -26,6 +26,47 @@ class MockProvider(LLMProvider):
                 "confidence_level": "high",
             }
 
+        if tool_name == "decompose_thesis":
+            # Invented boilerplate in English, every node from the allowed list,
+            # and one assumption with no node, so the confirm screen shows both.
+            return {
+                "title": "AI capex keeps advanced packaging tight",
+                "assumptions": [
+                    {
+                        "description": (
+                            "Cloud providers keep raising AI data-center capital "
+                            "spending through 2027."
+                        ),
+                        "related_node_name": "CSP Capex",
+                        "importance": "high",
+                    },
+                    {
+                        "description": (
+                            "CoWoS capacity stays short of AI accelerator demand "
+                            "through 2026."
+                        ),
+                        "related_node_name": "CoWoS / Advanced Packaging",
+                        "importance": "high",
+                    },
+                    {
+                        "description": (
+                            "HBM supply grows fast enough that it does not cap "
+                            "accelerator shipments."
+                        ),
+                        "related_node_name": "HBM",
+                        "importance": "medium",
+                    },
+                    {
+                        "description": (
+                            "Export rules do not cut the main AI chip makers off "
+                            "from their largest customers."
+                        ),
+                        "related_node_name": None,
+                        "importance": "low",
+                    },
+                ],
+            }
+
         if tool_name == "answer_with_citations":
             return {
                 "answer": (
