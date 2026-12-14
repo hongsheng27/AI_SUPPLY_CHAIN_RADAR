@@ -170,6 +170,14 @@ POST /theses/{id}/map-evidence（只允許 confirmed；分步呼叫，見 §2.5�
 太模糊、或語料真的不談這件事。批次 mapping 上線後 `ThesisImpact` 會從 1 列變成上千列，
 這個區別更重要。
 
+**mixed 不代表各半**（2026-12-14 補）：狀態只看兩個方向有沒有，不看筆數或權重，
+所以 1 筆 weaken 加 100 筆 support 仍是 `mixed`。規則刻意不改：signal 不是獨立的票
+（同一則消息會在多份週報重複出現），一筆 high 權重的 weaken 可能比一百筆重複的
+support 重要，多數決門檻也沒有標註資料可以驗證；§2.8 的 `seek_counter` 也靠
+「supported = 完全沒有反向證據」這個定義。改成在畫面上把比例攤開：狀態旁顯示
+support / weaken 各幾筆，依權重（high / medium / low）分開，從現有的 impacts 明細
+就能算，不用改 API（10.18）。
+
 命名以 code 為準。`by_current_evidence` 後綴是刻意的邊界宣告（強調這是「目前證據的
 組成」而非「這條假設成立」），不要改掉。
 
