@@ -214,3 +214,12 @@ export function decomposeThesis(thesisId: number) {
     { headers: { "X-Confirm-Provider-Action": "true" } },
   );
 }
+
+// No model call: confirm only changes the status. Without a title the API keeps
+// the one the thesis already has.
+export function confirmThesis(thesisId: number, title?: string) {
+  return thesisWriteRequest<ThesisDetailResponse>(
+    `/theses/${thesisId}/confirm`,
+    { body: JSON.stringify(title === undefined ? {} : { title }) },
+  );
+}

@@ -30,11 +30,11 @@ export default async function ThesesPage() {
         }
       />
       <div className="mt-6 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
-        Design sample: the theses below are hand-seeded rows, and any persisted
-        impact was produced by a mock provider fixture. The narrative →
-        decomposition → batch evidence-mapping loop is fully designed
-        (docs/learning/week-10.md) but not implemented; the project is paused at
-        the Week 9 baseline.
+        New thesis: paste a narrative, review the draft assumptions, then
+        confirm them. Batch evidence mapping is not built yet, so a confirmed
+        thesis shows every assumption as missing evidence. Impacts on the
+        hand-seeded sample thesis came from a mock provider fixture, not a
+        model.
       </div>
       <section className="mt-8">
         {theses.items.length ? (

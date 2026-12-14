@@ -56,8 +56,11 @@ export async function createAndDecomposeThesisAction(
 
   revalidatePath("/theses");
 
+  let unmatchedNodeNames: string[];
+
   try {
-    await decomposeThesis(thesisId);
+    unmatchedNodeNames = (await decomposeThesis(thesisId))
+      .unmatched_node_names;
   } catch (error) {
     return {
       status: "decompose_failed",
@@ -67,6 +70,11 @@ export async function createAndDecomposeThesisAction(
   }
 
   revalidatePath(`/theses/${thesisId}`);
+  // The confirm screen shows the model's node names that matched no node; the
+  // API returns them but does not store them, so they ride in the URL.
+  const query = new URLSearchParams(
+    unmatchedNodeNames.map((name) => ["unmatched", name]),
+  ).toString();
   // Outside the try blocks: redirect works by throwing.
-  redirect(`/theses/${thesisId}`);
+  redirect(query ? `/theses/${thesisId}?${query}` : `/theses/${thesisId}`);
 }
