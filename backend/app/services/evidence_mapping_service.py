@@ -30,6 +30,7 @@ from backend.app.models import (
     PromptVersion,
     ThesisAssumption,
 )
+from backend.app.schemas.evidence_mapping import ChangedAssumption
 from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import ThesisStatus
 from backend.app.services.candidate_generation import (
@@ -273,6 +274,10 @@ class JudgingStep:
     # Pairs the run still owes after this step.
     remaining: int
 
+    @property
+    def closed(self) -> bool:
+        return self.run.status == RunStatus.SUCCESS
+
 
 def find_mapping_run(db: Session, thesis_id: int, run_id: int) -> PipelineRun:
     run = db.get(PipelineRun, run_id)
@@ -463,12 +468,19 @@ def judge_next_pairs(
     Commits after each pair, unlike the opening step: a judged pair has been
     paid for, so it is saved before the next call. A pair that fails is rolled
     back, counted and left for the next run, and the step goes on (§1.4 step 4).
+    The step that leaves nothing owed closes the run in the same request.
     """
 
     if max_pairs < 1:
         raise ValueError("max_pairs must be at least 1.")
 
     run = find_mapping_run(db, thesis.id, run_id)
+
+    if run.status == RunStatus.SUCCESS:
+        # Closed already, perhaps by a step whose answer was lost on the way:
+        # answer again from the ledger, calling nothing.
+        return JudgingStep(run=run, judged=0, failed=0, remaining=0)
+
     prompt_version_id = check_run_can_continue(db, run, thesis, provider)
 
     pending = pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id))
@@ -515,9 +527,62 @@ def judge_next_pairs(
         )
         db.commit()
 
-    return JudgingStep(
-        run=run,
-        judged=judged,
-        failed=failed,
-        remaining=len(pending) - judged - failed,
+    remaining = len(pending) - judged - failed
+    if remaining == 0:
+        close_run(db, run, thesis)
+
+    return JudgingStep(run=run, judged=judged, failed=failed, remaining=remaining)
+
+
+# --- closing ----------------------------------------------------------------------
+
+
+def close_run(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None:
+    """Close a run that owes no more pairs (§1.4 steps 8 and 9).
+
+    Each assumption's state now goes into the ledger beside its state before,
+    so what the run changed can be read back after it closed. Everywhere else
+    the states are still worked out on reading (§2.6). Pairs that failed do not
+    stop a run closing as a success: they are counted, and the next run plans
+    them again.
+    """
+
+    ledger = copy.deepcopy(run.run_metadata)
+    ledger["after_states"] = evidence_states(
+        db, thesis.id, thesis_assumptions(db, thesis.id)
     )
+    run.run_metadata = ledger
+    run.status = RunStatus.SUCCESS
+    run.ended_at = func.now()
+    db.commit()
+
+
+def changed_assumptions(db: Session, run: PipelineRun) -> list[ChangedAssumption]:
+    """The assumptions whose state a closed run changed, in id order (§2.6).
+
+    Read from the ledger's before and after states, so a closed run gives the
+    same answer however often it is asked; only the descriptions come from the
+    assumptions table.
+    """
+
+    ledger = run.run_metadata
+    before, after = ledger["before_states"], ledger["after_states"]
+    changed_ids = [
+        int(key) for key in before if key in after and before[key] != after[key]
+    ]
+
+    assumptions = db.scalars(
+        select(ThesisAssumption)
+        .where(ThesisAssumption.id.in_(changed_ids))
+        .order_by(ThesisAssumption.id)
+    )
+
+    return [
+        ChangedAssumption(
+            assumption_id=assumption.id,
+            description=assumption.description,
+            before=before[str(assumption.id)],
+            after=after[str(assumption.id)],
+        )
+        for assumption in assumptions
+    ]

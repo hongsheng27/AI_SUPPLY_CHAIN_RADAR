@@ -34,6 +34,7 @@ from backend.app.services.evidence_mapping_service import (
     MappingRefusedError,
     RunNotFoundError,
     StepRefusedError,
+    changed_assumptions,
     judge_next_pairs,
     open_mapping_run,
 )
@@ -239,14 +240,15 @@ def post_map_evidence(
             raise conflict(error) from error
 
         totals = step.run.run_metadata["totals"]
-        # Closing comes in 10.15; until then a run with nothing left to judge
-        # stays in judging, and another step judges nothing.
         return MapEvidenceResponse(
             run_id=step.run.id,
-            phase="judging",
+            phase="done" if step.closed else "judging",
             done=totals["judged"] + totals["failed"],
             total=totals["planned"],
             failed=totals["failed"],
+            changed_assumptions=(
+                changed_assumptions(db, step.run) if step.closed else None
+            ),
         )
 
     strategy = RetrievalV1Strategy(

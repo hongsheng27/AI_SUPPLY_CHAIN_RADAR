@@ -197,8 +197,8 @@ def test_a_step_judges_the_pairs_the_run_owes_in_order(
         "skipped_existing": 1,
         "failed": 0,
     }
-    # The run stays open: closing it is the next version's step.
-    assert result.run.status == "running"
+    # Nothing is left, so the same step closed the run.
+    assert result.run.status == "success"
     # A run opened before the prompt was recorded takes the version that judged.
     assert ledger["prompt_version_ids"] == {"thesis_impact": prompt_id}
 
@@ -248,7 +248,7 @@ def test_a_pair_judged_elsewhere_during_the_run_is_not_judged_again(
             thesis_id=seeded.thesis_id,
             assumption_id=assumption_id,
             signal_id=signal_id,
-            impact="challenge",
+            impact="weaken",
             impact_weight="low",
         )
     )
@@ -375,7 +375,7 @@ def test_a_run_of_another_thesis_or_kind_is_not_found(db: Session) -> None:
     assert judge.calls == 0
 
 
-@pytest.mark.parametrize("closed_status", ["success", "failed", "cancelled"])
+@pytest.mark.parametrize("closed_status", ["failed", "cancelled"])
 def test_a_closed_run_judges_nothing(db: Session, closed_status: str) -> None:
     seeded = seed(db)
     run_id = opened_run(db, seeded)
@@ -558,7 +558,7 @@ def test_the_route_judges_one_step_at_a_time(
     rest = map_evidence(client, seeded.thesis_id, {"run_id": run_id, "max_pairs": 50})
     assert (rest.json()["done"], rest.json()["total"]) == (7, 7)
     assert judge.calls == 7
-    assert [run.status for run in runs(db)] == ["running"]
+    assert [run.status for run in runs(db)] == ["success"]
 
 
 def test_the_route_reports_failed_pairs(client: TestClient, db: Session) -> None:

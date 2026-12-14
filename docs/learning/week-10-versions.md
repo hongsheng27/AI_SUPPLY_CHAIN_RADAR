@@ -67,7 +67,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.12 | trace：每次呼叫一筆 JSONL、價格表、摘要腳本 | Service | 怎麼看見每次呼叫花了多少、多久 | 完成 2026-12-14；`pricing.py`：價格只取 repo 內有紀錄的來源（Sonnet 5、DeepInfra Flash 牌價），沒有價格就不估、不算 0；`run_trace.py`：每個事件一行 JSONL（OTel span 欄位），`llm_call` 計時、失敗也記 usage、呼叫前清掉上一次的 usage；`summarize_trace.py`：每種 task 的 p50/p95 延遲、tokens、快取讀取比例、估計成本與未定價次數；新增 26 個測試 |
 | 10.13 | 分步 API①：開 run（before 五態、候選計畫寫進帳本） | API | 長工作為什麼要切成小步 | 完成 2026-12-14；`POST /theses/{id}/map-evidence` 不帶 run_id 時開 run：只允許 confirmed、同一個 thesis 同時只能有一個開著的 run；先算完 before 五態與每條假設的候選，才寫入 PipelineRun 帳本（候選依排名順序、已判過的配對計入 skipped_existing）與 trace；開 run 不呼叫 judge；帶 run_id 暫時回 501；新增 21 個測試 |
 | 10.14 | 分步 API②：judging 步驟 | Service | 冪等：同一步重送為什麼安全 | 完成 2026-12-14；帶 run_id 時判斷下一批配對，最多 max_pairs 對：每一步重新算「候選 − 已判 − 本 run 失敗過」，所以重送不會重判；逐對提交；單對失敗就回滾、計數、記下 id，不中斷整批，也不在同一個 run 重試；模型、judge prompt 或 thesis 狀態變了就把 run 關成 failed 並回 409，prompt 未登記只回 409 不關 run；找不到 run 回 404；每對寫 llm_call 與 pair trace；新增 20 個測試 |
-| 10.15 | 分步 API③：收尾（after、changed、關 run） | Service | 「本批改變了什麼」怎麼算 | — |
+| 10.15 | 分步 API③：收尾（after、changed、關 run） | Service | 「本批改變了什麼」怎麼算 | 完成 2026-12-14；判完最後一對的那一步就在同一個請求裡收尾：after 五態寫進帳本、status 設成 success（逐對失敗只計數）、寫入 ended_at，回 phase done；changed_assumptions 照 §2.6 回 {assumption_id, description, before, after}，從帳本的 before／after 比出來，判斷中為 null、沒有變化為空清單；已收尾的 run 重送時不呼叫模型、不做檢查，照帳本重回同樣的答案；收尾失敗時配對已存好，下一步會再收尾；新增 9 個測試 |
 | 10.16 | GET runs、缺口說明 | API | missing 怎麼變得可以解釋 | — |
 | 10.17 | 前端：對應按鈕與分步進度 | UI | 前端迴圈怎麼驅動分步 API | — |
 | 10.18 | 前端：詳情頁（原文、五態與正反筆數（依權重分）、缺口說明、被排除筆數、本批變化、邊界說明） | UI | 使用者最後看到的畫面 | — |

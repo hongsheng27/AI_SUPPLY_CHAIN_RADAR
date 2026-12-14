@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.schemas.thesis import AssumptionEvidenceState
+
 # A judging step's pairs, at about four seconds each: ten keeps one request near
 # forty seconds.
 DEFAULT_MAX_PAIRS = 10
@@ -22,6 +24,15 @@ class MapEvidenceRequest(BaseModel):
     max_pairs: int = Field(default=DEFAULT_MAX_PAIRS, ge=1, le=MAX_PAIRS_LIMIT)
 
 
+class ChangedAssumption(BaseModel):
+    """One assumption whose evidence state a run changed (§2.6)."""
+
+    assumption_id: int
+    description: str
+    before: AssumptionEvidenceState
+    after: AssumptionEvidenceState
+
+
 class MapEvidenceResponse(BaseModel):
     run_id: int
     # What the next call will do; "done" once the run is closed.
@@ -30,5 +41,5 @@ class MapEvidenceResponse(BaseModel):
     done: int
     total: int
     failed: int
-    # Assumption ids whose state changed, once the run is closed.
-    changed_assumptions: list[int] | None = None
+    # Assumptions whose state the run changed, once it is closed; empty if none.
+    changed_assumptions: list[ChangedAssumption] | None = None
