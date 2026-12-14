@@ -25,6 +25,7 @@ from backend.app.models import (
     ExtractedSignal,
     ExtractionRun,
     InvestmentThesis,
+    PipelineRun,
     PromptVersion,
     SourceDocument,
     SupplyChainNode,
@@ -68,6 +69,7 @@ TEST_TABLES = [
     ThesisAssumption.__table__,
     ThesisImpact.__table__,
     WeeklyReport.__table__,
+    PipelineRun.__table__,
 ]
 
 

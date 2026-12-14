@@ -5,10 +5,12 @@ it does the run's next piece of work. The page calls it again until the phase
 is done, as the batch source operations do.
 """
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import AssumptionEvidenceState
 
 # A judging step's pairs, at about four seconds each: ten keeps one request near
@@ -43,3 +45,61 @@ class MapEvidenceResponse(BaseModel):
     failed: int
     # Assumptions whose state the run changed, once it is closed; empty if none.
     changed_assumptions: list[ChangedAssumption] | None = None
+
+
+# --- reading runs back (week-10.md §2.6, §2.7 item 3) -----------------------------
+
+
+class RunTotals(BaseModel):
+    # Pairs the run set out to judge; pairs judged before it are not among them.
+    planned: int
+    judged: int
+    skipped_existing: int
+    failed: int
+
+
+class MappingRunSummary(BaseModel):
+    """One mapping run of a thesis, as GET /theses/{id}/runs lists it."""
+
+    id: int
+    status: RunStatus
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    # Why the run was closed as failed.
+    error_message: str | None = None
+    model: str
+    # Each strategy's parameters, such as retrieval_v1's semantic_top_k and cap.
+    strategies: dict[str, dict[str, int]]
+    prompt_version_ids: dict[str, int | None]
+    totals: RunTotals
+    # Assumptions whose state the run changed; None until it closes as a success.
+    changed_count: int | None = None
+
+
+class MappingRunListResponse(BaseModel):
+    items: list[MappingRunSummary]
+    total: int
+
+
+class StrategyScan(BaseModel):
+    """What one strategy looked at for one assumption in a run."""
+
+    strategy: str
+    # Hits per channel, before the channels are joined and capped.
+    channel_counts: dict[str, int]
+    # After the cap, and the ones the cap cut.
+    candidates: int
+    dropped: int
+    judged: int
+    skipped_existing: int
+    failed: int
+
+
+class EvidenceGap(BaseModel):
+    """Why an assumption has no directional evidence: how the latest run that
+    closed as a success looked for it (§2.6 "缺口說明").
+    """
+
+    run_id: int
+    ended_at: datetime | None = None
+    scans: list[StrategyScan]

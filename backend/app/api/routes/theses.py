@@ -15,6 +15,7 @@ from backend.app.rag.embeddings import EmbeddingProvider
 from backend.app.schemas.evidence_mapping import (
     MapEvidenceRequest,
     MapEvidenceResponse,
+    MappingRunListResponse,
 )
 from backend.app.schemas.thesis_write import (
     ThesisConfirmRequest,
@@ -38,6 +39,7 @@ from backend.app.services.evidence_mapping_service import (
     judge_next_pairs,
     open_mapping_run,
 )
+from backend.app.services.mapping_run_read_service import list_mapping_runs
 from backend.app.services.thesis_decomposition_service import (
     DecompositionOutputError,
     DecompositionRefusedError,
@@ -275,3 +277,15 @@ def post_map_evidence(
         total=opened.total_pairs,
         failed=0,
     )
+
+
+@router.get("/{thesis_id}/runs", response_model=MappingRunListResponse)
+def get_thesis_runs(
+    thesis_id: Annotated[int, Path(gt=0)],
+    db: Annotated[Session, Depends(get_db)],
+) -> MappingRunListResponse:
+    """The thesis's mapping runs, newest first; read only (week-10.md §2.4)."""
+
+    find_thesis(db, thesis_id)
+
+    return list_mapping_runs(db, thesis_id)

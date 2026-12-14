@@ -30,6 +30,7 @@ from backend.app.models import (
     ExtractedSignal,
     ExtractionRun,
     InvestmentThesis,
+    PipelineRun,
     SourceDocument,
     SupplyChainNode,
     ThesisAssumption,
@@ -53,6 +54,7 @@ TABLES = [
     InvestmentThesis.__table__,
     ThesisAssumption.__table__,
     ThesisImpact.__table__,
+    PipelineRun.__table__,
 ]
 
 

@@ -10,6 +10,7 @@ from backend.app.core.config import (
 )
 from backend.app.schemas.ask import AskResponse
 from backend.app.schemas.evaluation import EvaluationResultStatus
+from backend.app.schemas.evidence_mapping import EvidenceGap
 from backend.app.schemas.extracted_signal import (
     ConfidenceLevel,
     EvidenceDirectness,
@@ -331,6 +332,9 @@ class ThesisAssumptionRead(BaseModel):
     # Judgments whose signal a later extraction replaced: kept, but left out of
     # evidence_state and impacts.
     superseded_impact_count: int
+    # How the latest closed mapping run looked for evidence, when the state has
+    # none that points a way (missing or inconclusive) and a run covered it.
+    evidence_gap: EvidenceGap | None = None
 
 
 class ThesisDetailResponse(BaseModel):

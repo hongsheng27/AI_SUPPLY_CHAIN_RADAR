@@ -20,6 +20,7 @@ from backend.app.schemas.workspace import (
     ThesisListResponse,
     TraceableSignalRead,
 )
+from backend.app.services.mapping_run_read_service import GAP_STATES, evidence_gaps
 from backend.app.services.thesis_service import (
     counts_toward_evidence_state,
     current_impacts_by_assumption,
@@ -174,6 +175,22 @@ def get_thesis_detail(
             orm_impacts_by_assumption[impact.assumption_id].append(impact)
             read_impacts_by_assumption[impact.assumption_id].append(impact_read)
 
+    states = {
+        assumption.id: derive_assumption_evidence_state(
+            orm_impacts_by_assumption[assumption.id],
+        )
+        for assumption, _ in assumption_rows
+    }
+    gaps = evidence_gaps(
+        db,
+        thesis_id,
+        [
+            assumption_id
+            for assumption_id, state in states.items()
+            if state in GAP_STATES
+        ],
+    )
+
     assumptions = [
         ThesisAssumptionRead(
             id=assumption.id,
@@ -181,11 +198,10 @@ def get_thesis_detail(
             related_node_id=assumption.related_node_id,
             related_node_name=assumption_node_name,
             importance=assumption.importance,
-            evidence_state=derive_assumption_evidence_state(
-                orm_impacts_by_assumption[assumption.id],
-            ),
+            evidence_state=states[assumption.id],
             impacts=read_impacts_by_assumption[assumption.id],
             superseded_impact_count=superseded_counts[assumption.id],
+            evidence_gap=gaps.get(assumption.id),
         )
         for assumption, assumption_node_name in assumption_rows
     ]
