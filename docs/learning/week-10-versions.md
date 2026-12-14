@@ -61,7 +61,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | 完成 2026-12-14；新頁 `/theses/new`：server action 先建草稿再拆解，確認 header 只在伺服器端加；拆解失敗時保留草稿、鎖住輸入、顯示 API 原文錯誤和草稿連結，避免重送多建一筆；清單頁加「New thesis」連結；瀏覽器驗過成功、缺金鑰 500、run guard 409 三條路 |
 | 10.07 | 前端：拆解確認畫面 | UI | 流程 A 用 mock 走完一遍 | 完成 2026-12-14；draft 的詳情頁變成畫面 2：原文唯讀、每條假設標出節點或「沒對上節點」、模型提到但清單上沒有的節點名稱（隨網址帶過來，不存）、可改標題；重新拆解失敗時草稿不變；確認只在標題有改時才送 title；Enter 不會送出；清單和詳情頁的過時橫幅改寫；用 mock 在瀏覽器走完流程 A，並驗過 run guard 409 |
 | 10.08 | PipelineRun 帳本表（model＋migration） | Data | 一次批次對應在資料庫裡留下什麼 | 完成 2026-12-14；新表 `pipeline_runs`（照資料模型 §8.2：整數主鍵，屬性 `run_metadata` 對應欄位 `metadata`，error_message 用 text）；migration 1855f5b9769a 只新增這張表；測試在 SQLite 上跑同一份 migration 再和模型逐欄比對；新增 6 個測試；migration 尚未套用到任何資料庫 |
-| 10.09 | 候選生成①：策略介面、節點／一跳／公司三個通道、截斷規則 | Service | 為什麼不全掃，候選從哪裡來 | — |
+| 10.09 | 候選生成①：策略介面、節點／一跳／公司三個通道、截斷規則 | Service | 為什麼不全掃，候選從哪裡來 | 完成 2026-12-14；`candidate_generation.py`：signal 池只取目前世代（含指紋）、node／node_1hop（雙向）／company 三個通道、超過 80 筆的截斷順序與 dropped、策略介面；`detect_companies_in_text`：名稱整個出現才算、英文對齊單字邊界、重疊時取較長的名稱；新增 16 個測試 |
 | 10.10 | 候選生成②：語意通道、embedding 快取 | Service | 語意檢索怎麼補上規則漏掉的 | — |
 | 10.11 | judge 補強：呼叫前去重、cache_prefix | Service | 為什麼每一對只付一次錢 | — |
 | 10.12 | trace：每次呼叫一筆 JSONL、價格表、摘要腳本 | Service | 怎麼看見每次呼叫花了多少、多久 | — |
