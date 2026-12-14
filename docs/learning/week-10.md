@@ -270,7 +270,7 @@ R8 把 Ask 的引用編號改成 enum 後，30 題的編號從 121/171 正確變
 - 節點只能用 <allowed_supply_chain_nodes> 清單中的 exact name，或 null；
   不得自創節點標籤（與抽取共用 ai/prompts/extract_signal.py 的 ALLOWED_SUPPLY_CHAIN_NODES）
 - 禁止產生整體 thesis 判斷、買賣建議、目標價、機率
-- assumption 用繁體中文（與語料和使用者敘事一致），專有名詞保留英文
+- assumption 用英文（R 階段 D1），公司和產品名照使用者原文
   （NVIDIA、Micron、CoWoS、ABF、HDI…）
 - title 要貼近使用者原文用語，不要改寫成分析報告口吻
 - 只能使用使用者提供的敘事；不得用外部知識補充未提及的公司關係或事實

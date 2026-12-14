@@ -1,5 +1,6 @@
 import json
 
+from backend.app.ai.prompts.rendering import render_prompt
 from backend.app.schemas.thesis import ThesisImpactMappingResult
 
 THESIS_IMPACT_TOOL_NAME = "map_thesis_impact"
@@ -16,24 +17,12 @@ def build_thesis_impact_tool() -> dict:
     }
 
 
-def build_thesis_impact_prompt(
-    *,
-    thesis_title: str,
-    assumption: dict,
-    signal: dict,
-) -> str:
-    assumption_json = json.dumps(
-        assumption,
-        ensure_ascii=False,
-        indent=2,
-    )
-    signal_json = json.dumps(
-        signal,
-        ensure_ascii=False,
-        indent=2,
-    )
-
-    return f"""You are the evidence mapper of an AI infrastructure supply-chain research system.
+# A module-level template rather than an f-string inside the function, so it can
+# be recorded as a PromptVersion and a stored version rerun (see rendering.py).
+# Kept byte for byte as the f-string produced it, the two-space indent and the
+# trailing spaces included: it is the text R6 tried on Flash, and tidying it would
+# be a prompt change that needs its own version.
+THESIS_IMPACT_PROMPT_TEMPLATE = """You are the evidence mapper of an AI infrastructure supply-chain research system.
 
   Your task:
   Judge the impact of one ExtractedSignal on one ThesisAssumption.
@@ -74,14 +63,37 @@ def build_thesis_impact_prompt(
   - Return the result only through the specified tool, matching its schema.
 
   <thesis_title>
-  {thesis_title}
+  {{ thesis_title }}
   </thesis_title>
 
   <assumption>
-  {assumption_json}
+  {{ assumption_json }}
   </assumption>
 
   <signal>
-  {signal_json}
+  {{ signal_json }}
   </signal>
   """
+
+
+def build_thesis_impact_prompt(
+    *,
+    thesis_title: str,
+    assumption: dict,
+    signal: dict,
+    template: str | None = None,
+) -> str:
+    """Render the judge prompt.
+
+    ``template`` defaults to the version authored here; passing a stored
+    ``PromptVersion.prompt_text`` reruns that version instead.
+    """
+
+    return render_prompt(
+        template or THESIS_IMPACT_PROMPT_TEMPLATE,
+        {
+            "thesis_title": thesis_title,
+            "assumption_json": json.dumps(assumption, ensure_ascii=False, indent=2),
+            "signal_json": json.dumps(signal, ensure_ascii=False, indent=2),
+        },
+    )

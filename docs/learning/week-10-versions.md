@@ -55,7 +55,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | R7 | ⚠ 英文完整抽取，模型照 D4（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14） | Offline | 整批抽取真實的成本與失敗率 | 完成 2026-12-14（Flash 開推理，上限約 $0.68）；26 份 → 1,052 訊號，grounding 擋下 5 |
 | R8 | 英文重做檢索（免費額度） | Offline | 換語言後檢索要重做哪些 | 完成 2026-12-14（$0）；205 塊英文 chunk；英文 held-out recall@5 0.643 → 0.664（n = 30，分不出雜訊）；Ask 引用編號已從根源修正（30 題編號完全正確 121/171 → 199/199，約 $0.09） |
 | 10.02 | 拆解的輸出格式、tool schema、mock 固定輸出 | Schema | 為什麼資料結構本身就是護欄 | 完成 2026-12-14；`ThesisDecompositionResult`（1–6 條假設、不接受多餘欄位）、`decompose_thesis` 工具（節點名稱列成 17 個名稱的 enum，型別仍是 `str | None`）、英文 mock 輸出；新增 12 個測試 |
-| 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊；假設和 prompt 都寫英文，judge 註冊 R6 翻好的英文 `map_thesis_impact` | AI | 產品最關鍵的一段 prompt 怎麼寫 | — |
+| 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊；假設和 prompt 都寫英文，judge 註冊 R6 翻好的英文 `map_thesis_impact` | AI | 產品最關鍵的一段 prompt 怎麼寫 | 完成 2026-12-14；英文拆解 prompt（3 組「弱 → 可檢驗」改寫加自我檢查；節點清單和工具的 enum 來自同一個常數），工具的 importance 只列 high、medium、low；judge prompt 改成模板，163 組輸入的輸出與舊版逐字相同；`ai_radar_en` 登記 `thesis_decomposition` v1 和 `thesis_impact` v1-en，`--check` 四項都對上；新增 12 個測試 |
 | 10.04 | 拆解服務：敘事 → 草稿假設、節點精確比對、重新拆解 | Service | 一次 forced tool 呼叫經過哪些關卡 | — |
 | 10.05 | 狀態機與寫入路由：建立、拆解、確認、封存 | API | 為什麼只有使用者能按確認 | — |
 | 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | — |

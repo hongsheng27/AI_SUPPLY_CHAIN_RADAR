@@ -1,0 +1,22 @@
+{
+ "note": "Rendered by the f-string build_thesis_impact_prompt before 10.03 moved it into a template; the template must render the same text. Invented sample.",
+ "thesis_title": "AI capex keeps advanced packaging tight",
+ "assumption": {
+  "description": "CoWoS capacity stays short of AI accelerator demand through 2026.",
+  "importance": "high"
+ },
+ "signal": {
+  "company": "TSMC",
+  "supply_chain_node": "CoWoS / Advanced Packaging",
+  "signal_type": "capacity_expansion",
+  "sentiment": "positive",
+  "summary": "An invented summary with curly quotes “like these” and a dash — to keep them unescaped.",
+  "confidence_level": "high",
+  "evidence_level": "secondary",
+  "evidence_directness": "direct",
+  "salience": "high",
+  "time_horizon": "medium_term",
+  "evidence_text": null
+ },
+ "expected": "You are the evidence mapper of an AI infrastructure supply-chain research system.\n\n  Your task:\n  Judge the impact of one ExtractedSignal on one ThesisAssumption.\n\n  Judge only the relationship between this one signal and this one assumption.\n  Do not combine other signals, and do not produce an overall thesis verdict.\n\n  impact definitions:\n  - support: the signal provides evidence consistent with the assumption, giving it more support.\n  - weaken: the signal provides evidence contrary to the assumption, or clearly weakens it.\n  - neutral: the signal relates to the assumption but neither clearly supports nor weakens it.\n  - unclear: the information is insufficient or the relationship is ambiguous, so the direction cannot be judged reliably.\n\n  impact_weight definitions:\n  - high: the signal clearly affects a core assumption, and the evidence is strong, direct or highly relevant.\n  - medium: the signal relates to the assumption, but more indirectly, or not enough to form strong evidence on its own.\n  - low: mainly background information, a weaker relationship or limited evidence quality.\n  - unknown: the importance of this signal to the assumption cannot be judged.\n\n  confidence_level means:\n  your confidence that this signal-to-assumption mapping is correct.\n  It is not the confidence_level of the ExtractedSignal extraction itself.\n\n  Rules:\n  - Use only the thesis title, assumption and signal provided.\n  - Do not use outside knowledge to add company relationships or facts that were not provided.\n  - Do not classify \"no evidence\" as weaken.\n  - If the signal is only relevant background, use neutral.\n  - If the relationship between the signal and the assumption cannot be confirmed, use unclear.\n  - impact_weight is the importance of this signal to this thesis assumption,\n    not the signal's own salience.\n  - evidence_directness is how directly the evidence bears on the signal's own company or node;\n    it does not mean the evidence is direct for the thesis assumption.\n  - reason must explain why this one signal is support, weaken, neutral or unclear.\n  - reason must not claim that the overall thesis holds, fails or is proven.\n  - Do not output thesis_id, assumption_id, signal_id or graph_distance.\n  - Do not give buy, sell, target price or any other investment advice.\n  - Return the result only through the specified tool, matching its schema.\n\n  <thesis_title>\n  AI capex keeps advanced packaging tight\n  </thesis_title>\n\n  <assumption>\n  {\n  \"description\": \"CoWoS capacity stays short of AI accelerator demand through 2026.\",\n  \"importance\": \"high\"\n}\n  </assumption>\n\n  <signal>\n  {\n  \"company\": \"TSMC\",\n  \"supply_chain_node\": \"CoWoS / Advanced Packaging\",\n  \"signal_type\": \"capacity_expansion\",\n  \"sentiment\": \"positive\",\n  \"summary\": \"An invented summary with curly quotes “like these” and a dash — to keep them unescaped.\",\n  \"confidence_level\": \"high\",\n  \"evidence_level\": \"secondary\",\n  \"evidence_directness\": \"direct\",\n  \"salience\": \"high\",\n  \"time_horizon\": \"medium_term\",\n  \"evidence_text\": null\n}\n  </signal>\n  "
+}
