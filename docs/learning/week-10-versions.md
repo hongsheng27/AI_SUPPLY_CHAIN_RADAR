@@ -58,7 +58,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.03 | 拆解 prompt（可檢驗的假設）、PromptVersion 註冊；假設和 prompt 都寫英文，judge 註冊 R6 翻好的英文 `map_thesis_impact` | AI | 產品最關鍵的一段 prompt 怎麼寫 | 完成 2026-12-14；英文拆解 prompt（3 組「弱 → 可檢驗」改寫加自我檢查；節點清單和工具的 enum 來自同一個常數），工具的 importance 只列 high、medium、low；judge prompt 改成模板，163 組輸入的輸出與舊版逐字相同；`ai_radar_en` 登記 `thesis_decomposition` v1 和 `thesis_impact` v1-en，`--check` 四項都對上；新增 12 個測試 |
 | 10.04 | 拆解服務：敘事 → 草稿假設、節點精確比對、重新拆解 | Service | 一次 forced tool 呼叫經過哪些關卡 | 完成 2026-12-14；`thesis_decomposition_service.py`：呼叫前檢查（draft、有敘事、沒有判斷），呼叫後鎖住 thesis 那一列再檢查一次；節點精確比對，對不到的存 null 並回傳名稱；thesis 節點由程式推導（出現最多 → importance 較高 → 先列出的）；只 flush，由呼叫端 commit；新增 16 個測試 |
 | 10.05 | 狀態機與寫入路由：建立、拆解、確認、封存 | API | 為什麼只有使用者能按確認 | 完成 2026-12-14；四支 POST：建立（只收敘事，佔位標題取原文前 60 字）、拆解（缺 header 428、找不到 404、被拒 409、輸出驗證失敗 502）、確認（可帶標題，沒有假設不能確認）、封存；狀態轉換寫成一張表，改狀態前先鎖住那一列；新增 26 個測試 |
-| 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | — |
+| 10.06 | 前端：敘事表單 | UI | server action 怎麼觸發 provider 動作 | 完成 2026-12-14；新頁 `/theses/new`：server action 先建草稿再拆解，確認 header 只在伺服器端加；拆解失敗時保留草稿、鎖住輸入、顯示 API 原文錯誤和草稿連結，避免重送多建一筆；清單頁加「New thesis」連結；瀏覽器驗過成功、缺金鑰 500、run guard 409 三條路 |
 | 10.07 | 前端：拆解確認畫面 | UI | 流程 A 用 mock 走完一遍 | — |
 | 10.08 | PipelineRun 帳本表（model＋migration） | Data | 一次批次對應在資料庫裡留下什麼 | — |
 | 10.09 | 候選生成①：策略介面、節點／一跳／公司三個通道、截斷規則 | Service | 為什麼不全掃，候選從哪裡來 | — |

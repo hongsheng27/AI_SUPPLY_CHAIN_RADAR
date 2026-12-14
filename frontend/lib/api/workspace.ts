@@ -12,6 +12,7 @@ import type {
   NodeDetailResponse,
   NodeListResponse,
   ProviderCapabilities,
+  ThesisDecomposeResponse,
   ThesisDetailResponse,
   ThesisListResponse,
   WeeklyReport,
@@ -138,4 +139,78 @@ export function generateReport(
       end_date: endDate,
     }),
   });
+}
+
+// The thesis write routes refuse with a reason the user can act on, such as a
+// run mode that does not allow the configured model (week-10.md §2.4), so these
+// keep the API's detail rather than only the status line.
+export class ThesisRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readErrorDetail(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+
+    if (typeof body === "object" && body !== null && "detail" in body) {
+      const { detail } = body as { detail: unknown };
+
+      if (typeof detail === "string") {
+        return detail;
+      }
+
+      // A validation error lists its problems; the first one says enough.
+      if (Array.isArray(detail) && typeof detail[0]?.msg === "string") {
+        return detail[0].msg;
+      }
+    }
+  } catch {
+    // Not JSON: the status line is all there is.
+  }
+
+  return `${response.status} ${response.statusText}`;
+}
+
+async function thesisWriteRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+
+  if (!response.ok) {
+    throw new ThesisRequestError(
+      response.status,
+      await readErrorDetail(response),
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+export function createThesis(rawNarrative: string) {
+  return thesisWriteRequest<ThesisDetailResponse>("/theses", {
+    body: JSON.stringify({ raw_narrative: rawNarrative }),
+  });
+}
+
+// Calls the model through the API, so it sends the explicit-action header the
+// route requires. This module is server-only: the browser never sends it.
+export function decomposeThesis(thesisId: number) {
+  return thesisWriteRequest<ThesisDecomposeResponse>(
+    `/theses/${thesisId}/decompose`,
+    { headers: { "X-Confirm-Provider-Action": "true" } },
+  );
 }

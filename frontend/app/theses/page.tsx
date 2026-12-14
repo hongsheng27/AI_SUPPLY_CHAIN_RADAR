@@ -16,9 +16,17 @@ export default async function ThesesPage() {
         title="Thesis evidence"
         description="Workflow status and per-assumption evidence states derived at read time. No overall thesis verdict."
         meta={
-          <span className="semantic-chip semantic-chip--missing">
-            Evidence gaps visible
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="semantic-chip semantic-chip--missing">
+              Evidence gaps visible
+            </span>
+            <Link
+              href="/theses/new"
+              className="inline-flex min-h-10 items-center rounded-xl bg-ink px-4 text-xs font-semibold text-panel transition hover:bg-support focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              New thesis
+            </Link>
+          </div>
         }
       />
       <div className="mt-6 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">

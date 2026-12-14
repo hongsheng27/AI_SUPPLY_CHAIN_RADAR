@@ -405,4 +405,22 @@ export type ExtractionFormState = {
   message: string;
 };
 
+// The thesis narrative form (week-10.md §2.4). The bounds repeat the API's, so
+// the form can say what is wrong before anything is sent.
+export const THESIS_NARRATIVE_MIN_LENGTH = 20;
+export const THESIS_NARRATIVE_MAX_LENGTH = 5000;
+
+export type ThesisDecomposeResponse = {
+  thesis: ThesisDetailResponse;
+  unmatched_node_names: string[];
+};
+
+export type ThesisNarrativeFormState = {
+  status: "idle" | "error" | "decompose_failed";
+  message: string;
+  // Set when the thesis was created but its decomposition failed: the draft
+  // exists, narrative included, so nothing has to be typed again.
+  thesisId?: number;
+};
+
 export type { SourceType };
