@@ -3,14 +3,36 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.orm import Session
 
-from backend.app.api.dependencies import get_db
+from backend.app.ai.providers.base import LLMProvider
+from backend.app.api.dependencies import (
+    get_db,
+    get_llm_provider,
+    require_explicit_provider_action,
+)
+from backend.app.models.thesis import InvestmentThesis
+from backend.app.schemas.thesis_write import (
+    ThesisConfirmRequest,
+    ThesisCreateRequest,
+    ThesisDecomposeResponse,
+)
 from backend.app.schemas.workspace import (
     ThesisDetailResponse,
     ThesisListResponse,
 )
+from backend.app.services.thesis_decomposition_service import (
+    DecompositionOutputError,
+    DecompositionRefusedError,
+    decompose_thesis,
+)
 from backend.app.services.thesis_read_service import (
     get_thesis_detail,
     list_theses,
+)
+from backend.app.services.thesis_workflow_service import (
+    ThesisTransitionError,
+    archive_thesis,
+    confirm_thesis,
+    create_draft_thesis,
 )
 
 router = APIRouter(prefix="/theses", tags=["theses"])
@@ -35,3 +57,123 @@ def get_thesis(
             detail="Investment thesis not found.",
         )
     return detail
+
+
+# The write routes (week-10.md §2.4). Each one changes the thesis through a service
+# that flushes, then commits here, and answers with the same detail the GET
+# returns, so the page can render the result without a second request.
+
+
+def find_thesis(db: Session, thesis_id: int) -> InvestmentThesis:
+    thesis = db.get(InvestmentThesis, thesis_id)
+
+    if thesis is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investment thesis not found.",
+        )
+
+    return thesis
+
+
+def read_detail(db: Session, thesis_id: int) -> ThesisDetailResponse:
+    detail = get_thesis_detail(db, thesis_id)
+
+    # Written in this same request, and no route deletes a thesis.
+    if detail is None:
+        raise RuntimeError(f"Thesis {thesis_id} is missing after it was written.")
+
+    return detail
+
+
+def conflict(error: Exception) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+
+
+@router.post(
+    "",
+    response_model=ThesisDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_thesis(
+    payload: ThesisCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> ThesisDetailResponse:
+    thesis = create_draft_thesis(db, raw_narrative=payload.raw_narrative)
+    db.commit()
+
+    return read_detail(db, thesis.id)
+
+
+@router.post("/{thesis_id}/decompose", response_model=ThesisDecomposeResponse)
+def post_decompose(
+    thesis_id: Annotated[int, Path(gt=0)],
+    _confirmation: Annotated[
+        None,
+        Depends(require_explicit_provider_action),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    # The guarded provider, as extraction uses: the assumptions written here are
+    # what evidence mapping runs on, so a trial model must not write them into
+    # the official database. Ask, which writes nothing, is the exception.
+    provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+) -> ThesisDecomposeResponse:
+    thesis = find_thesis(db, thesis_id)
+
+    try:
+        outcome = decompose_thesis(db=db, thesis=thesis, provider=provider)
+    except DecompositionRefusedError as error:
+        raise conflict(error) from error
+    except DecompositionOutputError as error:
+        # The model answered, but not in a usable shape. Nothing was written, so
+        # the page can offer to decompose again.
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(error),
+        ) from error
+
+    db.commit()
+
+    return ThesisDecomposeResponse(
+        thesis=read_detail(db, thesis_id),
+        unmatched_node_names=outcome.unmatched_node_names,
+    )
+
+
+@router.post("/{thesis_id}/confirm", response_model=ThesisDetailResponse)
+def post_confirm(
+    thesis_id: Annotated[int, Path(gt=0)],
+    db: Annotated[Session, Depends(get_db)],
+    payload: ThesisConfirmRequest | None = None,
+) -> ThesisDetailResponse:
+    thesis = find_thesis(db, thesis_id)
+
+    try:
+        confirm_thesis(
+            db,
+            thesis,
+            title=payload.title if payload is not None else None,
+        )
+    except ThesisTransitionError as error:
+        raise conflict(error) from error
+
+    db.commit()
+
+    return read_detail(db, thesis_id)
+
+
+@router.post("/{thesis_id}/archive", response_model=ThesisDetailResponse)
+def post_archive(
+    thesis_id: Annotated[int, Path(gt=0)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ThesisDetailResponse:
+    thesis = find_thesis(db, thesis_id)
+
+    try:
+        archive_thesis(db, thesis)
+    except ThesisTransitionError as error:
+        raise conflict(error) from error
+
+    db.commit()
+
+    return read_detail(db, thesis_id)
