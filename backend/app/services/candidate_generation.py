@@ -7,13 +7,13 @@ rules whose results are recorded. Candidate generation wants recall, not
 precision: the judge sorts relevant from irrelevant afterwards, and the one
 mistake it cannot recover from is leaving a relevant signal out.
 
-This version has three of retrieval_v1's four channels, the ones that follow
-the graph and the company table: node, node_1hop and company. The semantic
-channel needs embeddings and comes next (10.10), with the strategy that joins
-all four. The cap and its order are here already, since they apply to whatever
-channels feed them.
+retrieval_v1 is built here from four channels: node, node_1hop and company
+follow the graph and the company table, and semantic compares the embedding of
+the assumption with that of every signal summary. The cap and its order apply
+to whatever channels feed them, so other strategies reuse them.
 """
 
+import hashlib
 import math
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
@@ -29,6 +29,7 @@ from backend.app.models import (
     SupplyChainNodeRelation,
     ThesisAssumption,
 )
+from backend.app.rag.embeddings import EmbeddingProvider
 from backend.app.services.entity_resolution import (
     CompanyResolver,
     detect_companies_in_text,
@@ -46,6 +47,9 @@ SEMANTIC = "semantic"
 CHANNEL_RANK = {COMPANY: 0, NODE: 1, NODE_ONE_HOP: 2, SEMANTIC: 3}
 
 CANDIDATE_CAP = 80
+
+RETRIEVAL_V1 = "retrieval_v1"
+SEMANTIC_TOP_K = 30
 
 
 @dataclass(frozen=True)
@@ -266,3 +270,167 @@ def build_candidate_set(
         dropped=[candidate.signal_id for candidate in ranked[cap:]],
         channel_counts={channel: len(ids) for channel, ids in hits.items()},
     )
+
+
+# --- the semantic channel -------------------------------------------------------
+
+
+def summary_hash(summary: str) -> str:
+    return hashlib.sha256(summary.encode("utf-8")).hexdigest()
+
+
+class SignalEmbeddingCache:
+    """Signal summary vectors, kept in memory for one batch.
+
+    ExtractedSignal has no embedding column, and at this corpus size a
+    migration is not worth it (week-10.md §2.5), so a batch embeds the
+    summaries it needs and keeps them here for every assumption it maps. The
+    key holds a hash of the summary as well as the id, so a summary that
+    changed is embedded again instead of being scored with its old vector.
+    One cache serves one provider, since vectors from two models do not compare.
+    """
+
+    def __init__(self, provider: EmbeddingProvider) -> None:
+        self.provider = provider
+        # Summaries sent to the provider so far: what the cache saved shows
+        # here, and so does the embedding cost of a run.
+        self.texts_embedded = 0
+        self._vectors: dict[tuple[int, str], list[float]] = {}
+
+    def vectors_for(self, signals: tuple[PooledSignal, ...]) -> list[list[float]]:
+        """One vector per signal, in the order given. Only misses are sent."""
+
+        keys = [(signal.id, summary_hash(signal.summary)) for signal in signals]
+        misses = {
+            key: signal.summary
+            for key, signal in zip(keys, signals, strict=True)
+            if key not in self._vectors
+        }
+
+        if misses:
+            vectors = self.provider.embed_texts(
+                list(misses.values()), input_type="document"
+            )
+            # A short reply would pair later summaries with the wrong vectors.
+            if len(vectors) != len(misses):
+                raise RuntimeError(
+                    f"Asked for {len(misses)} embeddings and got {len(vectors)}."
+                )
+            self._vectors.update(zip(misses, vectors, strict=True))
+            self.texts_embedded += len(misses)
+
+        return [self._vectors[key] for key in keys]
+
+
+def cosine_similarity(first: list[float], second: list[float]) -> float:
+    """Between -1 and 1; 0.0 when either vector is all zeros."""
+
+    if len(first) != len(second):
+        raise ValueError(
+            f"Vectors of different lengths ({len(first)} and {len(second)}) "
+            "come from different models and do not compare."
+        )
+
+    dot = sum(a * b for a, b in zip(first, second, strict=True))
+    norms = math.sqrt(sum(a * a for a in first)) * math.sqrt(sum(b * b for b in second))
+
+    return dot / norms if norms else 0.0
+
+
+def semantic_scores(
+    *,
+    cache: SignalEmbeddingCache,
+    query: str,
+    pool: SignalPool,
+) -> dict[int, float]:
+    """How close each pooled signal's summary is to the query.
+
+    Every signal is scored, not only the top k: past the cap, the score also
+    orders candidates that other channels found (CHANNEL_RANK's note).
+    """
+
+    if not pool.signals:
+        return {}
+
+    query_vector = cache.provider.embed_text(query, input_type="query")
+    vectors = cache.vectors_for(pool.signals)
+
+    return {
+        signal.id: cosine_similarity(query_vector, vector)
+        for signal, vector in zip(pool.signals, vectors, strict=True)
+    }
+
+
+def top_k_signal_ids(scores: Mapping[int, float], k: int) -> set[int]:
+    """The k highest scores. The lower id wins a tie, so the cut repeats."""
+
+    if k < 1:
+        raise ValueError("semantic_top_k must be at least 1.")
+
+    ranked = sorted(scores, key=lambda signal_id: (-scores[signal_id], signal_id))
+
+    return set(ranked[:k])
+
+
+# --- retrieval_v1 ---------------------------------------------------------------
+
+
+class RetrievalV1Strategy:
+    """node ∪ node_1hop ∪ company ∪ semantic top-k, capped (week-10.md §2.5).
+
+    Built once per batch: the company resolver and the embedding cache are
+    loaded once and shared by every assumption the batch maps.
+    """
+
+    name = RETRIEVAL_V1
+
+    def __init__(
+        self,
+        *,
+        resolver: CompanyResolver,
+        embeddings: SignalEmbeddingCache,
+        semantic_top_k: int = SEMANTIC_TOP_K,
+        cap: int = CANDIDATE_CAP,
+    ) -> None:
+        # Checked here as well as where they are used, so a bad setting fails
+        # before the batch starts rather than at its first assumption.
+        if semantic_top_k < 1:
+            raise ValueError("semantic_top_k must be at least 1.")
+        if cap < 1:
+            raise ValueError("The cap must be at least 1.")
+
+        self.resolver = resolver
+        self.embeddings = embeddings
+        self.semantic_top_k = semantic_top_k
+        self.cap = cap
+
+    def generate(
+        self,
+        *,
+        db: Session,
+        thesis: InvestmentThesis,
+        assumption: ThesisAssumption,
+        pool: SignalPool,
+    ) -> CandidateSet:
+        # thesis is part of the interface; retrieval_v1 reads only the
+        # assumption, while an agent strategy may also read the narrative.
+        hits = rule_channel_hits(
+            db=db,
+            assumption=assumption,
+            pool=pool,
+            resolver=self.resolver,
+        )
+        scores = semantic_scores(
+            cache=self.embeddings,
+            query=assumption.description,
+            pool=pool,
+        )
+        hits[SEMANTIC] = top_k_signal_ids(scores, self.semantic_top_k)
+
+        return build_candidate_set(
+            strategy=self.name,
+            params={"semantic_top_k": self.semantic_top_k},
+            hits=hits,
+            semantic_scores=scores,
+            cap=self.cap,
+        )
