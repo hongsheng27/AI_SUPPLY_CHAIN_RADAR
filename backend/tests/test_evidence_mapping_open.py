@@ -465,12 +465,12 @@ def test_a_second_open_names_the_run_to_continue(
     assert f"run_id {run_id}" in response.json()["detail"]
 
 
-def test_continuing_a_run_is_not_built_yet(client: TestClient, db: Session) -> None:
+def test_continuing_a_missing_run_is_not_found(client: TestClient, db: Session) -> None:
     seeded = seed(db)
 
     response = map_evidence(client, seeded.thesis_id, {"run_id": 1})
 
-    assert response.status_code == 501
+    assert response.status_code == 404
     assert runs(db) == []
 
 

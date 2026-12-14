@@ -7,11 +7,14 @@ last one closes the run (10.15). Everything a later step needs is kept in the
 run's ledger, PipelineRun.run_metadata, so a step can come from a page that
 was reloaded in between.
 
-This module opens a run. Opening calls no model: it reads the evidence states,
-plans the candidates and writes the plan down.
+Opening calls no model: it reads the evidence states, plans the candidates
+and writes the plan down. A judging step calls the judge pair by pair and
+commits each pair on its own, so a step cut short keeps what it paid for.
 """
 
+import copy
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -21,6 +24,7 @@ from backend.app.ai.prompts.map_thesis_impact import THESIS_IMPACT_PROMPT_TEMPLA
 from backend.app.ai.providers.base import LLMProvider
 from backend.app.core.database import ROOT_DIR
 from backend.app.models import (
+    ExtractedSignal,
     InvestmentThesis,
     PipelineRun,
     PromptVersion,
@@ -34,6 +38,7 @@ from backend.app.services.candidate_generation import (
 )
 from backend.app.services.run_trace import TRACE_DIR, RunTrace
 from backend.app.services.thesis_service import (
+    create_thesis_impact,
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     existing_impact_ids,
@@ -246,3 +251,273 @@ def open_mapping_run(
     db.flush()
 
     return OpenedRun(run=run, total_pairs=total_pairs)
+
+
+# --- judging steps --------------------------------------------------------------
+
+
+class RunNotFoundError(Exception):
+    """No mapping run with that id belongs to this thesis."""
+
+
+class StepRefusedError(Exception):
+    """This step cannot judge now; nothing was judged."""
+
+
+@dataclass(frozen=True)
+class JudgingStep:
+    run: PipelineRun
+    # This step's pairs, judged or failed.
+    judged: int
+    failed: int
+    # Pairs the run still owes after this step.
+    remaining: int
+
+
+def find_mapping_run(db: Session, thesis_id: int, run_id: int) -> PipelineRun:
+    run = db.get(PipelineRun, run_id)
+
+    if (
+        run is None
+        or run.run_type != RUN_TYPE
+        or (run.run_metadata or {}).get("thesis_id") != thesis_id
+    ):
+        raise RunNotFoundError(f"Run {run_id} is not a mapping run of this thesis.")
+
+    return run
+
+
+def pending_pairs(
+    ledger: dict,
+    judged: dict[tuple[int, int], int],
+) -> list[tuple[int, str, int]]:
+    """(assumption id, strategy, signal id) for every pair the run still owes.
+
+    Worked out again on every step rather than kept as a cursor: a pair judged
+    anywhere, by an earlier step or by another path, is in the judged table and
+    drops out, so a step sent twice judges nothing twice. A pair that failed in
+    this run is not tried again in it, or one bad pair would keep the run from
+    ever finishing; the next run plans it afresh. In assumption order, then in
+    each plan's rank order.
+    """
+
+    pairs: list[tuple[int, str, int]] = []
+    seen: set[tuple[int, int]] = set()
+
+    for assumption_key in sorted(ledger["assumptions"], key=int):
+        assumption_id = int(assumption_key)
+        plans = ledger["assumptions"][assumption_key]
+        # Across strategies: a pair that failed under one is not tried under
+        # another in the same run.
+        failed_ids = {
+            signal_id
+            for plan in plans.values()
+            for signal_id in plan.get("failed_ids", [])
+        }
+        for strategy, plan in plans.items():
+            for signal_id in plan["candidate_ids"]:
+                pair = (assumption_id, signal_id)
+                if pair in judged or pair in seen or signal_id in failed_ids:
+                    continue
+                seen.add(pair)
+                pairs.append((assumption_id, strategy, signal_id))
+
+    return pairs
+
+
+def close_run_as_failed(db: Session, run: PipelineRun, message: str) -> None:
+    run.status = RunStatus.FAILED
+    run.ended_at = func.now()
+    run.error_message = message
+    db.commit()
+
+
+def check_run_can_continue(
+    db: Session,
+    run: PipelineRun,
+    thesis: InvestmentThesis,
+    provider: LLMProvider,
+) -> int:
+    """Refuse a step that would mix judgments the ledger could not describe.
+
+    One run has one model and one judge prompt, so its ledger can say what made
+    every judgment in it. A run that can no longer keep to that is closed as
+    failed, which frees the thesis to open a new one; the pairs it judged stay
+    judged and are not paid for again. Returns the judge prompt version id.
+    """
+
+    if run.status != RunStatus.RUNNING:
+        raise StepRefusedError(f"Run {run.id} is {run.status}; open a new run.")
+
+    ledger = run.run_metadata or {}
+
+    if thesis.status != ThesisStatus.CONFIRMED:
+        message = f"The thesis is {thesis.status}, so run {run.id} cannot continue."
+        close_run_as_failed(db, run, message)
+        raise StepRefusedError(message)
+
+    if name_of(provider) != ledger["model"]:
+        message = (
+            f"Run {run.id} judges with {ledger['model']}, and this request's model "
+            f"is {name_of(provider)}; the run was closed. Open a new run."
+        )
+        close_run_as_failed(db, run, message)
+        raise StepRefusedError(message)
+
+    current = judge_prompt_version_id(db)
+
+    if current is None:
+        # Fixable without losing the run: register the template, then retry.
+        raise StepRefusedError(
+            "The judge template in code is not recorded in prompt_versions, so "
+            "this run could not say which prompt judged its pairs. Register it: "
+            "backend.scripts.register_prompt_version --task thesis_impact "
+            "--version <label>."
+        )
+
+    recorded = ledger["prompt_version_ids"]["thesis_impact"]
+
+    if recorded is None:
+        # Unrecorded when the run opened. No pair can have been judged since,
+        # as a step refuses until it is, so every judgment the run makes comes
+        # from this version.
+        updated = copy.deepcopy(ledger)
+        updated["prompt_version_ids"]["thesis_impact"] = current
+        run.run_metadata = updated
+        db.commit()
+    elif recorded != current:
+        message = (
+            f"The judge template changed since run {run.id} opened (prompt version "
+            f"{recorded}, now {current}); the run was closed. Open a new run."
+        )
+        close_run_as_failed(db, run, message)
+        raise StepRefusedError(message)
+
+    return current
+
+
+def judge_pair(
+    *,
+    db: Session,
+    thesis: InvestmentThesis,
+    assumption_id: int,
+    signal_id: int,
+    provider: LLMProvider,
+) -> str:
+    """Judge one pair and store the judgment; returns its impact."""
+
+    assumption = db.get(ThesisAssumption, assumption_id)
+    signal = db.get(ExtractedSignal, signal_id)
+
+    if assumption is None or signal is None:
+        raise LookupError(
+            f"Assumption {assumption_id} or signal {signal_id} no longer exists."
+        )
+
+    impact = create_thesis_impact(
+        db=db,
+        thesis=thesis,
+        assumption=assumption,
+        signal=signal,
+        provider=provider,
+    )
+
+    return impact.impact
+
+
+def record_outcome(
+    run: PipelineRun,
+    *,
+    assumption_id: int,
+    strategy: str,
+    signal_id: int,
+    outcome: str,
+) -> None:
+    """Count one pair in the ledger, in its plan and in the totals.
+
+    A new dict is assigned, since a change made inside the JSON is not saved.
+    """
+
+    ledger = copy.deepcopy(run.run_metadata)
+    plan = ledger["assumptions"][str(assumption_id)][strategy]
+
+    plan[outcome] += 1
+    ledger["totals"][outcome] += 1
+    if outcome == "failed":
+        plan.setdefault("failed_ids", []).append(signal_id)
+
+    run.run_metadata = ledger
+
+
+def judge_next_pairs(
+    *,
+    db: Session,
+    thesis: InvestmentThesis,
+    run_id: int,
+    provider: LLMProvider,
+    max_pairs: int,
+    trace_dir: Path | None = None,
+) -> JudgingStep:
+    """Judge up to max_pairs of the pairs the run still owes.
+
+    Commits after each pair, unlike the opening step: a judged pair has been
+    paid for, so it is saved before the next call. A pair that fails is rolled
+    back, counted and left for the next run, and the step goes on (§1.4 step 4).
+    """
+
+    if max_pairs < 1:
+        raise ValueError("max_pairs must be at least 1.")
+
+    run = find_mapping_run(db, thesis.id, run_id)
+    prompt_version_id = check_run_can_continue(db, run, thesis, provider)
+
+    pending = pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id))
+    trace = RunTrace.for_run(run.id, trace_dir if trace_dir is not None else TRACE_DIR)
+    judged = failed = 0
+
+    for assumption_id, strategy, signal_id in pending[:max_pairs]:
+        try:
+            impact = trace.llm_call(
+                task="judge",
+                provider=provider,
+                call=partial(
+                    judge_pair,
+                    db=db,
+                    thesis=thesis,
+                    assumption_id=assumption_id,
+                    signal_id=signal_id,
+                    provider=provider,
+                ),
+                prompt_version_id=prompt_version_id,
+            )
+        # The per-pair isolation boundary, as in batch extraction: the error is
+        # in the trace, and the pair waits for the next run.
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            outcome, impact = "failed", None
+            failed += 1
+        else:
+            outcome = "judged"
+            judged += 1
+
+        record_outcome(
+            run,
+            assumption_id=assumption_id,
+            strategy=strategy,
+            signal_id=signal_id,
+            outcome=outcome,
+        )
+        trace.pair(
+            assumption_id=assumption_id,
+            signal_id=signal_id,
+            outcome=outcome,
+            impact=impact,
+        )
+        db.commit()
+
+    return JudgingStep(
+        run=run,
+        judged=judged,
+        failed=failed,
+        remaining=len(pending) - judged - failed,
+    )

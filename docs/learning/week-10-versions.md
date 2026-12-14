@@ -66,7 +66,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.11 | judge 補強：呼叫前去重、cache_prefix | Service | 為什麼每一對只付一次錢 | 完成 2026-12-14；`existing_impact_ids`：呼叫模型前一次查出該 thesis 已判過的配對（含判斷 id），既有腳本改用同一個函式；judge 傳 `cache_prefix`：從 template 的 `<signal>` 標記切開，前段加後段等於原 prompt，沒標記或前段需要 signal 時不快取；新增 12 個測試 |
 | 10.12 | trace：每次呼叫一筆 JSONL、價格表、摘要腳本 | Service | 怎麼看見每次呼叫花了多少、多久 | 完成 2026-12-14；`pricing.py`：價格只取 repo 內有紀錄的來源（Sonnet 5、DeepInfra Flash 牌價），沒有價格就不估、不算 0；`run_trace.py`：每個事件一行 JSONL（OTel span 欄位），`llm_call` 計時、失敗也記 usage、呼叫前清掉上一次的 usage；`summarize_trace.py`：每種 task 的 p50/p95 延遲、tokens、快取讀取比例、估計成本與未定價次數；新增 26 個測試 |
 | 10.13 | 分步 API①：開 run（before 五態、候選計畫寫進帳本） | API | 長工作為什麼要切成小步 | 完成 2026-12-14；`POST /theses/{id}/map-evidence` 不帶 run_id 時開 run：只允許 confirmed、同一個 thesis 同時只能有一個開著的 run；先算完 before 五態與每條假設的候選，才寫入 PipelineRun 帳本（候選依排名順序、已判過的配對計入 skipped_existing）與 trace；開 run 不呼叫 judge；帶 run_id 暫時回 501；新增 21 個測試 |
-| 10.14 | 分步 API②：judging 步驟 | Service | 冪等：同一步重送為什麼安全 | — |
+| 10.14 | 分步 API②：judging 步驟 | Service | 冪等：同一步重送為什麼安全 | 完成 2026-12-14；帶 run_id 時判斷下一批配對，最多 max_pairs 對：每一步重新算「候選 − 已判 − 本 run 失敗過」，所以重送不會重判；逐對提交；單對失敗就回滾、計數、記下 id，不中斷整批，也不在同一個 run 重試；模型、judge prompt 或 thesis 狀態變了就把 run 關成 failed 並回 409，prompt 未登記只回 409 不關 run；找不到 run 回 404；每對寫 llm_call 與 pair trace；新增 20 個測試 |
 | 10.15 | 分步 API③：收尾（after、changed、關 run） | Service | 「本批改變了什麼」怎麼算 | — |
 | 10.16 | GET runs、缺口說明 | API | missing 怎麼變得可以解釋 | — |
 | 10.17 | 前端：對應按鈕與分步進度 | UI | 前端迴圈怎麼驅動分步 API | — |

@@ -32,6 +32,9 @@ from backend.app.services.candidate_generation import (
 from backend.app.services.entity_resolution import CompanyResolver
 from backend.app.services.evidence_mapping_service import (
     MappingRefusedError,
+    RunNotFoundError,
+    StepRefusedError,
+    judge_next_pairs,
     open_mapping_run,
 )
 from backend.app.services.thesis_decomposition_service import (
@@ -219,10 +222,31 @@ def post_map_evidence(
     request = payload or MapEvidenceRequest()
 
     if request.run_id is not None:
-        # The judging step comes in 10.14; until then an open run waits.
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="Continuing a run is not built yet; the run stays open.",
+        try:
+            step = judge_next_pairs(
+                db=db,
+                thesis=thesis,
+                run_id=request.run_id,
+                provider=provider,
+                max_pairs=request.max_pairs,
+            )
+        except RunNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(error),
+            ) from error
+        except StepRefusedError as error:
+            raise conflict(error) from error
+
+        totals = step.run.run_metadata["totals"]
+        # Closing comes in 10.15; until then a run with nothing left to judge
+        # stays in judging, and another step judges nothing.
+        return MapEvidenceResponse(
+            run_id=step.run.id,
+            phase="judging",
+            done=totals["judged"] + totals["failed"],
+            total=totals["planned"],
+            failed=totals["failed"],
         )
 
     strategy = RetrievalV1Strategy(
