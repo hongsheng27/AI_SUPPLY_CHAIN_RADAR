@@ -6,10 +6,16 @@ from sqlalchemy.orm import Session
 from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
+    get_embedding_provider,
     get_llm_provider,
     require_explicit_provider_action,
 )
 from backend.app.models.thesis import InvestmentThesis
+from backend.app.rag.embeddings import EmbeddingProvider
+from backend.app.schemas.evidence_mapping import (
+    MapEvidenceRequest,
+    MapEvidenceResponse,
+)
 from backend.app.schemas.thesis_write import (
     ThesisConfirmRequest,
     ThesisCreateRequest,
@@ -18,6 +24,15 @@ from backend.app.schemas.thesis_write import (
 from backend.app.schemas.workspace import (
     ThesisDetailResponse,
     ThesisListResponse,
+)
+from backend.app.services.candidate_generation import (
+    RetrievalV1Strategy,
+    SignalEmbeddingCache,
+)
+from backend.app.services.entity_resolution import CompanyResolver
+from backend.app.services.evidence_mapping_service import (
+    MappingRefusedError,
+    open_mapping_run,
 )
 from backend.app.services.thesis_decomposition_service import (
     DecompositionOutputError,
@@ -177,3 +192,60 @@ def post_archive(
     db.commit()
 
     return read_detail(db, thesis_id)
+
+
+@router.post("/{thesis_id}/map-evidence", response_model=MapEvidenceResponse)
+def post_map_evidence(
+    thesis_id: Annotated[int, Path(gt=0)],
+    _confirmation: Annotated[
+        None,
+        Depends(require_explicit_provider_action),
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    # Guarded as decompose is: a run writes the judgments every page reads, so a
+    # trial model must not write them into the official database. Asked for at
+    # the opening step too, so a refused run mode stops it before anything is
+    # planned or paid for.
+    provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+    embedding_provider: Annotated[
+        EmbeddingProvider,
+        Depends(get_embedding_provider),
+    ],
+    payload: MapEvidenceRequest | None = None,
+) -> MapEvidenceResponse:
+    """One step of a mapping run (week-10.md §2.5). Without run_id, open one."""
+
+    thesis = find_thesis(db, thesis_id)
+    request = payload or MapEvidenceRequest()
+
+    if request.run_id is not None:
+        # The judging step comes in 10.14; until then an open run waits.
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Continuing a run is not built yet; the run stays open.",
+        )
+
+    strategy = RetrievalV1Strategy(
+        resolver=CompanyResolver(db),
+        embeddings=SignalEmbeddingCache(embedding_provider),
+    )
+
+    try:
+        opened = open_mapping_run(
+            db=db,
+            thesis=thesis,
+            strategy=strategy,
+            provider=provider,
+        )
+    except MappingRefusedError as error:
+        raise conflict(error) from error
+
+    db.commit()
+
+    return MapEvidenceResponse(
+        run_id=opened.run.id,
+        phase="judging",
+        done=0,
+        total=opened.total_pairs,
+        failed=0,
+    )
