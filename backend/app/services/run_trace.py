@@ -1,0 +1,232 @@
+"""One JSONL line per model call, pair or candidate plan in a run (week-10.md §2.9).
+
+Each line carries the fields of an OpenTelemetry span (trace_id, span_id,
+parent_span_id, ts), so moving to OTel later is a mechanical conversion. The
+trace id is the PipelineRun id, and a run's lines go to one file.
+
+Prompts are not written, but an error or a reason can quote corpus text, so a
+trace file lives under outputs/, which git ignores, and is never committed.
+"""
+
+import json
+import time
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TypeVar
+
+from backend.app.ai.pricing import estimate_cost_usd
+from backend.app.ai.providers.base import LLMProvider
+from backend.app.core.database import ROOT_DIR
+
+TRACE_DIR = ROOT_DIR / "outputs" / "traces"
+
+# The fields every line starts with. A caller's own field may not reuse one,
+# or it would silently replace what ties the line to its run.
+SPAN_FIELDS = ("event", "trace_id", "span_id", "parent_span_id", "ts")
+
+PAIR_OUTCOMES = ("judged", "skipped_existing", "failed")
+
+# An error can quote the prompt or the model's reply; the start says enough.
+ERROR_CHARS = 500
+
+USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
+
+T = TypeVar("T")
+
+
+def trace_path(run_id: int, directory: Path = TRACE_DIR) -> Path:
+    return directory / f"run-{run_id}.jsonl"
+
+
+def new_span_id() -> str:
+    return uuid.uuid4().hex[:16]
+
+
+def utc_timestamp() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def describe_error(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}"[:ERROR_CHARS]
+
+
+class RunTrace:
+    """Appends a run's events to its file, one JSON object per line.
+
+    The file is opened for each line, not held open, so a run that stops
+    halfway leaves every line it wrote, and a later step of the same run (a
+    new request, in the step API) appends to the same file.
+    """
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        trace_id: int | str,
+        span_id_factory: Callable[[], str] = new_span_id,
+        clock: Callable[[], str] = utc_timestamp,
+        timer: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self.path = path
+        self.trace_id = trace_id
+        self._new_span_id = span_id_factory
+        self._clock = clock
+        self._timer = timer
+
+    @classmethod
+    def for_run(cls, run_id: int, directory: Path = TRACE_DIR) -> "RunTrace":
+        return cls(trace_path(run_id, directory), trace_id=run_id)
+
+    def record(
+        self,
+        event: str,
+        *,
+        parent_span_id: str | None = None,
+        **fields: object,
+    ) -> str:
+        """Write one line and return its span id, for children to point at."""
+
+        clashing = sorted(set(fields) & set(SPAN_FIELDS))
+        if clashing:
+            raise ValueError(f"{clashing} are span fields, not event fields.")
+
+        span_id = self._new_span_id()
+        line = {
+            "event": event,
+            "trace_id": self.trace_id,
+            "span_id": span_id,
+            "parent_span_id": parent_span_id,
+            "ts": self._clock(),
+            **fields,
+        }
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+        return span_id
+
+    def llm_call(
+        self,
+        *,
+        task: str,
+        provider: LLMProvider,
+        call: Callable[[], T],
+        parent_span_id: str | None = None,
+        prompt_version_id: int | None = None,
+    ) -> T:
+        """Run one call that uses the provider, and record it either way.
+
+        call may do more than reach the provider, such as validate the reply,
+        and the line covers all of it. A call that came back and then failed
+        was still billed, so a failure is recorded with whatever usage the
+        provider reported. The usage is cleared first, so a call that failed
+        before reaching the provider cannot report the call before it.
+        """
+
+        provider.last_usage = None
+        if hasattr(provider, "last_stop_reason"):
+            provider.last_stop_reason = None
+
+        started = self._timer()
+        try:
+            result = call()
+        except Exception as error:
+            self._record_llm_call(
+                task=task,
+                provider=provider,
+                latency_ms=(self._timer() - started) * 1000,
+                parent_span_id=parent_span_id,
+                prompt_version_id=prompt_version_id,
+                error=describe_error(error),
+            )
+            raise
+
+        self._record_llm_call(
+            task=task,
+            provider=provider,
+            latency_ms=(self._timer() - started) * 1000,
+            parent_span_id=parent_span_id,
+            prompt_version_id=prompt_version_id,
+            error=None,
+        )
+
+        return result
+
+    def _record_llm_call(
+        self,
+        *,
+        task: str,
+        provider: LLMProvider,
+        latency_ms: float,
+        parent_span_id: str | None,
+        prompt_version_id: int | None,
+        error: str | None,
+    ) -> None:
+        model = getattr(provider, "model", None)
+        usage = provider.last_usage
+
+        fields: dict[str, object] = {
+            "task": task,
+            "model": model or type(provider).__name__,
+            "prompt_version_id": prompt_version_id,
+            **{key: (usage or {}).get(key) for key in USAGE_KEYS},
+            "latency_ms": round(latency_ms, 1),
+            "stop_reason": getattr(provider, "last_stop_reason", None),
+            "est_cost_usd": estimate_cost_usd(model, usage),
+            "ok": error is None,
+        }
+        if error is not None:
+            fields["error"] = error
+
+        self.record("llm_call", parent_span_id=parent_span_id, **fields)
+
+    def pair(
+        self,
+        *,
+        assumption_id: int,
+        signal_id: int,
+        outcome: str,
+        impact: str | None = None,
+        parent_span_id: str | None = None,
+    ) -> str:
+        """What happened to one (assumption, signal) pair in this run."""
+
+        if outcome not in PAIR_OUTCOMES:
+            raise ValueError(f"A pair's outcome is one of {PAIR_OUTCOMES}.")
+
+        return self.record(
+            "pair",
+            parent_span_id=parent_span_id,
+            assumption_id=assumption_id,
+            signal_id=signal_id,
+            outcome=outcome,
+            impact=impact,
+        )
+
+    def candidates(
+        self,
+        *,
+        assumption_id: int,
+        strategy: str,
+        channel_counts: dict[str, int],
+        dropped_count: int,
+        parent_span_id: str | None = None,
+    ) -> str:
+        """An assumption's candidate plan: how many each channel found."""
+
+        return self.record(
+            "candidates",
+            parent_span_id=parent_span_id,
+            assumption_id=assumption_id,
+            strategy=strategy,
+            channel_counts=channel_counts,
+            dropped_count=dropped_count,
+        )
