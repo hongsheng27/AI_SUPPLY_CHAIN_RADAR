@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.ai.prompts.map_thesis_impact import (
     THESIS_IMPACT_TOOL_NAME,
+    build_thesis_impact_cache_prefix,
     build_thesis_impact_prompt,
     build_thesis_impact_tool,
 )
@@ -112,6 +113,12 @@ def map_signal_to_assumption(
         ),
         tool=build_thesis_impact_tool(),
         tool_name=THESIS_IMPACT_TOOL_NAME,
+        # Rules, title and assumption repeat on every call for this assumption;
+        # whether the cache is read shows in the provider's usage.
+        cache_prefix=build_thesis_impact_cache_prefix(
+            thesis_title=thesis.title,
+            assumption=build_assumption_context(assumption),
+        ),
     )
 
     return ThesisImpactMappingResult.model_validate(raw_result)
@@ -170,6 +177,39 @@ def create_thesis_impact(
     db.flush()
 
     return thesis_impact
+
+
+def existing_impact_ids(db: Session, thesis_id: int) -> dict[tuple[int, int], int]:
+    """Every (assumption, signal) pair already judged for a thesis, with its id.
+
+    Checked before the provider is called, which is what keeps each pair paid
+    for once and makes a repeated batch step safe (week-10.md §2.5). One query
+    for the whole thesis, as batch_extraction_service does, not one per pair.
+    Judgments on replaced signals are included: their pairs are still judged,
+    and a re-extracted signal has a new id, so it is a new pair anyway.
+
+    Nothing in the database stops a pair from being stored twice; where that
+    happened, the first judgment's id is the one returned.
+    """
+
+    rows = db.execute(
+        select(
+            ThesisImpact.id,
+            ThesisImpact.assumption_id,
+            ThesisImpact.signal_id,
+        )
+        .where(
+            ThesisImpact.thesis_id == thesis_id,
+            ThesisImpact.assumption_id.is_not(None),
+        )
+        .order_by(ThesisImpact.id)
+    ).all()
+
+    impact_ids: dict[tuple[int, int], int] = {}
+    for row in rows:
+        impact_ids.setdefault((row.assumption_id, row.signal_id), row.id)
+
+    return impact_ids
 
 
 def derive_assumption_evidence_state(

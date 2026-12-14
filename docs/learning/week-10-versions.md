@@ -63,7 +63,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.08 | PipelineRun 帳本表（model＋migration） | Data | 一次批次對應在資料庫裡留下什麼 | 完成 2026-12-14；新表 `pipeline_runs`（照資料模型 §8.2：整數主鍵，屬性 `run_metadata` 對應欄位 `metadata`，error_message 用 text）；migration 1855f5b9769a 只新增這張表；測試在 SQLite 上跑同一份 migration 再和模型逐欄比對；新增 6 個測試；migration 尚未套用到任何資料庫 |
 | 10.09 | 候選生成①：策略介面、節點／一跳／公司三個通道、截斷規則 | Service | 為什麼不全掃，候選從哪裡來 | 完成 2026-12-14；`candidate_generation.py`：signal 池只取目前世代（含指紋）、node／node_1hop（雙向）／company 三個通道、超過 80 筆的截斷順序與 dropped、策略介面；`detect_companies_in_text`：名稱整個出現才算、英文對齊單字邊界、重疊時取較長的名稱；新增 16 個測試 |
 | 10.10 | 候選生成②：語意通道、embedding 快取 | Service | 語意檢索怎麼補上規則漏掉的 | 完成 2026-12-14；語意通道：假設用 query、signal 摘要用 document 做 embedding，整個池子都打分、取 top-30（同分取 id 小的）；記憶體快取以（signal_id, 摘要 hash）為 key，只送沒算過的摘要；`RetrievalV1Strategy` 合併四個通道，參數 `{semantic_top_k: 30, cap: 80}`；新增 18 個測試 |
-| 10.11 | judge 補強：呼叫前去重、cache_prefix | Service | 為什麼每一對只付一次錢 | — |
+| 10.11 | judge 補強：呼叫前去重、cache_prefix | Service | 為什麼每一對只付一次錢 | 完成 2026-12-14；`existing_impact_ids`：呼叫模型前一次查出該 thesis 已判過的配對（含判斷 id），既有腳本改用同一個函式；judge 傳 `cache_prefix`：從 template 的 `<signal>` 標記切開，前段加後段等於原 prompt，沒標記或前段需要 signal 時不快取；新增 12 個測試 |
 | 10.12 | trace：每次呼叫一筆 JSONL、價格表、摘要腳本 | Service | 怎麼看見每次呼叫花了多少、多久 | — |
 | 10.13 | 分步 API①：開 run（before 五態、候選計畫寫進帳本） | API | 長工作為什麼要切成小步 | — |
 | 10.14 | 分步 API②：judging 步驟 | Service | 冪等：同一步重送為什麼安全 | — |

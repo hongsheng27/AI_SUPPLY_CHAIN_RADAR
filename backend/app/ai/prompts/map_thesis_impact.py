@@ -97,3 +97,58 @@ def build_thesis_impact_prompt(
             "signal_json": json.dumps(signal, ensure_ascii=False, indent=2),
         },
     )
+
+
+# Everything before this marker is the same on every call for one assumption: the
+# rules, the thesis title and the assumption. Only the signal comes after it.
+THESIS_IMPACT_CACHE_BOUNDARY = "\n  <signal>\n"
+
+
+def build_thesis_impact_cache_prefix(
+    *,
+    thesis_title: str,
+    assumption: dict,
+    template: str | None = None,
+) -> str:
+    """The head of the judge prompt that one assumption's calls share.
+
+    A batch judges one assumption against up to 80 signals, so all but the
+    signal repeats on each call. Cut from the template rather than from the
+    rendered prompt: the marker could also turn up inside a title or an
+    assumption someone typed, but not inside the template's own text, which is
+    checked below. Rendering the head alone gives the same characters as the
+    start of the full prompt, since no placeholder spans the cut.
+
+    Returns "" where nothing can be cached, as cacheable_prefix in
+    extract_signal does: a stored template without the marker, or one whose
+    head holds something other than the title and the assumption.
+    """
+
+    resolved = template or THESIS_IMPACT_PROMPT_TEMPLATE
+    occurrences = resolved.count(THESIS_IMPACT_CACHE_BOUNDARY)
+
+    if occurrences == 0:
+        return ""
+
+    if occurrences > 1:
+        raise ValueError(
+            f"{THESIS_IMPACT_CACHE_BOUNDARY!r} occurs {occurrences} times in the "
+            "template, so the cache boundary is ambiguous."
+        )
+
+    head = resolved[: resolved.index(THESIS_IMPACT_CACHE_BOUNDARY)]
+
+    try:
+        return render_prompt(
+            head,
+            {
+                "thesis_title": thesis_title,
+                # Serialised exactly as build_thesis_impact_prompt does, or the
+                # head would not match the prompt and would be sent uncached.
+                "assumption_json": json.dumps(assumption, ensure_ascii=False, indent=2),
+            },
+        )
+    except ValueError:
+        # render_prompt refuses a head that needs the signal, or lacks the title
+        # or the assumption. Caching is an optimisation, so send it whole.
+        return ""
