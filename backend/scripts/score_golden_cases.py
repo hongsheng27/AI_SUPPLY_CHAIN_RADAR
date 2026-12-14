@@ -38,6 +38,9 @@ from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
+from backend.app.services.document_segmentation_service import (
+    DEFAULT_SEGMENTATION_VERSION,
+)
 from backend.app.services.entity_resolution import CompanyResolver
 from backend.app.services.evaluation_service import (
     EVALUATED_FIELDS,
@@ -49,6 +52,7 @@ from backend.app.services.evaluation_service import (
 )
 from backend.app.services.extraction_run_service import current_extraction_run_ids
 from backend.app.services.graph_mapping import find_node_exact
+from backend.scripts.extract_labelled_segments import load_recorded
 
 CASE_SET = "week11_real_corpus"
 
@@ -68,6 +72,16 @@ def main() -> None:
         ),
     )
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--version", default=DEFAULT_SEGMENTATION_VERSION)
+    parser.add_argument(
+        "--recorded",
+        type=Path,
+        default=None,
+        help=(
+            "Score a file written by extract_labelled_segments instead of runs in "
+            "the database."
+        ),
+    )
     args = parser.parse_args()
 
     with SessionLocal() as db:
@@ -85,7 +99,7 @@ def main() -> None:
             (segment.source_document_id, segment.id): segment
             for segment in db.scalars(
                 select(DocumentSegment).where(
-                    DocumentSegment.segmentation_version == "v1"
+                    DocumentSegment.segmentation_version == args.version
                 )
             ).all()
         }
@@ -103,11 +117,20 @@ def main() -> None:
         # 1.0 because it never looked is worse than reporting nothing.
         rejected_by_segment: dict[tuple[int, int], int] = {}
 
-        for run in runs:
-            for entry in (run.raw_output or {}).get("segments", []):
-                key = (run.source_document_id, entry["segment_index"])
-                by_segment[key] = entry["grounded"]
-                rejected_by_segment[key] = entry.get("rejected_count", 0)
+        entries = (
+            load_recorded(args.recorded)
+            if args.recorded
+            else [
+                (run.source_document_id, entry)
+                for run in runs
+                for entry in (run.raw_output or {}).get("segments", [])
+            ]
+        )
+
+        for document_id, entry in entries:
+            key = (document_id, entry["segment_index"])
+            by_segment[key] = entry["grounded"]
+            rejected_by_segment[key] = entry.get("rejected_count", 0)
 
         groups: list[GroupEvaluation] = []
 

@@ -30,6 +30,9 @@ from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
+from backend.app.services.document_segmentation_service import (
+    DEFAULT_SEGMENTATION_VERSION,
+)
 from backend.app.services.entity_resolution import CompanyResolver
 from backend.app.services.evaluation_service import (
     EVALUATED_FIELDS,
@@ -40,13 +43,25 @@ from backend.app.services.evaluation_service import (
 )
 from backend.app.services.extraction_run_service import current_extraction_run_ids
 from backend.app.services.graph_mapping import find_node_exact
+from backend.scripts.extract_labelled_segments import (
+    HOLDOUT_SEGMENTS_V2,
+    load_recorded,
+)
 from backend.scripts.select_holdout_segments import BATCH_1_RESULT, BATCHES, draw
 
 CASE_SET = "week11_holdout"
 
 
-def holdout_segments(db) -> list[tuple[int, int]]:
-    """All twenty-one, labelled or not, in a stable order."""
+def holdout_segments(db, version: str) -> list[tuple[int, int]]:
+    """All twenty-one, labelled or not, in a stable order.
+
+    Under v1 they are redrawn by the 9.x selection rule, so the earlier figures can
+    still be reproduced. Under v2 the segmentation changed and the rule would draw
+    different segments, so the positions are the ones R3 located.
+    """
+
+    if version != "v1":
+        return sorted(HOLDOUT_SEGMENTS_V2)
 
     batch_2 = [
         (segment.source_document_id, segment.segment_index)
@@ -75,6 +90,16 @@ def main() -> None:
         ),
     )
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--version", default=DEFAULT_SEGMENTATION_VERSION)
+    parser.add_argument(
+        "--recorded",
+        type=Path,
+        default=None,
+        help=(
+            "Score a file written by extract_labelled_segments instead of runs in "
+            "the database."
+        ),
+    )
     args = parser.parse_args()
 
     with SessionLocal() as db:
@@ -97,7 +122,7 @@ def main() -> None:
             (segment.source_document_id, segment.segment_index): segment
             for segment in db.scalars(
                 select(DocumentSegment).where(
-                    DocumentSegment.segmentation_version == "v1"
+                    DocumentSegment.segmentation_version == args.version
                 )
             ).all()
         }
@@ -109,11 +134,20 @@ def main() -> None:
         stored: dict[tuple[int, int], list[dict]] = {}
         rejected: dict[tuple[int, int], int] = {}
 
-        for run in runs:
-            for entry in (run.raw_output or {}).get("segments", []):
-                key = run.source_document_id, entry["segment_index"]
-                stored[key] = entry["grounded"]
-                rejected[key] = entry.get("rejected_count", 0)
+        entries = (
+            load_recorded(args.recorded)
+            if args.recorded
+            else [
+                (run.source_document_id, entry)
+                for run in runs
+                for entry in (run.raw_output or {}).get("segments", [])
+            ]
+        )
+
+        for document_id, entry in entries:
+            key = document_id, entry["segment_index"]
+            stored[key] = entry["grounded"]
+            rejected[key] = entry.get("rejected_count", 0)
 
         # Cases carry input_text, not a segment index. Match on the text, which is
         # the whole segment verbatim -- the seeding script copies it from the corpus
@@ -151,7 +185,7 @@ def main() -> None:
 
         duplicate_count = 0
 
-        for key in holdout_segments(db):
+        for key in holdout_segments(db, args.version):
             actual = []
             # Collapse repeats of the same (company, node, signal_type) inside one
             # segment, which is what the product does before anything reaches a page.

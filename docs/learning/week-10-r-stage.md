@@ -213,6 +213,10 @@ almost as is and no new package is needed. DeepSeek's official API requires a Ch
 
 ### D4 完整抽取用哪個模型？ / Which model runs the full extraction?
 
+> **已定 2026-12-14：Flash 開推理（預算 2,048 token）。** R4 裡它的 recall、precision 跟 Sonnet 5 範圍重疊，無訊號段落抽錯得更少，費用約七分之一；R7 照這個跑，估計不到 $1。下面是當初的分析，原樣保留。
+>
+> **Settled 2026-12-14: Flash with reasoning on (budget 2,048 tokens).** In R4 its recall and precision overlap Sonnet 5's, it extracts less from no-signal segments, and it costs about a seventh as much; R7 runs on it, estimated under $1. The original analysis follows unchanged.
+
 待定，等 R4。R7 會把 26 份英文文件完整抽一次，抽出來的 signal 是之後畫面上的清單，也是 Week 10 判斷 thesis 的證據；
 報告裡的準確度也用同一個模型量。只做英文之後，選 Sonnet 5 原本最大的理由（能跟 9.7 比）已經不在了，剩下的取捨是
 品質和錢。
@@ -379,6 +383,7 @@ The work items below follow the order in which the versions run. Each version st
 | 4 | 三組並排成一張表給你決定 D4，結果寫回這份文件 | Put the three side by side in one table for you to settle D4, and record the outcome here |
 | 5 | 英文結果跟標註對不上的地方，逐筆查是不是譯文的問題 | Wherever English results disagree with the labels, check each case for a translation problem |
 | 註 Note | 這組資料用來選模型後，就不再拿它調 prompt | Once this set has chosen the model, it is not used to tune prompts |
+| 結果 Result | 跑完 2026-12-14，實際約 $0.83（Sonnet 5 $0.67，Flash 兩組合計最多 $0.16）。第 1 項改了做法：不在抽取腳本加選項，而是新增只讀的 `extract_labelled_segments.py`，結果存成 `outputs/r4/` 的 JSON；因為產品顯示每份文件最新一次成功的抽取，只跑幾段的紀錄存進資料庫會蓋掉整份文件的訊號。評分腳本加了 `--version`（預設 v2）和 `--recorded`；held-out 在 v2 用 R3 定位的 21 段，v1 照舊抽樣。270 次呼叫沒有失敗，grounding 擋下 0 個。37 個案例、3 次的範圍：Flash 不開推理 recall 0.46–0.70、precision 0.26–0.34、9 段無訊號抽出 9–10 個；Flash 開推理（預算 2,048）recall 0.68–0.84、precision 0.39–0.46、無訊號 5 個；Sonnet 5 recall 0.62–0.73、precision 0.40–0.46、無訊號 6–8 個。每輪 30 段的費用 $0.02／$0.03／$0.22，延遲中位數 2.0／5.9／4.3 秒。開推理的 Flash 和 Sonnet 5 範圍重疊，n 小，只能說不比 Sonnet 5 差，不能說比較好。三組都漏掉的 5 個案例和三組都會抽東西的 3 段無訊號段落逐筆對過中英文，翻譯都忠實，差別在標註的判讀（例如 Tesla 段標成產能擴張、模型讀成資本支出），不是翻譯造成的。precision 偏低的主因是模型抽出標註沒有的訊號，或公司和節點對、類型不同。你在 2026-12-14 定了 D4：Flash 開推理 | Ran 2026-12-14 for about $0.83 (Sonnet 5 $0.67; the two Flash setups at most $0.16 together). Item 1 changed: rather than an option on the extraction script, a new read-only `extract_labelled_segments.py` saves JSON in `outputs/r4/`, because the product shows each document's newest successful extraction and a run over a few segments stored there would replace the whole document's signals. The scorers gained `--version` (default v2) and `--recorded`; held-out uses R3's 21 positions under v2, and v1 keeps the draw. 270 calls, no failures, no grounding rejections. Over 37 cases, the range across three runs: Flash with reasoning off, recall 0.46–0.70, precision 0.26–0.34, 9–10 signals on the 9 no-signal segments; Flash with reasoning on (budget 2,048), recall 0.68–0.84, precision 0.39–0.46, 5 on no-signal; Sonnet 5, recall 0.62–0.73, precision 0.40–0.46, 6–8 on no-signal. Cost per pass of 30 segments $0.02 / $0.03 / $0.22; median latency 2.0 / 5.9 / 4.3 seconds. Flash with reasoning and Sonnet 5 overlap and n is small, so Flash is no worse than Sonnet 5 here, not better. The 5 cases every setup missed and the 3 no-signal segments every setup extracted from were checked against the Chinese: the translation is faithful in each, and the gap is how the label was read (the Tesla segment labelled as capacity expansion, read by the models as capex), not the translation. Precision is low mainly because the models produce signals the labels do not have, or get company and node right with a different type. you settled D4 on 2026-12-14: Flash with reasoning on |
 
 #### R7 英文完整抽取 / Full English Extraction（Flash ≈ $0.1–3；Sonnet 5 ≈ $4–14，⚠）
 
