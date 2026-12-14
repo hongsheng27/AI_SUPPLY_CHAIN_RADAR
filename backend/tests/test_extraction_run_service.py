@@ -219,6 +219,30 @@ def test_a_run_records_the_version_it_sent_rather_than_the_newest() -> None:
     engine.dispose()
 
 
+class ReasoningExtractionProvider(EmptyExtractionProvider):
+    thinking_budget = 2048
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [(ReasoningExtractionProvider(), 2048), (EmptyExtractionProvider(), None)],
+)
+def test_a_run_records_whether_the_model_reasoned(provider, expected) -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(bind=engine, tables=EXTRACTION_TABLES)
+
+    with Session(engine) as db:
+        source = add_segmented_source(db)
+        register_extraction_template(db)
+        db.commit()
+
+        outcome = run_source_extraction(db=db, source=source, provider=provider)
+
+        assert outcome.run.raw_output["thinking_budget"] == expected
+
+    engine.dispose()
+
+
 def test_an_unregistered_template_is_refused_before_a_run_exists() -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(bind=engine, tables=EXTRACTION_TABLES)

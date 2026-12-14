@@ -66,6 +66,7 @@ from backend.app.services.ask_service import (
     expand_graph_context,
 )
 from backend.scripts.retrieval_eval_set import RETRIEVAL_CASES, RetrievalCase
+from backend.scripts.retrieval_eval_set_en import HOLDOUT_CASES_EN
 
 CONFIGS = (
     "dense",
@@ -89,6 +90,23 @@ VARIANT_OF = {
 # Configurations fusing a dense and a lexical ranking.
 FUSED = {"hybrid", "title_hybrid"}
 DEFAULT_TOP_K = 5
+
+
+def load_cases(lang: str, split: str) -> list[RetrievalCase]:
+    """The questions to measure: Chinese for the 9.x corpus, English since R8.
+
+    Only the holdout split exists in English. The dev and test questions were
+    used to choose the configuration in 9.7, so translating them would add a
+    development set to a decision already made.
+    """
+
+    if lang == "en":
+        if split != "holdout":
+            raise SystemExit("Only the holdout split has English questions.")
+
+        return list(HOLDOUT_CASES_EN)
+
+    return [case for case in RETRIEVAL_CASES if case.split == split]
 
 
 def corpus_size(db) -> dict[str, int]:
@@ -292,6 +310,12 @@ def main() -> None:
     parser.add_argument("--config", choices=CONFIGS, default="dense")
     parser.add_argument("--split", choices=("dev", "test", "holdout"), default="dev")
     parser.add_argument(
+        "--lang",
+        choices=("zh", "en"),
+        default="zh",
+        help="Question language; must match the corpus the database holds.",
+    )
+    parser.add_argument(
         "--graph",
         action="store_true",
         help="Expand the query with supply-chain context first, as the product does.",
@@ -308,9 +332,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
 
-    cases: list[RetrievalCase] = [
-        case for case in RETRIEVAL_CASES if case.split == args.split
-    ]
+    cases = load_cases(args.lang, args.split)
 
     if not cases:
         raise SystemExit(f"No retrieval cases in split {args.split!r}.")
