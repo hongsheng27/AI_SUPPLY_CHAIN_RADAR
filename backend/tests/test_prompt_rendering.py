@@ -13,10 +13,10 @@ from backend.app.ai.prompts.rendering import find_placeholders, render_prompt
 # signals. A refactor did exactly that once, by slicing the template at a marker
 # string that also appears inside a rule line.
 GROUNDING_RULES = (
-    "evidence_text 必須是從 source text 逐字複製的一段連續 substring。",
-    "evidence_text 不可合併多段來源文字。",
-    "不可把中文全形標點改成半形標點",
-    "如果沒有可逐字複製的 evidence_text，請設為 null。",
+    "evidence_text must be one contiguous substring copied verbatim from the source text.",
+    "evidence_text must not join separate passages of the source text.",
+    "Do not turn curly quotes into straight quotes or dashes into hyphens",
+    "If there is no evidence_text that can be copied verbatim, set it to null.",
 )
 
 
