@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EvidenceGap } from "@/components/evidence-gap";
+import { MappingRunList } from "@/components/mapping-run-list";
 import { ThesisConfirmPanel } from "@/components/thesis-confirm-panel";
 import { ThesisEvidenceMapping } from "@/components/thesis-evidence-mapping";
 import {
@@ -195,6 +196,14 @@ async function EvidenceMapping({ thesisId }: { thesisId: number }) {
   );
 }
 
+// The run records below the evidence. The same request EvidenceMapping makes:
+// Next memoizes identical GET fetches within one render, so it is sent once.
+async function MappingRuns({ thesisId }: { thesisId: number }) {
+  const runs = await fetchThesisRuns(thesisId);
+
+  return <MappingRunList runs={runs.items} />;
+}
+
 export default async function ThesisDetailPage(
   props: PageProps<"/theses/[thesisId]">,
 ) {
@@ -349,6 +358,10 @@ export default async function ThesisDetailPage(
           ))}
         </section>
       )}
+
+      {thesis.status === "confirmed" ? (
+        <MappingRuns thesisId={thesis.id} />
+      ) : null}
     </div>
   );
 }
