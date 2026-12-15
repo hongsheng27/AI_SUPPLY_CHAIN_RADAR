@@ -1058,8 +1058,8 @@ error_message、created_at、updated_at`。實作它是**照 SSOT 做**，不是
 
 #### judge 人工抽樣
 
-- **抽樣**：分層抽 40–60 筆。oracle 中所有 support 和 weaken 都抽，再隨機抽 20 筆
-  neutral 或 unclear。
+- **抽樣**：分層抽，weaken、support、neutral 或 unclear 各隨機抽至多 20 筆，不足 20 筆就
+  全抽，最多 60 筆（10.21 登記，取代原本「support 和 weaken 全抽」）。
 - **標註**：使用者本人標，約 1–1.5 小時。
 - **產出**：方向判斷的 precision，以及 neutral 被誤判成有方向的比例。
 
