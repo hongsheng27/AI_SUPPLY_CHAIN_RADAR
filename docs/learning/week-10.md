@@ -29,7 +29,7 @@ R 階段（`week-10-r-stage.md`）改了下面幾個前提。這一節優先於�
 | 訊號池 | 654 筆中文訊號 | `ai_radar_en` 的 1,052 筆英文訊號（R7） | oracle 從 1,962 次變 3,156 次（1,052 × 3）；signal embedding 也照新筆數 |
 | 費用 | §2.5 的費用表照 Sonnet 5 計價；oracle $8–20 | Flash 定價不到一成；oracle 估約 $2–5（照 2,235 input tokens，推理開或關各估一次）。跑前照舊先量 3 次 | 10.20、10.22、10.24、10.30 |
 | oracle 的時間（§8 的 D5） | 同步跑，約 2.2 小時 | 呼叫數變 1.6 倍；若像 R7 每次約 7.5 秒，要 6–7 小時。10.20 量到實際時間後，重新判斷同步跑還合不合適 | 10.22 |
-| 長 context baseline | 一條假設約 6–9 萬 tokens | 訊號更多、英文更長，先確認 Flash 的 context 上限 | 10.24 |
+| 長 context baseline | 一條假設約 6–9 萬 tokens | 訊號更多、英文更長，先確認 Flash 的 context 上限。10.24 實測：上限 1,048,576 tokens，一條假設的 prompt 59,388 tokens，放得下 | 10.24 |
 | 資料庫 | 只有一個 | 正式跑在 `ai_radar_en`，要 `LLM_RUN_MODE=final`；開發試跑在 `ai_radar_dev`（R2 的防混用檢查） | 10.20 起每個 ⚠ 版本 |
 
 10.02–10.19 仍然用 mock 開發，不受資料影響；R 階段留下的資料收尾排成 R9，在 10.20 之前做（見 `week-10-versions.md`）。
@@ -632,7 +632,7 @@ POST /theses/{id}/map-evidence     body: {run_id?: int, max_pairs: 10}
 | 一個 thesis 的第一輪（4 條假設，80–320 次） | $0.5–3；循序跑 5–20 分鐘 | 上兩列 |
 | signal embedding（654 筆） | 約 $0.012 | 2026-08-05 的 333 筆換算 |
 | agent 跑一條假設（階段三） | 迴圈 ≤ $0.2，加上判斷提名 ≤ $0.12；≤ 2 分鐘 | 80K input 上限、最多 15 個提名 |
-| 長 context baseline，一條假設跑一次 | $0.1–0.2 | 約 6–9 萬 tokens |
+| 長 context baseline，一條假設跑一次 | $0.1–0.2（Sonnet 5 估）；10.24 實測 Flash 每次 $0.001–0.009 | 約 6–9 萬 tokens；實測 59,388 tokens，其中 59,264 讀快取 |
 | oracle（654 × 3 條評估假設） | $8–20；循序約 2.2 小時 | 1,962 次 × 約 4 秒 |
 | 開發期總額（含重跑） | 估 $30–60 | 上面幾項乘上重跑次數 |
 
