@@ -1028,10 +1028,11 @@ error_message、created_at、updated_at`。實作它是**照 SSOT 做**，不是
 
 #### oracle
 
-- **建法**：每條評估假設，對全部 654 筆目前世代的 signal 逐一跑同一個 judge。
+- **建法**：每條評估假設，對全部 1,052 筆目前世代的 signal 逐一跑同一個 judge。
 - **存法**：存成檔案快照 `outputs/eval/oracle-{date}.jsonl`（git-ignored），附上模型、
   prompt 版本和 signal 池的指紋。不寫進 DB 的 ThesisImpact，避免污染產品資料。
-- **跑法**：同步跑，約 2.2 小時（D5）。
+- **跑法**：同步呼叫，不用 Batches（D5），但同時送出多個（預設 16 個）。照 10.20 實測，
+  3,156 次單線約 3.3 小時、約 $0.95。中斷後對同一個檔案再跑會接續，失敗的配對會重判。
 - **限制**：只要 judge 的 prompt 改了，oracle 就必須重建，否則比較無效。
 
 #### 三組候選策略的比較
