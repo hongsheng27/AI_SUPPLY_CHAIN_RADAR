@@ -4,6 +4,7 @@ import type {
   EvidenceState,
   StrategyScan,
 } from "@/lib/api/workspace-contract";
+import { formatStoredLocal } from "@/lib/stored-time";
 
 // The channel names candidate_generation.py records.
 const CHANNEL_LABELS: Record<string, string> = {
@@ -12,11 +13,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   company: "company",
   semantic: "semantic",
 };
-
-// The database stores the time without a zone, so it is shown as stored.
-function formatEnded(value: string | null) {
-  return value ? value.slice(0, 16).replace("T", " ") : "time not recorded";
-}
 
 function ScanLines({ scan }: { scan: StrategyScan }) {
   const channels = Object.entries(scan.channel_counts)
@@ -73,7 +69,7 @@ export function EvidenceGap({
         </p>
       ) : null}
       <p className="mt-3">
-        As of the run that ended {formatEnded(gap.ended_at)}. A signal extracted
+        As of the run that ended {formatStoredLocal(gap.ended_at, "at a time not recorded")}. A signal extracted
         since then was not among its candidates.
       </p>
     </div>
