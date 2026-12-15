@@ -30,6 +30,19 @@ SPAN_FIELDS = ("event", "trace_id", "span_id", "parent_span_id", "ts")
 
 PAIR_OUTCOMES = ("judged", "skipped_existing", "failed")
 
+# Why an agent run ended (week-10.md §2.8), in the ledger and on agent_stop.
+AGENT_STOP_REASONS = (
+    "submitted",
+    "budget_exhausted",
+    "no_submit",
+    "tool_errors",
+    "provider_error",
+)
+
+# A tool's arguments are the model's own input, such as a search query; the
+# start shows what it asked for.
+TOOL_ARGS_CHARS = 300
+
 # An error can quote the prompt or the model's reply; the start says enough.
 ERROR_CHARS = 500
 
@@ -281,4 +294,74 @@ class RunTrace:
             strategy=strategy,
             channel_counts=channel_counts,
             dropped_count=dropped_count,
+        )
+
+    def tool_call(
+        self,
+        *,
+        name: str,
+        args: dict[str, object],
+        result_chars: int,
+        latency_ms: float,
+        is_error: bool,
+        error: str | None = None,
+        parent_span_id: str | None = None,
+    ) -> str:
+        """One tool call the agent made: what it asked and how much came back.
+
+        The result itself is not written, only its length: it can be a page
+        of corpus excerpts. An error is written, since it says what to fix.
+        """
+
+        fields: dict[str, object] = {
+            "name": name,
+            "args": json.dumps(args, ensure_ascii=False, sort_keys=True)[
+                :TOOL_ARGS_CHARS
+            ],
+            "result_chars": result_chars,
+            "latency_ms": round(latency_ms, 1),
+            "is_error": is_error,
+        }
+        if error is not None:
+            fields["error"] = error[:ERROR_CHARS]
+
+        return self.record("tool_call", parent_span_id=parent_span_id, **fields)
+
+    def agent_stop(
+        self,
+        *,
+        assumption_id: int,
+        mode: str,
+        stop_reason: str,
+        turns: int,
+        tool_calls: int,
+        tool_errors: int,
+        nominated: int | None,
+        accepted: int | None,
+        exhausted: str | None = None,
+        usage: dict[str, int] | None = None,
+        parent_span_id: str | None = None,
+    ) -> str:
+        """How one agent run ended, with what it used along the way.
+
+        nominated and accepted are None unless it submitted. exhausted names
+        the budget that ran out, when that is why it stopped.
+        """
+
+        if stop_reason not in AGENT_STOP_REASONS:
+            raise ValueError(f"An agent's stop reason is one of {AGENT_STOP_REASONS}.")
+
+        return self.record(
+            "agent_stop",
+            parent_span_id=parent_span_id,
+            assumption_id=assumption_id,
+            mode=mode,
+            stop_reason=stop_reason,
+            exhausted=exhausted,
+            turns=turns,
+            tool_calls=tool_calls,
+            tool_errors=tool_errors,
+            nominated=nominated,
+            accepted=accepted,
+            **{key: (usage or {}).get(key) for key in USAGE_KEYS},
         )
