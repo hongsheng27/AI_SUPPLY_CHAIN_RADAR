@@ -342,6 +342,25 @@ export type ThesisImpact = {
   signal: TraceableSignal;
 };
 
+// What one strategy looked at for one assumption in a mapping run.
+export type StrategyScan = {
+  strategy: string;
+  // Hits per channel, before the channels are joined and capped.
+  channel_counts: Record<string, number>;
+  candidates: number;
+  dropped: number;
+  judged: number;
+  skipped_existing: number;
+  failed: number;
+};
+
+// How the latest mapping run that closed as a success looked for evidence.
+export type EvidenceGap = {
+  run_id: number;
+  ended_at: string | null;
+  scans: StrategyScan[];
+};
+
 export type ThesisAssumption = {
   id: number;
   description: string;
@@ -350,6 +369,10 @@ export type ThesisAssumption = {
   importance: ImpactWeight;
   evidence_state: EvidenceState;
   impacts: ThesisImpact[];
+  // Judgments of signals a later extraction replaced: not in impacts.
+  superseded_impact_count: number;
+  // Only for missing or inconclusive, once a closed run covered it.
+  evidence_gap: EvidenceGap | null;
 };
 
 export type ThesisDetailResponse = {

@@ -1,7 +1,8 @@
 """Summarize run traces: latency, tokens, cache use and estimated cost per task.
 
     python -m backend.scripts.summarize_trace --run 42
-    python -m backend.scripts.summarize_trace outputs/traces/run-42.jsonl --json
+    python -m backend.scripts.summarize_trace --run 42 --database ai_radar_dev
+    python -m backend.scripts.summarize_trace outputs/traces/ai_radar_en/run-42-1a2b3c4d.jsonl --json
 
 A run maps one thesis, so a trace's cost is that thesis's cost. Costs are
 estimates from backend/app/ai/pricing.py; calls on a model without a recorded
@@ -19,7 +20,7 @@ from typing import Any
 from backend.app.services.run_trace import (
     PAIR_OUTCOMES,
     USAGE_KEYS,
-    trace_path,
+    find_trace_files,
 )
 
 
@@ -135,14 +136,53 @@ def format_summary(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def configured_database() -> str | None:
+    """The name of the database the app is set up for; never the whole URL."""
+
+    from sqlalchemy.engine import make_url
+
+    from backend.app.core.database import DATABASE_URL
+
+    return make_url(DATABASE_URL).database
+
+
+def run_trace_file(
+    parser: argparse.ArgumentParser,
+    run_id: int,
+    database: str | None,
+) -> Path:
+    """The one trace file of a run, or a usage error that says what was found."""
+
+    found = find_trace_files(run_id, database)
+
+    if not found:
+        parser.error(f"no trace file for run {run_id} of database {database}")
+    if len(found) > 1:
+        names = ", ".join(path.name for path in found)
+        parser.error(
+            f"run {run_id} of database {database} has {len(found)} trace files "
+            f"({names}); give the file instead"
+        )
+
+    return found[0]
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("paths", nargs="*", type=Path, help="Trace files.")
     parser.add_argument("--run", type=int, action="append", default=[])
+    parser.add_argument(
+        "--database",
+        help="Whose runs --run means; the configured database if left out.",
+    )
     parser.add_argument("--json", action="store_true", help="Print JSON.")
     args = parser.parse_args(argv)
 
-    paths = [*args.paths, *(trace_path(run_id) for run_id in args.run)]
+    paths = [*args.paths]
+    if args.run:
+        database = args.database or configured_database()
+        for run_id in args.run:
+            paths.append(run_trace_file(parser, run_id, database))
     if not paths:
         parser.error("give a trace file or --run")
 

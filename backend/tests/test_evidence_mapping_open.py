@@ -6,6 +6,7 @@ a temporary folder, never to the repo's outputs/.
 """
 
 import json
+import re
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
@@ -246,7 +247,9 @@ def test_opening_writes_the_plan_to_the_ledger(db: Session, trace_dir: Path) -> 
         "failed": 0,
     }
     assert opened.total_pairs == 3
-    assert ledger["trace_file"] == str(trace_dir / f"run-{run.id}.jsonl")
+    trace_file = Path(ledger["trace_file"])
+    assert trace_file.parent == trace_dir / "memory"
+    assert re.fullmatch(rf"run-{run.id}-[0-9a-f]{{8}}\.jsonl", trace_file.name)
     assert judge.calls == 0
 
 
@@ -256,10 +259,8 @@ def test_the_trace_gets_one_candidates_line_per_assumption(
     seeded = seed(db)
     run_id = open_run(db, seeded).run.id
 
-    lines = [
-        json.loads(line)
-        for line in (trace_dir / f"run-{run_id}.jsonl").read_text().splitlines()
-    ]
+    [path] = (trace_dir / "memory").glob(f"run-{run_id}-*.jsonl")
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
 
     assert [(line["event"], line["assumption_id"]) for line in lines] == [
         ("candidates", seeded.hbm_assumption),

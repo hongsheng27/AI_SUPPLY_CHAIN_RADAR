@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { EvidenceGap } from "@/components/evidence-gap";
 import { ThesisConfirmPanel } from "@/components/thesis-confirm-panel";
 import { ThesisEvidenceMapping } from "@/components/thesis-evidence-mapping";
 import {
@@ -12,7 +13,11 @@ import {
   fetchThesis,
   fetchThesisRuns,
 } from "@/lib/api/workspace";
-import type { ThesisDetailResponse } from "@/lib/api/workspace-contract";
+import type {
+  ImpactWeight,
+  ThesisDetailResponse,
+  ThesisImpact,
+} from "@/lib/api/workspace-contract";
 
 function evidenceClass(state: string) {
   if (state === "supported_by_current_evidence")
@@ -28,6 +33,49 @@ function impactClass(impact: string) {
   if (impact === "support") return "semantic-chip--support";
   if (impact === "weaken") return "semantic-chip--weaken";
   return "semantic-chip--neutral";
+}
+
+const WEIGHTS: ImpactWeight[] = ["high", "medium", "low", "unknown"];
+
+function directionCount(
+  impacts: ThesisImpact[],
+  direction: "support" | "weaken",
+) {
+  const matching = impacts.filter((impact) => impact.impact === direction);
+  const byWeight = WEIGHTS.map((weight) => ({
+    weight,
+    count: matching.filter((impact) => impact.impact_weight === weight).length,
+  }))
+    .filter(({ count }) => count > 0)
+    .map(({ weight, count }) => `${weight} ${count}`);
+  const label = direction === "support" ? "Support" : "Weaken";
+
+  return byWeight.length
+    ? `${label} ${matching.length} (${byWeight.join(" · ")})`
+    : `${label} 0`;
+}
+
+// Beside the state: how many judgments point each way, by weight. A state
+// says which directions are there, not how many (week-10.md §2.1), so one
+// weaken and a hundred supports are both "mixed".
+function DirectionCounts({ impacts }: { impacts: ThesisImpact[] }) {
+  const neither = impacts.filter(
+    (impact) => impact.impact !== "support" && impact.impact !== "weaken",
+  ).length;
+
+  return (
+    <p className="mt-2 max-w-xs text-xs leading-5 text-muted sm:text-right">
+      {directionCount(impacts, "support")} ·{" "}
+      {directionCount(impacts, "weaken")}
+      {neither ? ` · ${neither} neutral or unclear` : ""}
+    </p>
+  );
+}
+
+function supersededNote(count: number) {
+  return count === 1
+    ? "1 judgment belongs to a replaced extraction and is not counted."
+    : `${count} judgments belong to a replaced extraction and are not counted.`;
 }
 
 // From the redirect after a decomposition (the API does not store them). Only
@@ -226,14 +274,34 @@ export default async function ThesisDetailPage(
                     {assumption.description}
                   </h2>
                 </div>
-                <span
-                  className={`semantic-chip shrink-0 ${evidenceClass(
-                    assumption.evidence_state,
-                  )}`}
-                >
-                  {formatEnum(assumption.evidence_state)}
-                </span>
+                <div className="flex shrink-0 flex-col sm:items-end">
+                  <span
+                    className={`semantic-chip ${evidenceClass(
+                      assumption.evidence_state,
+                    )}`}
+                  >
+                    {formatEnum(assumption.evidence_state)}
+                  </span>
+                  {assumption.impacts.length ? (
+                    <DirectionCounts impacts={assumption.impacts} />
+                  ) : null}
+                </div>
               </div>
+
+              {assumption.superseded_impact_count ? (
+                <p className="mt-4 text-xs leading-5 text-muted">
+                  {supersededNote(assumption.superseded_impact_count)}
+                </p>
+              ) : null}
+
+              {assumption.evidence_gap ? (
+                <div className="mt-6">
+                  <EvidenceGap
+                    gap={assumption.evidence_gap}
+                    state={assumption.evidence_state}
+                  />
+                </div>
+              ) : null}
 
               {assumption.impacts.length ? (
                 <div className="mt-7 space-y-5 border-t border-line pt-6">
@@ -269,8 +337,11 @@ export default async function ThesisDetailPage(
                     Missing evidence
                   </p>
                   <p className="mt-2 text-xs leading-5 text-muted">
-                    No ThesisImpact rows point to this assumption. Missing does
+                    No current judgment points to this assumption. Missing does
                     not mean weaken.
+                    {assumption.evidence_gap
+                      ? null
+                      : " No completed mapping run has covered it yet."}
                   </p>
                 </div>
               )}

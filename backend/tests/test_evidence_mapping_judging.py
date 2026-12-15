@@ -26,7 +26,7 @@ from backend.app.api.dependencies import (
     get_embedding_provider,
     get_llm_provider,
 )
-from backend.app.core.database import Base
+from backend.app.core.database import ROOT_DIR, Base
 from backend.app.main import app
 from backend.app.models import (
     InvestmentThesis,
@@ -40,6 +40,8 @@ from backend.app.services.evidence_mapping_service import (
     StepRefusedError,
     judge_next_pairs,
     pending_pairs,
+    repo_path,
+    stored_path,
 )
 from backend.app.services.thesis_service import create_thesis_impact
 from backend.tests.test_evidence_mapping_open import (
@@ -155,7 +157,8 @@ def judged_pairs(db: Session) -> list[tuple[int, int]]:
 
 
 def trace_lines(trace_dir: Path, run_id: int, event: str) -> list[dict[str, Any]]:
-    lines = (trace_dir / f"run-{run_id}.jsonl").read_text().splitlines()
+    [path] = (trace_dir / "memory").glob(f"run-{run_id}-*.jsonl")
+    lines = path.read_text().splitlines()
     return [entry for line in lines if (entry := json.loads(line))["event"] == event]
 
 
@@ -608,3 +611,13 @@ def test_the_route_refuses_a_step_it_cannot_take(
     assert map_evidence(client, seeded.thesis_id).status_code == 200
     assert [run.status for run in runs(db)] == ["failed", "running"]
     assert judge.calls == 0
+
+
+def test_a_ledger_path_is_read_back_from_the_repo_root(tmp_path: Path) -> None:
+    inside = ROOT_DIR / "outputs" / "traces" / "memory" / "run-1-1a2b3c4d.jsonl"
+
+    # Relative in the ledger, so a step started from another folder finds it.
+    assert repo_path(inside) == "outputs/traces/memory/run-1-1a2b3c4d.jsonl"
+    assert stored_path(repo_path(inside)) == inside
+    outside = tmp_path / "run-1-1a2b3c4d.jsonl"
+    assert stored_path(repo_path(outside)) == outside

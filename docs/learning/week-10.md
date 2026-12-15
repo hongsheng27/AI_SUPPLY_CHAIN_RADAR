@@ -958,7 +958,7 @@ error_message、created_at、updated_at`。實作它是**照 SSOT 做**，不是
     }
   },
   "totals": {"judged": 61, "skipped_existing": 4, "failed": 1, "est_cost_usd": 0.52},
-  "trace_file": "outputs/traces/run-42.jsonl"
+  "trace_file": "outputs/traces/ai_radar_en/run-42-1a2b3c4d.jsonl"
 }
 ```
 
@@ -983,8 +983,11 @@ error_message、created_at、updated_at`。實作它是**照 SSOT 做**，不是
 - **共同欄位**：trace_id（等於 run id）、span_id、parent_span_id、ts。這是 OpenTelemetry
   span 的形狀，之後要接 OTel 只是機械式的轉換。拆解不屬於任何 run；它的 trace 怎麼存，
   實作時再定。
-- **存放位置**：`outputs/traces/run-{id}.jsonl`，git-ignored。檔案裡有語料摘錄，**永遠不能
-  commit**。
+- **存放位置**：`outputs/traces/{資料庫名}/run-{id}-{8 碼亂數}.jsonl`，git-ignored。開 run 時
+  決定檔名並寫進帳本的 `trace_file`，之後每一步都照帳本寫。分資料夾、加亂數，是因為 run id
+  只在一個資料庫裡唯一：兩個資料庫，或重建後的同名資料庫，都會有同一個 id。
+  `summarize_trace.py --run 42` 在設定的資料庫資料夾裡找；找到不只一個檔就報錯並列出檔名。
+  檔案裡有語料摘錄，**永遠不能 commit**。
 - **延遲**：在 service 層用 `time.perf_counter()` 包住每次 provider 呼叫；usage 取自既有的
   `provider.last_usage`，以及 `AssistantTurn.usage`。
 - **成本**：在 config 放一張各模型的價格表，用 usage 換算，一律標「估」。

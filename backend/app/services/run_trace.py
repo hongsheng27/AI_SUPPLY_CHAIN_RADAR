@@ -2,13 +2,15 @@
 
 Each line carries the fields of an OpenTelemetry span (trace_id, span_id,
 parent_span_id, ts), so moving to OTel later is a mechanical conversion. The
-trace id is the PipelineRun id, and a run's lines go to one file.
+trace id is the PipelineRun id, and a run's lines go to one file, named when
+the run opens and kept in its ledger.
 
 Prompts are not written, but an error or a reason can quote corpus text, so a
 trace file lives under outputs/, which git ignores, and is never committed.
 """
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -41,8 +43,51 @@ USAGE_KEYS = (
 T = TypeVar("T")
 
 
-def trace_path(run_id: int, directory: Path = TRACE_DIR) -> Path:
-    return directory / f"run-{run_id}.jsonl"
+def database_label(database: str | None) -> str:
+    """The folder name for a database's traces: its name, or a SQLite file's
+    stem, kept to characters that are safe in a path."""
+
+    if not database or database == ":memory:":
+        return "memory"
+
+    name = Path(database).stem if "/" in database or "." in database else database
+
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name) or "memory"
+
+
+def trace_folder(database: str | None, directory: Path = TRACE_DIR) -> Path:
+    """Each database's traces apart: run ids start at 1 in every database."""
+
+    return directory / database_label(database)
+
+
+def trace_path(
+    run_id: int,
+    database: str | None,
+    directory: Path = TRACE_DIR,
+    *,
+    token: str | None = None,
+) -> Path:
+    """A new file for a run.
+
+    The token keeps a run off an older run's file with the same id, which a
+    database rebuilt under the same name would otherwise reach, since it numbers
+    its runs from 1 again. A run's later steps find the file in its ledger.
+    """
+
+    token = token if token is not None else uuid.uuid4().hex[:8]
+
+    return trace_folder(database, directory) / f"run-{run_id}-{token}.jsonl"
+
+
+def find_trace_files(
+    run_id: int,
+    database: str | None,
+    directory: Path = TRACE_DIR,
+) -> list[Path]:
+    """The trace files of every run with this id in this database's folder."""
+
+    return sorted(trace_folder(database, directory).glob(f"run-{run_id}-*.jsonl"))
 
 
 def new_span_id() -> str:
@@ -81,8 +126,15 @@ class RunTrace:
         self._timer = timer
 
     @classmethod
-    def for_run(cls, run_id: int, directory: Path = TRACE_DIR) -> "RunTrace":
-        return cls(trace_path(run_id, directory), trace_id=run_id)
+    def for_run(
+        cls,
+        run_id: int,
+        database: str | None,
+        directory: Path = TRACE_DIR,
+    ) -> "RunTrace":
+        """A new file for a run that is opening."""
+
+        return cls(trace_path(run_id, database, directory), trace_id=run_id)
 
     def record(
         self,

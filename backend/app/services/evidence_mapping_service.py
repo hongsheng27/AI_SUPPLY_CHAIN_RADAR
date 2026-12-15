@@ -136,6 +136,12 @@ def repo_path(path: Path) -> str:
     )
 
 
+def stored_path(path: str) -> Path:
+    """A path as repo_path wrote it, back to a full one."""
+
+    return Path(path) if Path(path).is_absolute() else ROOT_DIR / path
+
+
 def open_mapping_run(
     *,
     db: Session,
@@ -212,7 +218,11 @@ def open_mapping_run(
     db.add(run)
     db.flush()
 
-    trace = RunTrace.for_run(run.id, trace_dir if trace_dir is not None else TRACE_DIR)
+    trace = RunTrace.for_run(
+        run.id,
+        db.get_bind().url.database,
+        trace_dir if trace_dir is not None else TRACE_DIR,
+    )
     for assumption_id, candidate_set in candidate_sets.items():
         trace.candidates(
             assumption_id=assumption_id,
@@ -461,7 +471,6 @@ def judge_next_pairs(
     run_id: int,
     provider: LLMProvider,
     max_pairs: int,
-    trace_dir: Path | None = None,
 ) -> JudgingStep:
     """Judge up to max_pairs of the pairs the run still owes.
 
@@ -484,7 +493,8 @@ def judge_next_pairs(
     prompt_version_id = check_run_can_continue(db, run, thesis, provider)
 
     pending = pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id))
-    trace = RunTrace.for_run(run.id, trace_dir if trace_dir is not None else TRACE_DIR)
+    # The file the run opened with, so every step's lines land in one place.
+    trace = RunTrace(stored_path(run.run_metadata["trace_file"]), trace_id=run.id)
     judged = failed = 0
 
     for assumption_id, strategy, signal_id in pending[:max_pairs]:

@@ -5,6 +5,8 @@ ClaudeProvider does, and clocks and ids are fixed so lines can be compared.
 """
 
 import json
+import re
+from functools import partial
 from itertools import count
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,8 @@ from backend.app.services.run_trace import (
     ERROR_CHARS,
     TRACE_DIR,
     RunTrace,
+    database_label,
+    find_trace_files,
     trace_path,
 )
 from backend.scripts import probe_ask_end_turn, probe_deepinfra, summarize_trace
@@ -139,8 +143,53 @@ def test_an_unknown_price_or_usage_gives_no_estimate(
 def test_traces_go_under_the_ignored_outputs_folder(tmp_path: Path) -> None:
     assert TRACE_DIR == ROOT_DIR / "outputs" / "traces"
     assert "outputs/" in (ROOT_DIR / ".gitignore").read_text().splitlines()
-    assert trace_path(42, tmp_path) == tmp_path / "run-42.jsonl"
-    assert RunTrace.for_run(42, tmp_path).path == tmp_path / "run-42.jsonl"
+    assert (
+        trace_path(42, "ai_radar_en", tmp_path, token="1a2b3c4d")
+        == tmp_path / "ai_radar_en" / "run-42-1a2b3c4d.jsonl"
+    )
+
+
+def test_each_run_gets_a_new_file_in_its_databases_folder(tmp_path: Path) -> None:
+    first = RunTrace.for_run(42, "ai_radar_en", tmp_path).path
+    second = RunTrace.for_run(42, "ai_radar_en", tmp_path).path
+
+    # Two runs with one id, as a database rebuilt under the same name gives.
+    assert first != second
+    for path in (first, second):
+        assert path.parent == tmp_path / "ai_radar_en"
+        assert re.fullmatch(r"run-42-[0-9a-f]{8}\.jsonl", path.name)
+    assert RunTrace.for_run(42, "ai_radar_dev", tmp_path).path.parent == (
+        tmp_path / "ai_radar_dev"
+    )
+
+
+@pytest.mark.parametrize(
+    ("database", "label"),
+    [
+        ("ai_radar_en", "ai_radar_en"),
+        (None, "memory"),
+        (":memory:", "memory"),
+        ("/private/tmp/scratch/preview.db", "preview"),
+        ("odd name!", "odd_name_"),
+    ],
+)
+def test_a_database_names_its_folder(database: str | None, label: str) -> None:
+    assert database_label(database) == label
+
+
+def test_a_runs_files_are_found_by_id_within_its_database(tmp_path: Path) -> None:
+    for name in ("run-4-bbbb.jsonl", "run-4-aaaa.jsonl", "run-42-cccc.jsonl"):
+        (tmp_path / "ai_radar_en").mkdir(exist_ok=True)
+        (tmp_path / "ai_radar_en" / name).write_text("")
+    (tmp_path / "ai_radar_dev").mkdir()
+    (tmp_path / "ai_radar_dev" / "run-4-dddd.jsonl").write_text("")
+
+    assert [path.name for path in find_trace_files(4, "ai_radar_en", tmp_path)] == [
+        "run-4-aaaa.jsonl",
+        "run-4-bbbb.jsonl",
+    ]
+    assert len(find_trace_files(42, "ai_radar_en", tmp_path)) == 1
+    assert find_trace_files(5, "ai_radar_en", tmp_path) == []
 
 
 def test_each_event_is_one_line_with_the_span_fields(tmp_path: Path) -> None:
@@ -366,3 +415,35 @@ def test_the_script_prints_a_summary_per_task(
     summarize_trace.main([str(path), "--json"])
 
     assert json.loads(capsys.readouterr().out)["unpriced_calls"] == 1
+
+
+def test_the_script_finds_a_run_by_its_id(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        summarize_trace,
+        "find_trace_files",
+        partial(find_trace_files, directory=tmp_path),
+    )
+    monkeypatch.setattr(summarize_trace, "configured_database", lambda: "ai_radar_dev")
+    write_run(tmp_path / "ai_radar_dev" / "run-7-1a2b3c4d.jsonl")
+
+    summarize_trace.main(["--run", "7"])
+
+    assert "judge: 3 calls" in capsys.readouterr().out
+
+    # Another database's run 7 is not this one.
+    with pytest.raises(SystemExit):
+        summarize_trace.main(["--run", "7", "--database", "ai_radar_en"])
+    assert "no trace file for run 7" in capsys.readouterr().err
+
+    # Two files for one id: the script will not guess.
+    write_run(tmp_path / "ai_radar_dev" / "run-7-5e6f7a8b.jsonl")
+    with pytest.raises(SystemExit):
+        summarize_trace.main(["--run", "7"])
+    error = capsys.readouterr().err
+    assert "2 trace files" in error
+    assert "run-7-1a2b3c4d.jsonl" in error
+    assert "run-7-5e6f7a8b.jsonl" in error
