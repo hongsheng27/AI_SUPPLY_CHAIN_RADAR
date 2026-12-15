@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
+from backend.app.ai.providers.turns import AssistantTurn, Message
+
 
 class LLMProvider(ABC):
     last_usage: dict[str, int] | None = None
@@ -21,3 +23,25 @@ class LLMProvider(ABC):
         it must not change the result: it is a cost optimisation, and a provider
         that cannot cache simply sends the prompt whole.
         """
+
+    def complete_turn(
+        self,
+        *,
+        system: str,
+        conversation: list[Message],
+        tools: list[dict[str, Any]],
+    ) -> AssistantTurn:
+        """One agent turn: the model reads the conversation and either asks for
+        tools or ends its turn. tool_choice is left to the model.
+
+        The loop around it lives outside the provider (10.27), so budgets, tool
+        dispatch and stop conditions are written once for every provider. The
+        provider only translates the neutral conversation into its own request
+        and the reply back into an AssistantTurn, and reports usage the way
+        generate_tool_input does.
+
+        Not abstract: only the providers that run the agent implement it, and
+        a provider that does not names itself in the error.
+        """
+
+        raise NotImplementedError(f"{type(self).__name__} does not run agent turns.")
