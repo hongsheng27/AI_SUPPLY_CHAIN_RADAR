@@ -520,7 +520,8 @@ def judge_next_pairs(
     back, counted and left for the next run, and the step goes on (§1.4 step 4).
     A provider that gives no answer stops the step instead and leaves its pair
     owed: that failure is the provider's, and every pair after it would share
-    it. The step that leaves nothing owed closes the run in the same request.
+    it. The step that leaves nothing owed closes the run in the same request,
+    unless the run still has its agent phase ahead (agent_stage, 10.29).
     """
 
     if max_pairs < 1:
@@ -594,13 +595,21 @@ def judge_next_pairs(
         db.commit()
 
     remaining = len(pending) - judged - failed
-    if remaining == 0:
+    if remaining == 0 and not agent_phase_ahead(run.run_metadata):
         close_run(db, run, thesis)
 
     return JudgingStep(run=run, judged=judged, failed=failed, remaining=remaining)
 
 
 # --- closing ----------------------------------------------------------------------
+
+
+def agent_phase_ahead(ledger: dict) -> bool:
+    """Whether the run still has agents to plan or to run (10.29). A run opened
+    without an agent phase has no "agent" entry and closes as it always did."""
+
+    agent = ledger.get("agent")
+    return agent is not None and (agent["queue"] is None or bool(agent["queue"]))
 
 
 def close_run(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None:

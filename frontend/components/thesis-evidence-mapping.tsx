@@ -153,10 +153,18 @@ export function ThesisEvidenceMapping({
 
         if (previous !== null) {
           const doneInStep = current.done - previous.done;
+          // An agent step judges no pair, but it runs one queued agent and
+          // each agent runs once: after it, another agent is next or the
+          // agent's nominations have added pairs. Planning the agents once
+          // round one is judged also ends with an agent next.
+          const movedOn =
+            doneInStep > 0 ||
+            response.phase === "agent" ||
+            current.total > previous.total;
 
-          // Every step judges at least one pair or closes the run, so a step
-          // that did neither would make this loop ask forever.
-          if (doneInStep <= 0) {
+          // Every other step judges at least one pair or closes the run, so a
+          // step that did none of these would make this loop ask forever.
+          if (!movedOn) {
             setMessage(
               "The run reported no progress, so the page stopped asking. It stays open; continue it to try again.",
             );
@@ -165,7 +173,10 @@ export function ThesisEvidenceMapping({
 
           // Every pair failing points at the judge or its prompt rather than
           // at one bad pair, and a failed answer may still have been paid for.
-          if (current.failed - previous.failed === doneInStep) {
+          if (
+            doneInStep > 0 &&
+            current.failed - previous.failed === doneInStep
+          ) {
             setMessage(
               "Every pair in the last step failed, so the page stopped asking. The run stays open; check its trace for the errors before continuing.",
             );

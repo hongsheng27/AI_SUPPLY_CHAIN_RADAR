@@ -34,6 +34,7 @@ from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.ai.prompts.map_thesis_impact import THESIS_IMPACT_PROMPT_TEMPLATE
 from backend.app.ai.prompts.segment_document import SEGMENT_DOCUMENT_PROMPT_TEMPLATE
 from backend.app.ai.prompts.select_candidates import SELECT_CANDIDATES_PROMPT_TEMPLATE
+from backend.app.ai.prompts.thesis_agent import THESIS_AGENT_PROMPT_TEMPLATE
 from backend.app.core.database import SessionLocal
 from backend.app.models.prompt_version import PromptVersion
 
@@ -48,6 +49,7 @@ TEMPLATES = {
     "thesis_impact": ("map_thesis_impact", THESIS_IMPACT_PROMPT_TEMPLATE),
     # 10.24's long-context baseline (week-10.md §2.10): selects, never judges.
     "candidate_selection": ("select_candidates", SELECT_CANDIDATES_PROMPT_TEMPLATE),
+    "thesis_agent": ("thesis_agent", THESIS_AGENT_PROMPT_TEMPLATE),
 }
 
 
