@@ -294,6 +294,16 @@ def test_round_two_runs_an_agent_and_judges_what_it_found(
     )
     assert plan["whys"] == {str(signal["pcb"]): WHY, str(signal["dram"]): WHY}
     assert plan["passages_without_signal"] == [101]
+    # What a later run compares before it looks into this assumption again.
+    looked_with = plan["looked_with"]
+    assert looked_with["signal_pool"] == recorded["signal_pool"]["fingerprint"]
+    assert looked_with["chunks"] == recorded["agent"]["chunk_fingerprint"]
+    assert (looked_with["prompt_version_id"], looked_with["model"]) == (
+        agent_prompt,
+        recorded["model"],
+    )
+    assert looked_with["budget"] == recorded["strategies"][AGENT_STRATEGY]
+    assert (looked_with["mode"], looked_with["look_for"]) == ("seek_counter", "weaken")
     assert recorded["totals"]["planned"] == 5
     assert db.get(PipelineRun, run_id).status == "success"
 

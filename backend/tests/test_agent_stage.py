@@ -5,6 +5,7 @@ Everything runs on an in-memory database. No model is called here; the route
 tests in test_evidence_mapping_agent.py run whole agent phases on the mock.
 """
 
+import copy
 from collections.abc import Generator
 from typing import Any
 
@@ -12,12 +13,14 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from backend.app.ai.prompts.thesis_agent import THESIS_AGENT_PROMPT_TEMPLATE
 from backend.app.core.config import Settings
 from backend.app.core.database import Base
 from backend.app.models import (
     DocumentChunk,
     InvestmentThesis,
     PipelineRun,
+    PromptVersion,
     ThesisAssumption,
     ThesisImpact,
 )
@@ -33,6 +36,7 @@ from backend.app.services.agent_stage import (
     directional_evidence,
     enable_agent_phase,
     first_round_diagnostics,
+    look_key,
     plan_agents,
 )
 from backend.app.services.agent_tools import CheckedSubmission, DroppedId
@@ -235,6 +239,7 @@ class World:
         *,
         status: str = "running",
         fingerprint: list[int] | None = None,
+        model: str = "claude-sonnet-5",
     ) -> PipelineRun:
         """A run as open_mapping_run leaves it, given its agent phase."""
 
@@ -243,6 +248,7 @@ class World:
             status=status,
             run_metadata={
                 "thesis_id": self.thesis.id,
+                "model": model,
                 "strategies": {"retrieval_v1": {"semantic_top_k": 30, "cap": 80}},
                 "prompt_version_ids": {"thesis_impact": None},
                 "signal_pool": {
@@ -353,19 +359,43 @@ def test_a_mode_that_is_not_enabled_is_skipped(world: World) -> None:
 
 
 def closed_agent_run(
-    world: World, assumption_id: int, *, stop_reason: str = "submitted", **kwargs: Any
+    world: World,
+    assumption_id: int,
+    *,
+    stop_reason: str = "submitted",
+    status: str = "success",
+    prompt_version_id: int | None = None,
+    mode: str = "fill_gap",
+    look_for: str = "either",
+    description: str | None = None,
+    **run_kwargs: Any,
 ) -> PipelineRun:
-    run = world.run(status=kwargs.pop("status", "success"), **kwargs)
-    ledger = dict(run.run_metadata)
+    """An earlier run whose agent looked into the assumption, recorded as
+    run_next_agent records it. The defaults are what a run now would do for
+    a high-importance assumption with no evidence; each argument changes one
+    part of what that earlier agent ran under."""
+
+    run = world.run(status=status, **run_kwargs)
+    ledger = copy.deepcopy(run.run_metadata)
+    assumption = world.db.get(ThesisAssumption, assumption_id)
+    looked_with = look_key(
+        ledger,
+        prompt_version_id=prompt_version_id,
+        mode=mode,
+        look_for=look_for,
+        description=description or assumption.description,
+    )
     ledger["assumptions"] = {
-        str(assumption_id): {AGENT_STRATEGY: {"stop_reason": stop_reason}}
+        str(assumption_id): {
+            AGENT_STRATEGY: {"stop_reason": stop_reason, "looked_with": looked_with}
+        }
     }
     run.run_metadata = ledger
     world.db.flush()
     return run
 
 
-def test_an_assumption_an_agent_saw_on_the_same_corpus_is_not_run_again(
+def test_an_assumption_an_agent_looked_into_the_same_way_is_not_run_again(
     world: World,
 ) -> None:
     assumption = world.assume("high")
@@ -374,18 +404,29 @@ def test_an_assumption_an_agent_saw_on_the_same_corpus_is_not_run_again(
     agent = world.plan(world.run())
 
     assert agent["queue"] == []
-    assert agent["skipped"] == {str(assumption): "pool_unchanged"}
+    assert agent["skipped"] == {str(assumption): "already_looked"}
 
 
 @pytest.mark.parametrize(
     "earlier",
     [
-        {"fingerprint": [11, 12, 90]},  # signals changed since
-        {"stop_reason": "provider_error"},  # that agent never looked
-        {"status": "failed"},  # that run did not finish
+        # The last look does not count.
+        {"stop_reason": "provider_error"},
+        {"stop_reason": "budget_exhausted"},
+        {"stop_reason": "no_submit"},
+        {"stop_reason": "tool_errors"},
+        {"status": "failed"},
+        # The agent would now run under something else.
+        {"fingerprint": [11, 12, 90]},
+        {"prompt_version_id": 7},
+        {"model": "claude-sonnet-other"},
+        {"settings": AgentSettings(budget=AgentBudget(max_turns=5))},
+        {"mode": "seek_counter"},
+        {"look_for": "weaken"},
+        {"description": "An earlier wording of the assumption."},
     ],
 )
-def test_an_assumption_runs_again_when_the_last_look_does_not_count(
+def test_an_assumption_runs_again_unless_its_last_look_was_the_same(
     world: World, earlier: dict[str, Any]
 ) -> None:
     assumption = world.assume("high")
@@ -400,10 +441,34 @@ def test_the_newest_earlier_look_is_the_one_that_counts(world: World) -> None:
     assumption = world.assume("high")
     closed_agent_run(world, assumption, fingerprint=[11, 12, 90])
     closed_agent_run(world, assumption)
+    # Newer still, but it handed nothing in, so it is not a look.
+    closed_agent_run(world, assumption, prompt_version_id=7, stop_reason="no_submit")
 
     agent = world.plan(world.run())
 
-    assert agent["skipped"] == {str(assumption): "pool_unchanged"}
+    assert agent["skipped"] == {str(assumption): "already_looked"}
+
+
+def test_planning_uses_the_prompt_registered_after_the_run_opened(
+    db: Session, world: World
+) -> None:
+    assumption = world.assume("high")
+    version = PromptVersion(
+        name="thesis_agent",
+        version="v",
+        task_type="thesis_agent",
+        prompt_text=THESIS_AGENT_PROMPT_TEMPLATE,
+    )
+    db.add(version)
+    db.flush()
+    closed_agent_run(world, assumption, prompt_version_id=version.id)
+    run = world.run()
+    # As a run opened before the prompt was registered records it.
+    ledger = copy.deepcopy(run.run_metadata)
+    ledger["prompt_version_ids"]["thesis_agent"] = None
+    run.run_metadata = ledger
+
+    assert world.plan(run)["skipped"] == {str(assumption): "already_looked"}
 
 
 def test_new_chunks_alone_are_enough_to_run_again(db: Session, world: World) -> None:
@@ -522,6 +587,9 @@ USAGE = {
 }
 
 
+LOOKED = {"mode": "fill_gap", "assumption": "0123456789abcdef"}
+
+
 def test_a_submitted_agent_becomes_a_plan_of_its_accepted_ids() -> None:
     submission = CheckedSubmission(
         outcome="nominated",
@@ -541,7 +609,7 @@ def test_a_submitted_agent_becomes_a_plan_of_its_accepted_ids() -> None:
         submission=submission,
     )
 
-    plan = agent_plan({"mode": "fill_gap", "look_for": "either"}, outcome)
+    plan = agent_plan({"mode": "fill_gap", "look_for": "either"}, outcome, LOOKED)
 
     assert plan == {
         "channel_counts": {"agent": 1},
@@ -565,6 +633,7 @@ def test_a_submitted_agent_becomes_a_plan_of_its_accepted_ids() -> None:
         "whys": {"7": "lead times stretch", "9": "x"},
         "passages_without_signal": [101],
         "searched": "HBM lead times",
+        "looked_with": LOOKED,
     }
 
 
@@ -578,7 +647,7 @@ def test_an_agent_that_did_not_submit_leaves_an_empty_plan_and_its_reason() -> N
         exhausted="max_turns",
     )
 
-    plan = agent_plan({"mode": "seek_counter", "look_for": "support"}, outcome)
+    plan = agent_plan({"mode": "seek_counter", "look_for": "support"}, outcome, LOOKED)
 
     assert plan["candidate_ids"] == []
     assert plan["channel_counts"] == {"agent": 0}
