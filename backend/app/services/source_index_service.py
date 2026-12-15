@@ -12,8 +12,11 @@ from backend.app.schemas.source_detail import (
     SourceSearchIndexRead,
 )
 
-DEFAULT_CHUNK_SIZE = 800
-DEFAULT_CHUNK_OVERLAP = 100
+# Sized for the English corpus (R8): English runs 2.58 times the Chinese character
+# count, so 2,000 characters with 250 of overlap hold about what the 800 and 100
+# measured on the Chinese corpus in 9.7 did, and match the 205 chunks R8 built.
+DEFAULT_CHUNK_SIZE = 2000
+DEFAULT_CHUNK_OVERLAP = 250
 
 
 @dataclass(frozen=True)

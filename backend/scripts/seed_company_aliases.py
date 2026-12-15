@@ -205,6 +205,38 @@ ALIASES = (
             "name after the city."
         ),
     ),
+    # Found unresolved among the English extraction's signals (R7). Each is a
+    # listed English name with the -KY its Chinese listing carries, a marker of a
+    # foreign-registered issuer: the listing rule above reads neither half alone.
+    Alias(
+        alias="Zhen Ding Technology-KY",
+        company="臻鼎-KY",
+        source="listed_name",
+        note=(
+            "MOPS 4958 lists 臻鼎-KY as Zhen Ding Technology Holding Limited; "
+            "the English names it with the -KY of its Chinese listing."
+        ),
+    ),
+    Alias(
+        alias="BizLink-KY",
+        company="貿聯-KY",
+        source="listed_name",
+        note=(
+            "MOPS 3665 lists 貿聯-KY as BizLink Holding Inc. (BHI (BizLink)); "
+            "the English names it with the -KY of its Chinese listing."
+        ),
+    ),
+    # Without it the name reads as the Samsung inside it (10.10's company
+    # detection takes the longest name it finds).
+    Alias(
+        alias="Samsung Electro-Mechanics",
+        company="SEMCO",
+        source="listed_name",
+        note=(
+            "KRX 009150, Samsung Electro-Mechanics Co., Ltd. (its name_en), "
+            "without the Co., Ltd."
+        ),
+    ),
 )
 
 

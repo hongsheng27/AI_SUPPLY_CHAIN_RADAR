@@ -1,9 +1,26 @@
-from sqlalchemy import select
+from sqlalchemy import and_, case, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Company, ExtractedSignal, SourceDocument, SupplyChainNode
 from backend.app.schemas.workspace import RelationType, TraceableSignalRead
 from backend.app.services.extraction_run_service import current_extraction_run_ids
+
+# Newest first, but a signal with neither a company nor a node after all the
+# rest: most are macro passages off the AI supply chain (49 in R7's run), which
+# would otherwise take the places of a short list.
+SIGNAL_LIST_ORDER = (
+    case(
+        (
+            and_(
+                ExtractedSignal.company_id.is_(None),
+                ExtractedSignal.node_id.is_(None),
+            ),
+            1,
+        ),
+        else_=0,
+    ),
+    ExtractedSignal.id.desc(),
+)
 
 
 def normalize_relation_type(
@@ -60,7 +77,7 @@ def list_traceable_signals(
             ExtractedSignal.signal_type == signal_type,
         )
 
-    rows = db.execute(statement.order_by(ExtractedSignal.id.desc()).limit(limit)).all()
+    rows = db.execute(statement.order_by(*SIGNAL_LIST_ORDER).limit(limit)).all()
 
     return [
         TraceableSignalRead(

@@ -17,6 +17,7 @@ from backend.app.schemas.source_document import (
     SourceRegion,
 )
 from backend.app.services.extraction_run_service import current_extraction_run_ids
+from backend.app.services.read_service_helpers import SIGNAL_LIST_ORDER
 from backend.app.services.source_index_service import (
     get_source_index_status,
 )
@@ -205,7 +206,7 @@ def get_source_detail(
             ExtractedSignal.source_document_id == source_id,
             ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids()),
         )
-        .order_by(ExtractedSignal.id.desc())
+        .order_by(*SIGNAL_LIST_ORDER)
     )
     signal_rows = db.execute(signal_statement).all()
 
