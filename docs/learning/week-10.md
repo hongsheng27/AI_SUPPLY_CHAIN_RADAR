@@ -815,7 +815,7 @@ outcome                   nominated 或 nothing_found
 ```
 
 **提名的驗證由程式做**：signal 必須存在、屬於目前世代、而且這條假設還沒判斷過；不符合的
-id 會被丟掉，並記下原因。`why` 只寫進帳本與 trace，不傳給 judge。
+id 會被丟掉，並記下原因。`why` 只寫進帳本與 trace，不傳給 judge。還要是這一趟 `find_signals` 真的給它看過的；`passages_without_signal` 也只收 `search_passages` 回過的段落。丟棄原因依序為 duplicate、unknown、not_current、already_judged、not_seen。公司或節點名字對不到時回一般結果加說明，不算工具錯誤。（2026-12-14）
 
 **`passages_without_signal` 讓 agent 順便量出抽取漏了什麼**：agent 只能提名已經存在的
 signal，所以它的召回上限就是抽取的召回。它回報「有相關段落、卻沒有 signal」的位置，
