@@ -359,6 +359,14 @@ def test_search_passages_defaults_to_five_and_raises_a_low_top_k_to_one(
     assert search.calls == [("CoWoS", 5), ("CoWoS", 1)]
 
 
+def test_search_passages_reads_a_quoted_top_k(db: Session, world: World) -> None:
+    search = FakeSearch()
+
+    call(make_tools(db, world, search=search), "search_passages", query="x", top_k="2")
+
+    assert search.calls == [("x", 2)]
+
+
 @pytest.mark.parametrize("tool_input", [{}, {"query": "   "}, {"query": 7}])
 def test_search_passages_needs_a_query(
     db: Session, world: World, tool_input: dict[str, Any]
@@ -450,6 +458,42 @@ def test_find_signals_reports_the_total_when_the_limit_cuts(
     assert result["total"] == 3
 
 
+def test_find_signals_pages_on_when_the_same_filters_come_again(
+    db: Session, world: World
+) -> None:
+    tools = make_tools(db, world)
+
+    pages = [ids(call(tools, "find_signals", node=COWOS, limit=1)) for _ in range(3)]
+
+    # Unjudged signals not shown yet come first, so the second call moves on.
+    # Once every unjudged one has been shown, they come round again before
+    # the judged s2: being judged still counts first.
+    assert pages == [[world.s1], [world.s4], [world.s1]]
+    assert ids(call(tools, "find_signals", node=COWOS)) == [
+        world.s1,
+        world.s4,
+        world.s2,
+    ]
+
+
+def test_find_signals_reads_quoted_numbers_as_numbers(
+    db: Session, world: World
+) -> None:
+    note_id = call(make_tools(db, world), "find_signals", company="TSMC")["signals"][0][
+        "source_document_id"
+    ]
+    tools = make_tools(db, world)
+
+    result = call(
+        tools, "find_signals", node=COWOS, source_document_id=f" {note_id} ", limit="1"
+    )
+
+    assert ids(result) == [world.s1]
+    assert result["total"] == 2
+    # A quoted count out of range is pulled back in like any other.
+    assert len(ids(call(tools, "find_signals", node=COWOS, limit="-3"))) == 1
+
+
 @pytest.mark.parametrize(
     ("tool_input", "note"),
     [
@@ -474,7 +518,9 @@ def test_find_signals_answers_a_name_it_cannot_resolve_with_a_note(
         ({}, "at least one"),
         ({"limit": 5}, "at least one"),
         ({"signal_type": "boom"}, "signal_type is one of"),
-        ({"source_document_id": "1"}, "source_document_id must be an integer"),
+        ({"source_document_id": "1.5"}, "source_document_id must be an integer"),
+        ({"source_document_id": "1_000"}, "source_document_id must be an integer"),
+        ({"source_document_id": "１２"}, "source_document_id must be an integer"),
         ({"source_document_id": True}, "source_document_id must be an integer"),
         ({"company": ["TSMC"]}, "company must be a string"),
     ],
@@ -708,6 +754,53 @@ def test_submit_accepts_only_what_the_limit_let_the_model_see(
     assert checked.dropped == (DroppedId(world.s4, "not_seen"),)
 
 
+def test_judged_ids_given_by_the_caller_replace_the_databases(
+    db: Session, world: World
+) -> None:
+    # As an offline run does whose round one wrote no ThesisImpact: s1 counts
+    # as judged, and s2, judged in the database, does not.
+    tools = make_tools(db, world, judged_ids=iter([world.s1]))
+
+    result = call(tools, "find_signals", node=COWOS)
+    checked = tools.submit(submit_input(world.s1, world.s2))
+
+    assert ids(result) == [world.s2, world.s4, world.s1]
+    assert [signal["already_judged"] for signal in result["signals"]] == [
+        False,
+        False,
+        True,
+    ]
+    assert checked.accepted_ids == (world.s2,)
+    assert checked.dropped == (DroppedId(world.s1, "already_judged"),)
+
+
+def test_an_empty_judged_ids_means_nothing_is_judged(db: Session, world: World) -> None:
+    tools = make_tools(db, world, judged_ids=[])
+    call(tools, "find_signals", node=COWOS)
+
+    assert tools.submit(submit_input(world.s2)).accepted_ids == (world.s2,)
+
+
+def test_submit_reads_quoted_ids_as_numbers(db: Session, world: World) -> None:
+    tools = make_tools(db, world)
+    call(tools, "find_signals", node=COWOS)
+    call(tools, "search_passages", query="CoWoS")
+
+    checked = tools.submit(
+        submit_input(
+            nominations=[nomination(str(world.s1), "first"), nomination(world.s1)],
+            passages_without_signal=["101", 102],
+            outcome="nominated",
+        )
+    )
+
+    assert checked.nominated_ids == (world.s1, world.s1)
+    assert checked.accepted_ids == (world.s1,)
+    assert checked.dropped == (DroppedId(world.s1, "duplicate"),)
+    assert checked.whys == {world.s1: "first"}
+    assert checked.passages_without_signal == (101, 102)
+
+
 def test_submit_keeps_only_passages_search_returned(db: Session, world: World) -> None:
     tools = make_tools(db, world)
     call(tools, "search_passages", query="CoWoS")  # returns 101 and 102
@@ -753,7 +846,7 @@ def test_submit_cuts_why_and_searched_instead_of_refusing(
         ({"nominations": "1, 2"}, "nominations is a list"),
         ({"nominations": [nomination(1)] * 3}, "at most 2 signals"),
         (
-            {"nominations": [{"signal_id": "12", "why": "x"}]},
+            {"nominations": [{"signal_id": "twelve", "why": "x"}]},
             r"nominations\[0\] needs an integer",
         ),
         (
@@ -761,7 +854,7 @@ def test_submit_cuts_why_and_searched_instead_of_refusing(
             r"nominations\[1\] needs an integer",
         ),
         ({"nominations": [7]}, r"nominations\[0\] needs an integer"),
-        ({"passages_without_signal": ["101"]}, "list of chunk_ids"),
+        ({"passages_without_signal": ["chunk 101"]}, "list of chunk_ids"),
         ({"passages_without_signal": [1, 2, 3, 4, 5, 6]}, "at most 5"),
         ({"outcome": "nominated", "nominations": []}, "no nominations"),
         (

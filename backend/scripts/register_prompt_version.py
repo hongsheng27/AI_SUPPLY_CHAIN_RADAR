@@ -33,6 +33,7 @@ from backend.app.ai.prompts.decompose_thesis import DECOMPOSE_THESIS_PROMPT_TEMP
 from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.ai.prompts.map_thesis_impact import THESIS_IMPACT_PROMPT_TEMPLATE
 from backend.app.ai.prompts.segment_document import SEGMENT_DOCUMENT_PROMPT_TEMPLATE
+from backend.app.ai.prompts.thesis_agent import THESIS_AGENT_PROMPT_TEMPLATE
 from backend.app.core.database import SessionLocal
 from backend.app.models.prompt_version import PromptVersion
 
@@ -45,6 +46,7 @@ TEMPLATES = {
     # has run since Week 7 without a recorded version.
     "thesis_decomposition": ("decompose_thesis", DECOMPOSE_THESIS_PROMPT_TEMPLATE),
     "thesis_impact": ("map_thesis_impact", THESIS_IMPACT_PROMPT_TEMPLATE),
+    "thesis_agent": ("thesis_agent", THESIS_AGENT_PROMPT_TEMPLATE),
 }
 
 

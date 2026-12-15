@@ -13,6 +13,7 @@ from backend.app.api.dependencies import (
     get_llm_provider,
     require_explicit_provider_action,
 )
+from backend.app.core.config import get_settings
 from backend.app.models.thesis import InvestmentThesis
 from backend.app.rag.embeddings import EmbeddingProvider
 from backend.app.schemas.evidence_mapping import (
@@ -29,6 +30,12 @@ from backend.app.schemas.workspace import (
     ThesisDetailResponse,
     ThesisListResponse,
 )
+from backend.app.services.agent_stage import (
+    AgentSettings,
+    advance_mapping_run,
+    enable_agent_phase,
+)
+from backend.app.services.agent_tools import hybrid_search
 from backend.app.services.candidate_generation import (
     RetrievalV1Strategy,
     SignalEmbeddingCache,
@@ -40,7 +47,6 @@ from backend.app.services.evidence_mapping_service import (
     RunNotFoundError,
     StepRefusedError,
     changed_assumptions,
-    judge_next_pairs,
     open_mapping_run,
 )
 from backend.app.services.mapping_run_read_service import list_mapping_runs
@@ -260,11 +266,13 @@ def post_map_evidence(
     with one_step_at_a_time(thesis.id):
         if request.run_id is not None:
             try:
-                step = judge_next_pairs(
+                step = advance_mapping_run(
                     db=db,
                     thesis=thesis,
                     run_id=request.run_id,
                     provider=provider,
+                    # Used only by an agent step's search_passages.
+                    search=hybrid_search(db, embedding_provider),
                     max_pairs=request.max_pairs,
                 )
             except RunNotFoundError as error:
@@ -283,12 +291,12 @@ def post_map_evidence(
             totals = step.run.run_metadata["totals"]
             return MapEvidenceResponse(
                 run_id=step.run.id,
-                phase="done" if step.closed else "judging",
+                phase=step.phase,
                 done=totals["judged"] + totals["failed"],
                 total=totals["planned"],
                 failed=totals["failed"],
                 changed_assumptions=(
-                    changed_assumptions(db, step.run) if step.closed else None
+                    changed_assumptions(db, step.run) if step.phase == "done" else None
                 ),
             )
 
@@ -306,6 +314,10 @@ def post_map_evidence(
             )
         except MappingRefusedError as error:
             raise conflict(error) from error
+
+        # Off unless THESIS_AGENT=on: an agent run calls the model (§2.8).
+        if get_settings().thesis_agent:
+            enable_agent_phase(db, opened.run, AgentSettings())
 
         db.commit()
 

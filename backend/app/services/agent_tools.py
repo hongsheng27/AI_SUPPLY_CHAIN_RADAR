@@ -19,7 +19,8 @@ turn re-reads the whole conversation.
 """
 
 import json
-from collections.abc import Callable, Sequence
+import re
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -120,9 +121,35 @@ def clip(text: str | None, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def is_int(value: object) -> bool:
-    # bool is an int in Python, but true is not a signal id.
-    return isinstance(value, int) and not isinstance(value, bool)
+def as_int(value: object) -> int | None:
+    """value as an integer, or None if it is not one.
+
+    A string of digits counts, as out-of-range counts are pulled back in
+    (bounded_int): some models quote numbers, and refusing would cost a turn
+    and an error for nothing. bool is an int in Python, but true is not an id.
+    """
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"-?[0-9]+", value.strip()):
+        return int(value)
+    return None
+
+
+def int_list(value: object) -> list[int] | None:
+    """A list whose every item is an integer (as_int), or None."""
+
+    if not isinstance(value, list):
+        return None
+    numbers: list[int] = []
+    for item in value:
+        number = as_int(item)
+        if number is None:
+            return None
+        numbers.append(number)
+    return numbers
 
 
 def optional_text(tool_input: dict[str, Any], key: str) -> str | None:
@@ -138,9 +165,10 @@ def optional_int(tool_input: dict[str, Any], key: str) -> int | None:
     value = tool_input.get(key)
     if value is None:
         return None
-    if not is_int(value):
+    number = as_int(value)
+    if number is None:
         raise ToolInputError(f"{key} must be an integer.")
-    return value
+    return number
 
 
 def bounded_int(
@@ -182,8 +210,10 @@ SPECS: list[dict[str, Any]] = [
             "List extracted signals that match every filter given; give at least "
             "one. company accepts a name, alias or ticker; node must be a graph "
             "node's exact name. Signals not yet judged for this assumption come "
-            f"first. Returns up to limit signals (at most {SIGNAL_LIMIT_MAX}) and "
-            "the total that matched. Only these signal_ids can be nominated."
+            "first, and signals you were already shown come after the rest, so "
+            "the same filters asked again return the next ones. Returns up to "
+            f"limit signals (at most {SIGNAL_LIMIT_MAX}) and the total that "
+            "matched. Only these signal_ids can be nominated."
         ),
         "input_schema": {
             "type": "object",
@@ -264,17 +294,22 @@ class ThesisAgentTools:
         assumption_id: int,
         search: PassageSearch,
         max_nominations: int = DEFAULT_BUDGET.max_nominations,
+        judged_ids: Iterable[int] | None = None,
     ) -> None:
         self.db = db
         self.assumption_id = assumption_id
         self.search = search
         self.max_nominations = max_nominations
         # Read once: the agent writes nothing, so it cannot change during a run.
-        self.judged_ids = frozenset(
-            signal_id
-            for assumption, signal_id in existing_impact_ids(db, thesis_id)
-            if assumption == assumption_id
-        )
+        # A caller whose round one wrote no ThesisImpact, such as an offline
+        # run against the oracle, passes round one's candidates instead.
+        if judged_ids is None:
+            judged_ids = (
+                signal_id
+                for assumption, signal_id in existing_impact_ids(db, thesis_id)
+                if assumption == assumption_id
+            )
+        self.judged_ids = frozenset(judged_ids)
         self.seen_signal_ids: set[int] = set()
         self.seen_chunk_ids: set[int] = set()
         self.resolver = CompanyResolver(db)
@@ -387,9 +422,15 @@ class ThesisAgentTools:
                 ExtractedSignal.source_document_id == document_id
             )
 
+        # Signals shown in an earlier call go after the rest, so a repeated
+        # call pages on instead of returning the same signals again.
         rows = sorted(
             self.db.execute(statement).all(),
-            key=lambda row: (row.id in self.judged_ids, row.id),
+            key=lambda row: (
+                row.id in self.judged_ids,
+                row.id in self.seen_signal_ids,
+                row.id,
+            ),
         )
         shown = rows[:limit]
         self.seen_signal_ids.update(row.id for row in shown)
@@ -537,20 +578,26 @@ class ThesisAgentTools:
                 f"Nominate at most {self.max_nominations} signals; "
                 f"this has {len(nominations)}. Keep the strongest."
             )
+        signal_ids: list[int] = []
         for position, nomination in enumerate(nominations):
-            if not isinstance(nomination, dict) or not is_int(
-                nomination.get("signal_id")
-            ):
+            signal_id = (
+                as_int(nomination.get("signal_id"))
+                if isinstance(nomination, dict)
+                else None
+            )
+            if signal_id is None:
                 raise ToolInputError(
                     f"nominations[{position}] needs an integer signal_id."
                 )
+            signal_ids.append(signal_id)
 
         passages = tool_input.get("passages_without_signal")
         if passages is None:
             passages = []
-        if not isinstance(passages, list) or not all(map(is_int, passages)):
+        chunk_ids = int_list(passages)
+        if chunk_ids is None:
             raise ToolInputError("passages_without_signal is a list of chunk_ids.")
-        if len(passages) > MAX_PASSAGES:
+        if len(chunk_ids) > MAX_PASSAGES:
             raise ToolInputError(
                 f"List at most {MAX_PASSAGES} passages_without_signal."
             )
@@ -566,16 +613,16 @@ class ThesisAgentTools:
                 "Use nominated, or remove them."
             )
 
-        nominated_ids = tuple(nomination["signal_id"] for nomination in nominations)
+        nominated_ids = tuple(signal_ids)
         whys: dict[int, str] = {}
-        for nomination in nominations:
+        for signal_id, nomination in zip(signal_ids, nominations, strict=True):
             why = nomination.get("why")
             whys.setdefault(
-                nomination["signal_id"],
+                signal_id,
                 clip(why if isinstance(why, str) else "", WHY_CHARS),
             )
         accepted, dropped = self.sort_nominations(nominated_ids)
-        kept_passages, dropped_passages = sort_seen(passages, self.seen_chunk_ids)
+        kept_passages, dropped_passages = sort_seen(chunk_ids, self.seen_chunk_ids)
         searched = tool_input.get("searched")
 
         return CheckedSubmission(
