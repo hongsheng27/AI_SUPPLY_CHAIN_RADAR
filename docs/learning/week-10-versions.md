@@ -69,7 +69,7 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.14 | 分步 API②：judging 步驟 | Service | 冪等：同一步重送為什麼安全 | 完成 2026-12-14；帶 run_id 時判斷下一批配對，最多 max_pairs 對：每一步重新算「候選 − 已判 − 本 run 失敗過」，所以重送不會重判；逐對提交；單對失敗就回滾、計數、記下 id，不中斷整批，也不在同一個 run 重試；模型、judge prompt 或 thesis 狀態變了就把 run 關成 failed 並回 409，prompt 未登記只回 409 不關 run；找不到 run 回 404；每對寫 llm_call 與 pair trace；新增 20 個測試 |
 | 10.15 | 分步 API③：收尾（after、changed、關 run） | Service | 「本批改變了什麼」怎麼算 | 完成 2026-12-14；判完最後一對的那一步就在同一個請求裡收尾：after 五態寫進帳本、status 設成 success（逐對失敗只計數）、寫入 ended_at，回 phase done；changed_assumptions 照 §2.6 回 {assumption_id, description, before, after}，從帳本的 before／after 比出來，判斷中為 null、沒有變化為空清單；已收尾的 run 重送時不呼叫模型、不做檢查，照帳本重回同樣的答案；收尾失敗時配對已存好，下一步會再收尾；新增 9 個測試 |
 | 10.16 | GET runs、缺口說明 | API | missing 怎麼變得可以解釋 | 完成 2026-12-14；`GET /theses/{id}/runs` 列出歷次對應（最新在前）：狀態、時間、錯誤訊息、模型、策略與參數、prompt 版本、筆數、改變了幾條假設（收尾成功才有）；thesis 詳情裡 missing 與 inconclusive 的假設附 `evidence_gap`，從最近一次成功收尾的 run 帳本組出：各策略的各通道命中數、截斷後候選數、被截掉數、判斷／已判過／失敗數；沒有成功的 run 涵蓋時為 null；兩個既有測試檔補建 pipeline_runs 表；新增 10 個測試 |
-| 10.17 | 前端：對應按鈕與分步進度 | UI | 前端迴圈怎麼驅動分步 API | — |
+| 10.17 | 前端：對應按鈕與分步進度 | UI | 前端迴圈怎麼驅動分步 API | 完成 2026-12-14；confirmed 的 thesis 詳情頁加「Map evidence」：勾選確認後照 batch-source-operations 的迴圈逐步呼叫 map-evidence 直到 done，顯示「已判斷 N / 共 M 對，失敗 K 對」與經過時間；可「做完這一步就停」；要續跑哪個 run 由伺服器讀出（GET runs），重新整理後按鈕會接著那個開著的 run；結束時列出本批改變的假設（before → after）；確認 header 只在伺服器端加；拿掉「尚未建好批次對應」的舊提示；mock provider＋暫存 SQLite 在瀏覽器實跑通過（停止、續跑、重新整理後續跑、跑完、API 斷線） |
 | 10.18 | 前端：詳情頁（原文、五態與正反筆數（依權重分）、缺口說明、被排除筆數、本批變化、邊界說明） | UI | 使用者最後看到的畫面 | — |
 | 10.19 | 前端：run 紀錄 | UI | 歷次對應怎麼回頭查 | — |
 | R9 | R 階段收尾：補「-KY」別名並重新對應公司；沒有公司也沒有節點的訊號排到列表最後；`ai_radar_en` 的 4 條中文 thesis 假設，屆時還用就翻成英文；重新複製 `ai_radar_dev`（建資料庫前先問）；`source_index_service.py` 預設要不要改成 2,000/250（待決定） | Data | R 階段留下的資料問題怎麼收 | — |

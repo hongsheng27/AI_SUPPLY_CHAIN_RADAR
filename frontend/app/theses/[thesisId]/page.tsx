@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ThesisConfirmPanel } from "@/components/thesis-confirm-panel";
+import { ThesisEvidenceMapping } from "@/components/thesis-evidence-mapping";
 import {
   formatEnum,
   TraceableSignalCard,
@@ -9,6 +10,7 @@ import {
 import {
   fetchProviderCapabilities,
   fetchThesis,
+  fetchThesisRuns,
 } from "@/lib/api/workspace";
 import type { ThesisDetailResponse } from "@/lib/api/workspace-contract";
 
@@ -117,6 +119,34 @@ async function DraftReview({
   );
 }
 
+// The mapping button of a confirmed thesis (week-10.md §2.5). The open run, if
+// there is one, is read here, so a reloaded page continues it rather than
+// asking the API to open a second one.
+async function EvidenceMapping({ thesisId }: { thesisId: number }) {
+  const [capabilities, runs] = await Promise.all([
+    fetchProviderCapabilities(),
+    fetchThesisRuns(thesisId),
+  ]);
+  const open = runs.items.find((run) => run.status === "running");
+
+  return (
+    <ThesisEvidenceMapping
+      thesisId={thesisId}
+      capabilities={capabilities}
+      openRun={
+        open
+          ? {
+              runId: open.id,
+              done: open.totals.judged + open.totals.failed,
+              total: open.totals.planned,
+              failed: open.totals.failed,
+            }
+          : null
+      }
+    />
+  );
+}
+
 export default async function ThesisDetailPage(
   props: PageProps<"/theses/[thesisId]">,
 ) {
@@ -167,10 +197,13 @@ export default async function ThesisDetailPage(
       </div>
 
       <div className="mt-4 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
-        Batch evidence mapping is not built yet, so a thesis confirmed here
-        shows every assumption as missing evidence. Impacts on the hand-seeded
-        sample thesis came from a mock provider fixture, not a model.
+        Impacts on the hand-seeded sample thesis came from a mock provider
+        fixture, not a model.
       </div>
+
+      {thesis.status === "confirmed" ? (
+        <EvidenceMapping thesisId={thesis.id} />
+      ) : null}
 
       {thesis.status === "draft" ? (
         <DraftReview

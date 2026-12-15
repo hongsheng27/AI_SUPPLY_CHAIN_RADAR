@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import {
   confirmThesis,
   decomposeThesis,
+  mapThesisEvidence,
   ThesisRequestError,
 } from "@/lib/api/workspace";
+import type { MapEvidenceStepResult } from "@/lib/api/workspace-contract";
 
 export type ThesisDraftActionState = {
   status: "idle" | "error";
@@ -106,4 +108,32 @@ export async function confirmThesisAction(
   revalidatePath("/theses");
   revalidatePath(`/theses/${thesisId}`);
   redirect(`/theses/${thesisId}`);
+}
+
+// One step of a mapping run (week-10.md §2.5): without a run id it opens a
+// run, with one it judges the next pairs. The page calls it again until the
+// phase is done, one step per request, as the batch source operations do. A
+// failure comes back as a message rather than a throw, so the page can stop
+// the loop and say why; the run stays open on the server and can continue.
+export async function mapEvidenceStepAction(
+  thesisId: number,
+  runId: number | null,
+): Promise<MapEvidenceStepResult> {
+  if (!isThesisId(thesisId)) {
+    return { response: null, error_message: invalidThesis.message };
+  }
+
+  // Bound in the browser too, so it is checked like the thesis id.
+  if (runId !== null && !isThesisId(runId)) {
+    return { response: null, error_message: "This run id is not valid." };
+  }
+
+  try {
+    return {
+      response: await mapThesisEvidence(thesisId, runId),
+      error_message: null,
+    };
+  } catch (error) {
+    return { response: null, error_message: describe(error) };
+  }
 }

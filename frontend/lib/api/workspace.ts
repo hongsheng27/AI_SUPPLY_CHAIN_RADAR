@@ -9,6 +9,8 @@ import type {
   EvaluationRunDetailResponse,
   EvaluationRunListResponse,
   GraphVisualizationResponse,
+  MapEvidenceResponse,
+  MappingRunListResponse,
   NodeDetailResponse,
   NodeListResponse,
   ProviderCapabilities,
@@ -80,6 +82,8 @@ export const fetchTheses = () =>
   apiRequest<ThesisListResponse>("/theses");
 export const fetchThesis = (id: number) =>
   nullableApiRequest<ThesisDetailResponse>(`/theses/${id}`);
+export const fetchThesisRuns = (id: number) =>
+  apiRequest<MappingRunListResponse>(`/theses/${id}/runs`);
 export const fetchDashboard = () =>
   apiRequest<DashboardSummaryResponse>("/dashboard");
 export const fetchReports = () =>
@@ -221,5 +225,18 @@ export function confirmThesis(thesisId: number, title?: string) {
   return thesisWriteRequest<ThesisDetailResponse>(
     `/theses/${thesisId}/confirm`,
     { body: JSON.stringify(title === undefined ? {} : { title }) },
+  );
+}
+
+// One step of a mapping run. It reaches the judge, and the embedding service
+// when it opens a run, so it sends the explicit-action header. Without a run id
+// the API opens a run; the number of pairs per step is the API's default.
+export function mapThesisEvidence(thesisId: number, runId: number | null) {
+  return thesisWriteRequest<MapEvidenceResponse>(
+    `/theses/${thesisId}/map-evidence`,
+    {
+      headers: { "X-Confirm-Provider-Action": "true" },
+      body: JSON.stringify(runId === null ? {} : { run_id: runId }),
+    },
   );
 }

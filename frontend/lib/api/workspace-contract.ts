@@ -423,4 +423,62 @@ export type ThesisNarrativeFormState = {
   thesisId?: number;
 };
 
+// Batch evidence mapping (week-10.md §2.5): one route serves every step of a
+// run. Without a run id it opens one; with one it judges the next pairs, and
+// the step that judges the last pair closes the run.
+export type MapEvidencePhase = "judging" | "agent" | "done";
+
+export type ChangedAssumption = {
+  assumption_id: number;
+  description: string;
+  before: EvidenceState;
+  after: EvidenceState;
+};
+
+export type MapEvidenceResponse = {
+  run_id: number;
+  phase: MapEvidencePhase;
+  // Pairs judged so far, out of total; failed pairs count in both.
+  done: number;
+  total: number;
+  failed: number;
+  // Null until the run closes; empty when nothing changed.
+  changed_assumptions: ChangedAssumption[] | null;
+};
+
+export type MappingRunStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "failed"
+  | "cancelled";
+
+export type MappingRunSummary = {
+  id: number;
+  status: MappingRunStatus;
+  started_at: string | null;
+  ended_at: string | null;
+  error_message: string | null;
+  model: string;
+  strategies: Record<string, Record<string, number>>;
+  prompt_version_ids: Record<string, number | null>;
+  totals: {
+    planned: number;
+    judged: number;
+    skipped_existing: number;
+    failed: number;
+  };
+  changed_count: number | null;
+};
+
+export type MappingRunListResponse = {
+  items: MappingRunSummary[];
+  total: number;
+};
+
+export type MapEvidenceStepResult = {
+  response: MapEvidenceResponse | null;
+  error_message: string | null;
+};
+
 export type { SourceType };
