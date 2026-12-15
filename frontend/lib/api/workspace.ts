@@ -157,6 +157,28 @@ export class ThesisRequestError extends Error {
   }
 }
 
+// What a thesis action tells the user when its request fails. Node's fetch
+// stops waiting after 300 s without an answer, but the API keeps working on the
+// request, so a timeout is not the API being unreachable.
+export function describeThesisRequestError(error: unknown): string {
+  if (error instanceof ThesisRequestError) {
+    return error.message;
+  }
+
+  const cause = error instanceof Error ? error.cause : undefined;
+
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    "code" in cause &&
+    cause.code === "UND_ERR_HEADERS_TIMEOUT"
+  ) {
+    return "The API did not answer within 5 minutes, so the page stopped waiting. It may still be working: wait a few minutes, reload this page, then try again.";
+  }
+
+  return "The API could not be reached.";
+}
+
 async function readErrorDetail(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json();

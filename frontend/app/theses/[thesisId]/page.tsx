@@ -253,11 +253,6 @@ export default async function ThesisDetailPage(
         {thesis.boundary_note}
       </div>
 
-      <div className="mt-4 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
-        Impacts on the hand-seeded sample thesis came from a mock provider
-        fixture, not a model.
-      </div>
-
       {thesis.status === "confirmed" ? (
         <EvidenceMapping thesisId={thesis.id} />
       ) : null}

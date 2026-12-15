@@ -6,19 +6,13 @@ import { redirect } from "next/navigation";
 import {
   createThesis,
   decomposeThesis,
-  ThesisRequestError,
+  describeThesisRequestError,
 } from "@/lib/api/workspace";
 import {
   THESIS_NARRATIVE_MAX_LENGTH,
   THESIS_NARRATIVE_MIN_LENGTH,
   type ThesisNarrativeFormState,
 } from "@/lib/api/workspace-contract";
-
-function describe(error: unknown) {
-  return error instanceof ThesisRequestError
-    ? error.message
-    : "The API could not be reached.";
-}
 
 // Screen 1 of week-10.md §2.4: one click that creates the thesis and then
 // decomposes it. Two API calls rather than one, so a failed decomposition still
@@ -50,7 +44,7 @@ export async function createAndDecomposeThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The thesis was not created: ${describe(error)}`,
+      message: `The thesis was not created: ${describeThesisRequestError(error)}`,
     };
   }
 
@@ -64,7 +58,7 @@ export async function createAndDecomposeThesisAction(
   } catch (error) {
     return {
       status: "decompose_failed",
-      message: describe(error),
+      message: describeThesisRequestError(error),
       thesisId,
     };
   }

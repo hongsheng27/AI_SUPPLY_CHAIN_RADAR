@@ -121,6 +121,7 @@ POST /theses/{id}/map-evidence（只允許 confirmed；分步呼叫，見 §2.5�
 第一輪（確定性，分多次呼叫）
   4. 對「候選 − 已判斷」逐對呼叫 create_thesis_impact
      失敗的那一對只記錄，不中斷整批；每一對都寫一筆 trace
+     供應商沒有回應（斷線、HTTP 錯誤）不算該對失敗：這一步停下回 502，該對留給下一步
 
 第二輪（agent，只在階段三）
   5. 用第一輪之後的五態加上 importance，決定哪些假設要跑 agent（§2.8）
@@ -593,9 +594,12 @@ POST /theses/{id}/map-evidence     body: {run_id?: int, max_pairs: 10}
 ```
 
 - **為什麼可以續跑**：去重讓每一步都是冪等的。同一步重送不會重判任何一對；中途當掉，
-  帶著 run_id 再呼叫一次就會接著做。
+  帶著 run_id 再呼叫一次就會接著做。這要靠步驟依序執行，因為每一步只在開始時讀一次
+  待判清單，所以同一個 thesis 同時只跑一步：前一步還沒結束時再送一步，會得到 409。
 - **每次請求的長度**：judging 一步約 10 × 4 秒 = 40 秒。agent 一步只做提名，上限是預算的
-  120 秒；提名的判斷回到 judging 步驟去做，所以單次請求不會超過預算。
+  120 秒；提名的判斷回到 judging 步驟去做，所以單次請求不會超過預算。開推理時一次呼叫
+  可能要一分鐘，所以 judging 一步跑滿 90 秒就不再開新配對（至少判一對），遠低於頁面
+  fetch 的 300 秒上限。
 - **和帳本的耦合**：分步之間的狀態（before 五態、候選計畫、提名）要有地方存。沒有帳本
   的話，只能交給前端保管，一重新整理就丟了。所以 D7 依賴 D2。
 
@@ -945,6 +949,7 @@ error_message、created_at、updated_at`。實作它是**照 SSOT 做**，不是
     "agent_v1": {"max_turns": 8, "max_nominations": 15}
   },
   "model": "claude-sonnet-5",
+  "thinking_budget": null,
   "prompt_version_ids": {"thesis_impact": 7, "thesis_agent": 8},
   "signal_pool": {"count": 654, "fingerprint": [654, 1893, 412233]},
   "assumptions": {

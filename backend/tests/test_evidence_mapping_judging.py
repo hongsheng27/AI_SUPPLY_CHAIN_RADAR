@@ -13,6 +13,8 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
+import anthropic
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -26,6 +28,7 @@ from backend.app.api.dependencies import (
     get_embedding_provider,
     get_llm_provider,
 )
+from backend.app.api.routes.theses import one_step_at_a_time
 from backend.app.core.database import ROOT_DIR, Base
 from backend.app.main import app
 from backend.app.models import (
@@ -36,6 +39,7 @@ from backend.app.models import (
 )
 from backend.app.services import evidence_mapping_service
 from backend.app.services.evidence_mapping_service import (
+    JudgeUnavailableError,
     RunNotFoundError,
     StepRefusedError,
     judge_next_pairs,
@@ -67,6 +71,33 @@ class FailingJudge(CountingJudge):
         reply = super().generate_tool_input(**kwargs)
         if self.fails_on in kwargs["prompt"]:
             raise RuntimeError("the judge timed out")
+        return reply
+
+
+REQUEST = httpx.Request("POST", "https://judge.invalid/v1/messages")
+
+PROVIDER_ERRORS = {
+    "connection": anthropic.APIConnectionError(request=REQUEST),
+    "payment": anthropic.APIStatusError(
+        "Payment Required",
+        response=httpx.Response(402, request=REQUEST),
+        body=None,
+    ),
+}
+
+
+class UnreachableJudge(CountingJudge):
+    """Answers until the given call, where the provider raises instead."""
+
+    def __init__(self, error: Exception, on_call: int) -> None:
+        super().__init__()
+        self.error = error
+        self.on_call = on_call
+
+    def generate_tool_input(self, **kwargs: Any) -> dict[str, Any]:
+        reply = super().generate_tool_input(**kwargs)
+        if self.calls == self.on_call:
+            raise self.error
         return reply
 
 
@@ -139,6 +170,7 @@ def step(
     run_id: int,
     provider: CountingJudge,
     max_pairs: int = 10,
+    **kwargs: Any,
 ) -> Any:
     return judge_next_pairs(
         db=db,
@@ -146,6 +178,7 @@ def step(
         run_id=run_id,
         provider=provider,
         max_pairs=max_pairs,
+        **kwargs,
     )
 
 
@@ -296,6 +329,63 @@ def test_a_failed_pair_is_counted_left_out_and_not_tried_again(
     assert (again.judged, again.failed, again.remaining) == (0, 0, 0)
 
 
+@pytest.mark.parametrize("error", PROVIDER_ERRORS.values(), ids=PROVIDER_ERRORS)
+def test_a_provider_that_gives_no_answer_stops_the_step_and_owes_the_pair(
+    db: Session, trace_dir: Path, error: Exception
+) -> None:
+    seeded = seed(db)
+    run_id = opened_run(db, seeded)
+    register_judge_prompt(db)
+    judge = UnreachableJudge(error, on_call=2)
+
+    with pytest.raises(JudgeUnavailableError, match=type(error).__name__):
+        step(db, seeded, run_id, judge)
+
+    # The pair before it is saved; the step asked about no pair after it.
+    run = db.get(PipelineRun, run_id)
+    db.refresh(run)
+    totals = run.run_metadata["totals"]
+    pairs = trace_lines(trace_dir, run_id, "pair")
+    assert judge.calls == 2
+    assert run.status == "running"
+    assert (totals["judged"], totals["failed"]) == (1, 0)
+    assert [pair["outcome"] for pair in pairs] == ["judged"]
+    assert trace_lines(trace_dir, run_id, "llm_call")[1]["ok"] is False
+
+    # Not counted as failed, so the next step judges it.
+    rest = step(db, seeded, run_id, CountingJudge())
+    assert (rest.judged, rest.failed, rest.remaining) == (2, 0, 0)
+    assert judged_pairs(db)[-3:] == owed(seeded)
+
+
+def test_a_step_takes_no_new_pair_once_its_time_is_up(db: Session) -> None:
+    seeded = seed(db)
+    run_id = opened_run(db, seeded)
+    register_judge_prompt(db)
+    judge = CountingJudge()
+    # Each reading of the clock is a minute after the one before.
+    minutes = iter(range(0, 600, 60))
+
+    result = step(
+        db,
+        seeded,
+        run_id,
+        judge,
+        time_budget_seconds=90,
+        clock=lambda: next(minutes),
+    )
+
+    # The clock reads 0 at the start, 60 before the second pair, 120 before the
+    # third: past 90, so the third waits for the next step.
+    assert judge.calls == 2
+    assert (result.judged, result.failed, result.remaining) == (2, 0, 1)
+
+    # With no time at all, a step still judges one pair.
+    last = step(db, seeded, run_id, judge, time_budget_seconds=0)
+    assert (last.judged, last.remaining) == (1, 0)
+    assert last.closed
+
+
 def test_a_pair_that_fails_after_writing_leaves_nothing_behind(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -428,6 +518,25 @@ def test_another_model_closes_the_run(db: Session) -> None:
 
     assert judge.calls == 0
     assert_closed_as_failed(db, run_id, "claude-sonnet-5")
+
+
+def test_another_thinking_budget_closes_the_run(db: Session) -> None:
+    seeded = seed(db)
+    reasoning = CountingJudge()
+    reasoning.thinking_budget = 2048
+    run_id = open_run(db, seeded, provider=reasoning).run.id
+    db.commit()
+    register_judge_prompt(db)
+
+    assert db.get(PipelineRun, run_id).run_metadata["thinking_budget"] == 2048
+
+    plain = CountingJudge()
+    plain.thinking_budget = 0
+    with pytest.raises(StepRefusedError, match="thinking budget of 2048"):
+        step(db, seeded, run_id, plain)
+
+    assert plain.calls == 0
+    assert_closed_as_failed(db, run_id, "this request's is 0")
 
 
 def test_an_unrecorded_judge_prompt_waits_without_closing_the_run(
@@ -611,6 +720,51 @@ def test_the_route_refuses_a_step_it_cannot_take(
     assert map_evidence(client, seeded.thesis_id).status_code == 200
     assert [run.status for run in runs(db)] == ["failed", "running"]
     assert judge.calls == 0
+
+
+def test_the_route_takes_one_step_of_a_thesis_at_a_time(
+    client: TestClient, db: Session, judge: CountingJudge
+) -> None:
+    seeded = seed(db)
+    register_judge_prompt(db)
+
+    # As if a step sent from another tab were still running.
+    with one_step_at_a_time(seeded.thesis_id):
+        opening = map_evidence(client, seeded.thesis_id)
+
+    assert opening.status_code == 409
+    assert "still running" in opening.json()["detail"]
+    assert runs(db) == []
+
+    run_id = map_evidence(client, seeded.thesis_id).json()["run_id"]
+
+    with one_step_at_a_time(seeded.thesis_id):
+        judging = map_evidence(client, seeded.thesis_id, {"run_id": run_id})
+
+    assert judging.status_code == 409
+    assert judge.calls == 0
+
+    # Once that step has finished, the next one goes ahead.
+    after = map_evidence(client, seeded.thesis_id, {"run_id": run_id})
+    assert after.status_code == 200, after.text
+    assert judge.calls == 7
+
+
+def test_the_route_reports_a_provider_that_gives_no_answer(
+    client: TestClient, db: Session
+) -> None:
+    seeded = seed(db)
+    register_judge_prompt(db)
+    run_id = map_evidence(client, seeded.thesis_id).json()["run_id"]
+    app.dependency_overrides[get_llm_provider] = lambda: UnreachableJudge(
+        PROVIDER_ERRORS["connection"], on_call=1
+    )
+
+    response = map_evidence(client, seeded.thesis_id, {"run_id": run_id})
+
+    assert response.status_code == 502
+    assert "stays open" in response.json()["detail"]
+    assert [run.status for run in runs(db)] == ["running"]
 
 
 def test_a_ledger_path_is_read_back_from_the_repo_root(tmp_path: Path) -> None:

@@ -6,8 +6,8 @@ import { redirect } from "next/navigation";
 import {
   confirmThesis,
   decomposeThesis,
+  describeThesisRequestError,
   mapThesisEvidence,
-  ThesisRequestError,
 } from "@/lib/api/workspace";
 import type { MapEvidenceStepResult } from "@/lib/api/workspace-contract";
 
@@ -15,12 +15,6 @@ export type ThesisDraftActionState = {
   status: "idle" | "error";
   message: string;
 };
-
-function describe(error: unknown) {
-  return error instanceof ThesisRequestError
-    ? error.message
-    : "The API could not be reached.";
-}
 
 // The id is bound in the browser, so it arrives like any other input.
 function isThesisId(value: unknown): value is number {
@@ -63,7 +57,7 @@ export async function redecomposeThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The decomposition failed, so the draft is unchanged: ${describe(error)}`,
+      message: `The decomposition failed, so the draft is unchanged: ${describeThesisRequestError(error)}`,
     };
   }
 
@@ -101,7 +95,7 @@ export async function confirmThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The thesis was not confirmed: ${describe(error)}`,
+      message: `The thesis was not confirmed: ${describeThesisRequestError(error)}`,
     };
   }
 
@@ -134,6 +128,6 @@ export async function mapEvidenceStepAction(
       error_message: null,
     };
   } catch (error) {
-    return { response: null, error_message: describe(error) };
+    return { response: null, error_message: describeThesisRequestError(error) };
   }
 }

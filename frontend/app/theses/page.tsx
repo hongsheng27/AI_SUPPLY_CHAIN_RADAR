@@ -31,10 +31,7 @@ export default async function ThesesPage() {
       />
       <div className="mt-6 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
         New thesis: paste a narrative, review the draft assumptions, then
-        confirm them. Batch evidence mapping is not built yet, so a confirmed
-        thesis shows every assumption as missing evidence. Impacts on the
-        hand-seeded sample thesis came from a mock provider fixture, not a
-        model.
+        confirm them. A confirmed thesis maps its evidence from its own page.
       </div>
       <section className="mt-8">
         {theses.items.length ? (

@@ -1,3 +1,4 @@
+import { plural } from "@/components/workspace-ui";
 import type { MappingRunSummary } from "@/lib/api/workspace-contract";
 
 // The colours the source page gives its extraction runs.
@@ -17,10 +18,6 @@ function statusClass(status: string) {
 // The database stores the time without a zone, so it is shown as stored.
 function formatStored(value: string | null) {
   return value ? value.slice(0, 16).replace("T", " ") : "not recorded";
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function strategyLabel(name: string, params: Record<string, number>) {

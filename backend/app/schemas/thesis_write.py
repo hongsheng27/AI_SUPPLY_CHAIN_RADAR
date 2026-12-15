@@ -30,5 +30,6 @@ class ThesisConfirmRequest(BaseModel):
 class ThesisDecomposeResponse(BaseModel):
     thesis: ThesisDetailResponse
     # Node names from the model that match no node. Those assumptions were saved
-    # without one, so their candidates will be filtered on similarity alone.
+    # without one, so their candidates come only from the companies they name
+    # and from semantic similarity.
     unmatched_node_names: list[str]

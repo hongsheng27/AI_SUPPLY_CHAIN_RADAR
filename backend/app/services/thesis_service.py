@@ -183,7 +183,8 @@ def existing_impact_ids(db: Session, thesis_id: int) -> dict[tuple[int, int], in
     """Every (assumption, signal) pair already judged for a thesis, with its id.
 
     Checked before the provider is called, which is what keeps each pair paid
-    for once and makes a repeated batch step safe (week-10.md §2.5). One query
+    for once and makes a repeated batch step safe (week-10.md §2.5), as long as
+    the steps of a thesis run one after another, as the route makes them. One query
     for the whole thesis, as batch_extraction_service does, not one per pair.
     Judgments on replaced signals are included: their pairs are still judged,
     and a re-extracted signal has a new id, so it is a new pair anyway.

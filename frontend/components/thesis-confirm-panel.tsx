@@ -106,7 +106,7 @@ export function ThesisConfirmPanel({
           </p>
           <p>
             Confirm calls no model. A confirmed thesis can no longer be
-            decomposed; to change it, archive it and start a new one.
+            decomposed; to change it, start a new one.
           </p>
           {hasAssumptions ? null : (
             <p>Confirm needs at least one assumption: decompose first.</p>

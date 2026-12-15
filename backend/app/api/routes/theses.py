@@ -1,3 +1,6 @@
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
@@ -32,6 +35,7 @@ from backend.app.services.candidate_generation import (
 )
 from backend.app.services.entity_resolution import CompanyResolver
 from backend.app.services.evidence_mapping_service import (
+    JudgeUnavailableError,
     MappingRefusedError,
     RunNotFoundError,
     StepRefusedError,
@@ -200,6 +204,35 @@ def post_archive(
     return read_detail(db, thesis_id)
 
 
+# The theses that have a mapping step running in this process; the API runs as
+# one process, so this sees every step. A step reads the pairs its run owes
+# when it starts, so a second step sent while the first is judging, from a
+# reloaded page or another tab, would judge the same pairs and pay twice; two
+# opening steps could each find no open run and open one apiece.
+_theses_stepping: set[int] = set()
+_theses_stepping_lock = threading.Lock()
+
+
+@contextmanager
+def one_step_at_a_time(thesis_id: int) -> Iterator[None]:
+    with _theses_stepping_lock:
+        if thesis_id in _theses_stepping:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A mapping step for this thesis is still running. Wait for it "
+                    "to finish, reload the page, then continue the run."
+                ),
+            )
+        _theses_stepping.add(thesis_id)
+
+    try:
+        yield
+    finally:
+        with _theses_stepping_lock:
+            _theses_stepping.discard(thesis_id)
+
+
 @router.post("/{thesis_id}/map-evidence", response_model=MapEvidenceResponse)
 def post_map_evidence(
     thesis_id: Annotated[int, Path(gt=0)],
@@ -224,59 +257,65 @@ def post_map_evidence(
     thesis = find_thesis(db, thesis_id)
     request = payload or MapEvidenceRequest()
 
-    if request.run_id is not None:
+    with one_step_at_a_time(thesis.id):
+        if request.run_id is not None:
+            try:
+                step = judge_next_pairs(
+                    db=db,
+                    thesis=thesis,
+                    run_id=request.run_id,
+                    provider=provider,
+                    max_pairs=request.max_pairs,
+                )
+            except RunNotFoundError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=str(error),
+                ) from error
+            except StepRefusedError as error:
+                raise conflict(error) from error
+            except JudgeUnavailableError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=str(error),
+                ) from error
+
+            totals = step.run.run_metadata["totals"]
+            return MapEvidenceResponse(
+                run_id=step.run.id,
+                phase="done" if step.closed else "judging",
+                done=totals["judged"] + totals["failed"],
+                total=totals["planned"],
+                failed=totals["failed"],
+                changed_assumptions=(
+                    changed_assumptions(db, step.run) if step.closed else None
+                ),
+            )
+
+        strategy = RetrievalV1Strategy(
+            resolver=CompanyResolver(db),
+            embeddings=SignalEmbeddingCache(embedding_provider),
+        )
+
         try:
-            step = judge_next_pairs(
+            opened = open_mapping_run(
                 db=db,
                 thesis=thesis,
-                run_id=request.run_id,
+                strategy=strategy,
                 provider=provider,
-                max_pairs=request.max_pairs,
             )
-        except RunNotFoundError as error:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=str(error),
-            ) from error
-        except StepRefusedError as error:
+        except MappingRefusedError as error:
             raise conflict(error) from error
 
-        totals = step.run.run_metadata["totals"]
+        db.commit()
+
         return MapEvidenceResponse(
-            run_id=step.run.id,
-            phase="done" if step.closed else "judging",
-            done=totals["judged"] + totals["failed"],
-            total=totals["planned"],
-            failed=totals["failed"],
-            changed_assumptions=(
-                changed_assumptions(db, step.run) if step.closed else None
-            ),
+            run_id=opened.run.id,
+            phase="judging",
+            done=0,
+            total=opened.total_pairs,
+            failed=0,
         )
-
-    strategy = RetrievalV1Strategy(
-        resolver=CompanyResolver(db),
-        embeddings=SignalEmbeddingCache(embedding_provider),
-    )
-
-    try:
-        opened = open_mapping_run(
-            db=db,
-            thesis=thesis,
-            strategy=strategy,
-            provider=provider,
-        )
-    except MappingRefusedError as error:
-        raise conflict(error) from error
-
-    db.commit()
-
-    return MapEvidenceResponse(
-        run_id=opened.run.id,
-        phase="judging",
-        done=0,
-        total=opened.total_pairs,
-        failed=0,
-    )
 
 
 @router.get("/{thesis_id}/runs", response_model=MappingRunListResponse)

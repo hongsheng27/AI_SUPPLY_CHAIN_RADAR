@@ -6,6 +6,10 @@ export function formatEnum(value: string) {
   return value.replaceAll("_", " ");
 }
 
+export function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 export function WorkspaceHeader({
   code,
   eyebrow,

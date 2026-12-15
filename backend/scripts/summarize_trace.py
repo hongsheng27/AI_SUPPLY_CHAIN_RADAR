@@ -101,8 +101,18 @@ def summarize_calls(calls: list[dict[str, Any]]) -> dict[str, Any]:
             tokens["cache_read_input_tokens"] / input_total if input_total else None
         ),
         "est_cost_usd": sum(call.get("est_cost_usd") or 0.0 for call in calls),
-        "unpriced_calls": sum(1 for call in calls if call.get("est_cost_usd") is None),
+        # A call that failed before the provider reported usage costs nothing
+        # and has no price to miss; it is counted under failed instead.
+        "unpriced_calls": sum(
+            1
+            for call in calls
+            if call.get("est_cost_usd") is None and reported_usage(call)
+        ),
     }
+
+
+def reported_usage(call: dict[str, Any]) -> bool:
+    return any(call.get(key) is not None for key in USAGE_KEYS)
 
 
 def format_summary(summary: dict[str, Any]) -> str:

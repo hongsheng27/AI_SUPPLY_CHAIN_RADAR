@@ -13,10 +13,13 @@ commits each pair on its own, so a step cut short keeps what it paid for.
 """
 
 import copy
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+import anthropic
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,7 +40,7 @@ from backend.app.services.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
 )
-from backend.app.services.run_trace import TRACE_DIR, RunTrace
+from backend.app.services.run_trace import TRACE_DIR, RunTrace, describe_error
 from backend.app.services.thesis_service import (
     create_thesis_impact,
     current_impacts_by_assumption,
@@ -107,7 +110,8 @@ def judge_prompt_version_id(db: Session) -> int | None:
 
     Matched on the text, as extraction matches its own. Unlike extraction,
     opening a run does not refuse an unrecorded template: no judge call happens
-    here, and 10.14 decides what a judging step requires.
+    here, and a judging step refuses until it is recorded
+    (check_run_can_continue).
     """
 
     return db.scalar(
@@ -240,6 +244,9 @@ def open_mapping_run(
             for candidate_set in candidate_sets.values()
         },
         "model": name_of(provider),
+        # Reasoning changes how the judge decides, so a run keeps one setting
+        # as it keeps one model. Extraction runs record it the same way.
+        "thinking_budget": getattr(provider, "thinking_budget", None),
         "prompt_version_ids": {"thesis_impact": judge_prompt_version_id(db)},
         "signal_pool": {
             "count": len(pool.signals),
@@ -273,6 +280,23 @@ class RunNotFoundError(Exception):
 
 class StepRefusedError(Exception):
     """This step cannot judge now; nothing was judged."""
+
+
+class JudgeUnavailableError(Exception):
+    """The judge provider gave no answer; the pair it was asked about is owed."""
+
+
+# A connection error, or an error status from the provider's API: the provider
+# failed, not the pair. The SDK has already retried it twice. A bad answer is
+# not one of these and fails only its own pair. Both real providers speak the
+# Anthropic API, DeepInfra through its compatible endpoint.
+PROVIDER_FAILURES = (anthropic.APIConnectionError, anthropic.APIStatusError)
+
+# A step takes no new pair after this many seconds, so its request ends well
+# before the page stops waiting: Node's fetch gives up after 300 s without an
+# answer. A judge call takes seconds without reasoning and can take a minute
+# with it. A step still judges at least one pair, so every step moves the run.
+STEP_TIME_BUDGET_SECONDS = 90.0
 
 
 @dataclass(frozen=True)
@@ -310,7 +334,9 @@ def pending_pairs(
 
     Worked out again on every step rather than kept as a cursor: a pair judged
     anywhere, by an earlier step or by another path, is in the judged table and
-    drops out, so a step sent twice judges nothing twice. A pair that failed in
+    drops out, so a step sent again judges nothing twice. That holds because
+    steps of one thesis run one at a time (the route's one_step_at_a_time): a
+    step reads this list once, when it starts. A pair that failed in
     this run is not tried again in it, or one bad pair would keep the run from
     ever finishing; the next run plans it afresh. In assumption order, then in
     each plan's rank order.
@@ -355,8 +381,9 @@ def check_run_can_continue(
 ) -> int:
     """Refuse a step that would mix judgments the ledger could not describe.
 
-    One run has one model and one judge prompt, so its ledger can say what made
-    every judgment in it. A run that can no longer keep to that is closed as
+    One run has one model, one reasoning setting and one judge prompt, so its
+    ledger can say what made every judgment in it. A run that can no longer
+    keep to that is closed as
     failed, which frees the thesis to open a new one; the pairs it judged stay
     judged and are not paid for again. Returns the judge prompt version id.
     """
@@ -375,6 +402,18 @@ def check_run_can_continue(
         message = (
             f"Run {run.id} judges with {ledger['model']}, and this request's model "
             f"is {name_of(provider)}; the run was closed. Open a new run."
+        )
+        close_run_as_failed(db, run, message)
+        raise StepRefusedError(message)
+
+    budget = getattr(provider, "thinking_budget", None)
+
+    # .get: a run opened before the ledger recorded it reads as None.
+    if budget != ledger.get("thinking_budget"):
+        message = (
+            f"Run {run.id} judges with a thinking budget of "
+            f"{ledger.get('thinking_budget')}, and this request's is {budget}; "
+            "the run was closed. Open a new run."
         )
         close_run_as_failed(db, run, message)
         raise StepRefusedError(message)
@@ -471,13 +510,17 @@ def judge_next_pairs(
     run_id: int,
     provider: LLMProvider,
     max_pairs: int,
+    time_budget_seconds: float = STEP_TIME_BUDGET_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
 ) -> JudgingStep:
     """Judge up to max_pairs of the pairs the run still owes.
 
     Commits after each pair, unlike the opening step: a judged pair has been
     paid for, so it is saved before the next call. A pair that fails is rolled
     back, counted and left for the next run, and the step goes on (§1.4 step 4).
-    The step that leaves nothing owed closes the run in the same request.
+    A provider that gives no answer stops the step instead and leaves its pair
+    owed: that failure is the provider's, and every pair after it would share
+    it. The step that leaves nothing owed closes the run in the same request.
     """
 
     if max_pairs < 1:
@@ -496,8 +539,12 @@ def judge_next_pairs(
     # The file the run opened with, so every step's lines land in one place.
     trace = RunTrace(stored_path(run.run_metadata["trace_file"]), trace_id=run.id)
     judged = failed = 0
+    started = clock()
 
-    for assumption_id, strategy, signal_id in pending[:max_pairs]:
+    for index, (assumption_id, strategy, signal_id) in enumerate(pending[:max_pairs]):
+        if index and clock() - started >= time_budget_seconds:
+            break
+
         try:
             impact = trace.llm_call(
                 task="judge",
@@ -512,6 +559,15 @@ def judge_next_pairs(
                 ),
                 prompt_version_id=prompt_version_id,
             )
+        except PROVIDER_FAILURES as error:
+            # Nothing came back to judge, so nothing is counted: the pairs this
+            # step judged before it are saved, and this one stays owed.
+            db.rollback()
+            raise JudgeUnavailableError(
+                f"The judge provider gave no answer ({describe_error(error)}). "
+                f"Run {run_id} stays open with this pair still owed; continue it "
+                "once the provider answers again."
+            ) from error
         # The per-pair isolation boundary, as in batch extraction: the error is
         # in the trace, and the pair waits for the next run.
         except Exception:  # noqa: BLE001

@@ -85,7 +85,8 @@ class DecomposedAssumption(BaseModel):
         ),
     )
     # Required but nullable: the model must say "no node" outright, because a
-    # missing node leaves candidate filtering to semantic similarity alone.
+    # missing node leaves candidates to the companies the assumption names and
+    # to semantic similarity.
     # A name, not an id: the service matches it exactly and leaves a name it
     # cannot match null, so one stray name never fails the whole decomposition.
     related_node_name: str | None = Field(

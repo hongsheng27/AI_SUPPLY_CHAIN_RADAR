@@ -42,8 +42,10 @@ COMPANY = "company"
 SEMANTIC = "semantic"
 
 # Past the cap, a candidate found by more channels goes first; between equal
-# counts, by its best channel in this order, then by semantic score. Fixed, and
-# recorded with each run, so a dropped signal can be traced to the rule.
+# counts, by its best channel in this order, then by semantic score. Fixed in
+# code: the ledger records only the strategy's name and its params (semantic
+# top k, cap), so a change to this order needs a new strategy name to stay
+# traceable.
 CHANNEL_RANK = {COMPANY: 0, NODE: 1, NODE_ONE_HOP: 2, SEMANTIC: 3}
 
 CANDIDATE_CAP = 80
@@ -70,8 +72,10 @@ class SignalPool:
     def fingerprint(self) -> tuple[int, int, int]:
         """Count, highest id and total summary length.
 
-        Kept in the run's ledger: when it has not changed since an assumption
-        was last mapped, nothing new can turn up for it (week-10.md §2.5).
+        Kept in the run's ledger to say which pool the run planned against
+        (week-10.md §2.5). It does not see every change: filling in a signal's
+        company, as R9's resolve_signal_companies does, changes what the
+        company channel finds but none of these three numbers.
         """
 
         return (

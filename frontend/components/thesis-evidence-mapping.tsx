@@ -21,8 +21,9 @@ function formatElapsedTime(totalSeconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+// Done counts failed pairs too: a pair is done once the run has tried it.
 function pairsLine({ done, total, failed }: Progress) {
-  return `${done} of ${total} pairs judged, ${failed} failed`;
+  return `${done} of ${total} pairs done, ${failed} failed`;
 }
 
 // Batch evidence mapping (week-10.md §2.5): the page drives a run one step per
@@ -46,10 +47,21 @@ export function ThesisEvidenceMapping({
   const [changed, setChanged] = useState<ChangedAssumption[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [stopping, setStopping] = useState(false);
   const inFlight = useRef(false);
   const stopRequested = useRef(false);
   const startedAt = useRef<number | null>(null);
+  // False once the page is left, so the loop stops asking for more steps.
+  const mounted = useRef(true);
   const running = phase === "running";
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!running || startedAt.current === null) {
@@ -78,12 +90,14 @@ export function ThesisEvidenceMapping({
 
     // The server's word on which run is open, read when the page rendered.
     let runId = openRun?.runId ?? null;
-    let previousDone: number | null = null;
+    // The progress before each step, to tell what the step did.
+    let previous: Progress | null = openRun;
 
     inFlight.current = true;
     stopRequested.current = false;
     startedAt.current = Date.now();
     setPhase("running");
+    setStopping(false);
     setProgress(openRun);
     setChanged(null);
     setMessage(null);
@@ -107,6 +121,12 @@ export function ThesisEvidenceMapping({
           };
         }
 
+        // The page was left: the step that just ended is saved on the server,
+        // and the run stays open for this button to continue another time.
+        if (!mounted.current) {
+          break;
+        }
+
         const response = result.response;
 
         if (response === null) {
@@ -117,12 +137,13 @@ export function ThesisEvidenceMapping({
         }
 
         runId = response.run_id;
-        setProgress({
+        const current: Progress = {
           runId: response.run_id,
           done: response.done,
           total: response.total,
           failed: response.failed,
-        });
+        };
+        setProgress(current);
 
         if (response.phase === "done") {
           setChanged(response.changed_assumptions ?? []);
@@ -130,15 +151,28 @@ export function ThesisEvidenceMapping({
           break;
         }
 
-        // Every step judges at least one pair or closes the run, so a step
-        // that did neither would make this loop ask forever.
-        if (previousDone !== null && response.done <= previousDone) {
-          setMessage(
-            "The run reported no progress, so the page stopped asking. It stays open; continue it to try again.",
-          );
-          break;
+        if (previous !== null) {
+          const doneInStep = current.done - previous.done;
+
+          // Every step judges at least one pair or closes the run, so a step
+          // that did neither would make this loop ask forever.
+          if (doneInStep <= 0) {
+            setMessage(
+              "The run reported no progress, so the page stopped asking. It stays open; continue it to try again.",
+            );
+            break;
+          }
+
+          // Every pair failing points at the judge or its prompt rather than
+          // at one bad pair, and a failed answer may still have been paid for.
+          if (current.failed - previous.failed === doneInStep) {
+            setMessage(
+              "Every pair in the last step failed, so the page stopped asking. The run stays open; check its trace for the errors before continuing.",
+            );
+            break;
+          }
         }
-        previousDone = response.done;
+        previous = current;
 
         if (stopRequested.current) {
           setMessage(
@@ -148,12 +182,16 @@ export function ThesisEvidenceMapping({
         }
       }
     } finally {
-      setPhase(finalPhase);
-      setConfirmed(false);
       startedAt.current = null;
       inFlight.current = false;
-      // The judgments and the run changed on the server: read them again.
-      router.refresh();
+
+      if (mounted.current) {
+        setPhase(finalPhase);
+        setConfirmed(false);
+        setStopping(false);
+        // The judgments and the run changed on the server: read them again.
+        router.refresh();
+      }
     }
   }
 
@@ -163,7 +201,7 @@ export function ThesisEvidenceMapping({
       ? `Judging · ${pairsLine(progress)}…`
       : "Opening a run…"
     : openRun
-      ? `Continue run #${openRun.runId} · ${openRun.done} of ${openRun.total} judged`
+      ? `Continue run #${openRun.runId} · ${openRun.done} of ${openRun.total} done`
       : `Map evidence · ${capabilities.llm_provider}`;
 
   return (
@@ -234,17 +272,20 @@ export function ThesisEvidenceMapping({
             </span>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-muted">
-            Keep this page open. If you leave or reload it, the run stays open
-            and this button continues it.
+            Keep this page open while it runs. If you leave or reload it, the
+            page stops asking after the step in progress, which still finishes
+            on the server; the run stays open and this button continues it.
           </p>
           <button
             type="button"
             onClick={() => {
               stopRequested.current = true;
+              setStopping(true);
             }}
-            className="mt-3 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas"
+            disabled={stopping}
+            className="mt-3 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas disabled:cursor-wait disabled:opacity-60"
           >
-            Stop after this step
+            {stopping ? "Stopping after this step…" : "Stop after this step"}
           </button>
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { plural } from "@/components/workspace-ui";
 import type {
   EvidenceGap as Gap,
   EvidenceState,
@@ -11,10 +12,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   company: "company",
   semantic: "semantic",
 };
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
 
 // The database stores the time without a zone, so it is shown as stored.
 function formatEnded(value: string | null) {

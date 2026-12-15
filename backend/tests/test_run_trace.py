@@ -390,6 +390,28 @@ def test_the_summary_adds_up_each_task(tmp_path: Path) -> None:
     assert summary["pairs"] == {"judged": 1, "skipped_existing": 1, "failed": 0}
 
 
+def test_a_call_that_failed_before_any_usage_is_not_unpriced(tmp_path: Path) -> None:
+    path = tmp_path / "run-42.jsonl"
+    trace = make_trace(path, latencies=(1.0, 2.0))
+    flash = ReportingProvider(FLASH, {"input_tokens": 1_000, "output_tokens": 100})
+
+    def unreachable() -> None:
+        raise ConnectionError("the provider did not answer")
+
+    trace.llm_call(task="judge", provider=flash, call=lambda: ask(flash))
+    with pytest.raises(ConnectionError):
+        trace.llm_call(task="judge", provider=flash, call=unreachable)
+
+    summary = summarize_trace.summarize(summarize_trace.read_events(path))
+
+    # Counted as a failure, not as a call on a model without a price.
+    assert summary["tasks"]["judge"]["failed"] == 1
+    assert summary["unpriced_calls"] == 0
+    assert summary["est_cost_usd"] == pytest.approx(
+        estimate_cost_usd(FLASH, {"input_tokens": 1_000, "output_tokens": 100})
+    )
+
+
 def test_a_line_that_is_not_json_is_named(tmp_path: Path) -> None:
     path = tmp_path / "run-42.jsonl"
     path.write_text('{"event": "pair", "outcome": "judged"}\n\nnot json\n')

@@ -56,8 +56,8 @@ class DecompositionOutcome:
     thesis: InvestmentThesis
     assumptions: list[ThesisAssumption]
     # Names the model gave that match no node. Those assumptions were saved without
-    # one, so their candidates will be filtered on similarity alone, and the user
-    # is told which (week-10.md §2.2).
+    # one, so their candidates come only from the companies they name and from
+    # semantic similarity, and the user is told which (week-10.md §2.2).
     unmatched_node_names: list[str]
 
 
