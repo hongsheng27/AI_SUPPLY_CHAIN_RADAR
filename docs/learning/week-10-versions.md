@@ -80,19 +80,19 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 
 | 版本 | 內容 | 層 | 讀完會懂 | 狀態 |
 |---|---|---|---|---|
-| 10.21 | 預先登記：使用者挑三條假設、定 D10 門檻與 D3 規則 | 使用者 | 為什麼要先寫下來 | — |
-| 10.22 | ⚠ oracle 腳本＋實跑（Flash 重估：3,156 次，約 $2–5；時間用 10.20 實測換算，太長就重新考慮同步跑） | Offline | 「真值」怎麼建 | — |
-| 10.23 | 比較①：retrieval_v1 recall、通道貢獻、截斷損失 | Offline | 候選漏了什麼、漏在哪個通道 | — |
-| 10.24 | ⚠ 比較②：長 context baseline，跑 3 次算重疊率（先確認 Flash 的 context 上限） | Offline | 全部塞進 context 行不行 | — |
-| 10.25 | judge 人工抽樣（使用者標 40–60 筆）→ precision；判定 D10 | 使用者＋Offline | oracle 的循環性怎麼補 | — |
+| 10.21 | 預先登記：使用者挑三條假設、定 D10 門檻（只報告）、D3 規則與觸發規則的 k | 使用者 | 為什麼要先寫下來 | 完成 2026-12-14；thesis 2（使用者敘事，6 條假設 #5–#10，Flash 拆解一次、原樣確認）；評估假設：直接型 7、多跳型 8、用詞落差型 6；D10 兩條件（只報告）、D3 含「幾乎沒漏 → 兩種都做」、k = 2、長 context N = 3、10.25 抽樣各至多 20 筆；固定設定與 signal 池指紋 (1052, 1385, 192605) 記在 `week-10-registration.md` |
+| 10.22 | ⚠ oracle 腳本＋實跑（Flash：3,156 次，照 10.20 實測約 $0.95、單線約 3.3 小時，所以同時送出多個呼叫；試判要跨假設抽樣） | Offline | 「真值」怎麼建 | 完成 2026-12-14；新 `backend/scripts/build_oracle.py`（照 10.21 登記的設定，不符就拒跑；每個執行緒一個 provider；可接續、失敗重判；只寫 `outputs/eval/` 快照，不寫 ThesisImpact）＋25 個測試（全套 530，突變 22/22）；§2.10 改成 1,052 筆和新跑法。實跑：試判 6 對 $0.0019；全批 3,150 對、16 路同時、約 11 分鐘；合計 3,156 對 0 失敗，p50 3.2 秒、p95 5.0 秒，快取讀取 82%，約 $0.99。support／weaken：假設 7 為 101／7，8 為 140／7，6 為 57／0；有方向的配對共 312 筆，其中 weaken 14 筆（沒有 high）；unclear 每條 442–527 筆 |
+| 10.23 | 比較①：retrieval_v1 recall、通道貢獻、截斷損失 | Offline | 候選漏了什麼、漏在哪個通道 | 完成 2026-12-14；新 `backend/scripts/compare_retrieval_v1.py`（離線用 RetrievalV1Strategy 同一套函式重建候選，測試保證一致；不寫 DB、不呼叫 judge；報告只有 id 和筆數）＋14 個測試（全套 544，突變 18/18）。實跑：Voyage voyage-4-lite 嵌入 1,052 筆約 9 分鐘。retrieval_v1（語意 top 30、上限 80）抓到：假設 7 為 39/108（截斷 14、沒有通道找到 55）、8 為 40/147（截斷 15、沒找到 92）、6 為 22/57（截斷 9、沒找到 26）；weaken 共漏 10/14。語意通道最準卻排最後、最先被截掉；節點與鄰近節點通道會擠掉更好的候選（拿掉後 7 從 39 升到 49、6 從 22 升到 28） |
+| 10.24 | ⚠ 比較②：長 context baseline，跑 3 次算重疊率（先確認 Flash 的 context 上限） | Offline | 全部塞進 context 行不行 | 完成 2026-12-14；526c742 在分支 claude/clever-torvalds-1bd6d3（未合併）。context 上限 1,048,576 tokens，prompt 59,388 tokens；9 次 0 失敗，約 $0.043。D 抓到 #7 70/50/59 of 108、#8 74/81/136 of 147、#6 28/15/42 of 57；平均 Jaccard 0.70、0.45、0.29；weaken 2–3 of 7 |
+| 10.25 | judge 人工抽樣（使用者標 40–60 筆）→ precision；報告 D10 | 使用者＋Offline | oracle 的循環性怎麼補 | — |
 
-### 階段三：agent（D10 門檻成立才做，約 3 天）
+### 階段三：agent（2026-12-14 起一定做，約 3 天）
 
 | 版本 | 內容 | 層 | 讀完會懂 | 狀態 |
 |---|---|---|---|---|
 | 10.26 | provider.complete_turn、中立型別、mock 回合腳本（R1b 已確認 Flash 支援多輪工具呼叫） | Provider | 多輪 tool use 的訊息格式 | — |
 | 10.27 | agent_runtime：迴圈、預算、停止原因 | Service | agent 迴圈的每一個細節 | — |
-| 10.28 | 三個唯讀工具、submit 驗證 | Service | agent 為什麼碰不到寫入 | — |
+| 10.28 | 三個唯讀工具、submit 驗證 | Service | agent 為什麼碰不到寫入 | 完成 2026-12-14；20f0f21 在分支 claude/upbeat-cartwright-48adf5（未合併）。agent_tools.py：三個唯讀工具（search_passages、find_signals、graph_neighbors）加 submit 驗證。提名只收這一趟看過的 signal，丟棄原因分五種並記進帳本；公司或節點名字對不到時回說明，不算錯誤。49 個測試，突變檢查 44/44 |
 | 10.29 | agent prompt、觸發規則、接進第二輪 | AI | agent 在流程裡的位置 | — |
 | 10.30 | ⚠ 重跑指紋、用 oracle 量 agent 增益 | Offline | agent 到底多帶來什麼 | — |
 | 10.31 | 前端：來源通道標示、agent 階段 | UI | — | — |

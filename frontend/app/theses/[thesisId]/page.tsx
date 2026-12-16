@@ -1,83 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { EvidenceGap } from "@/components/evidence-gap";
 import { MappingRunList } from "@/components/mapping-run-list";
+import { ThesisAssumptionList } from "@/components/thesis-assumption-list";
 import { ThesisConfirmPanel } from "@/components/thesis-confirm-panel";
 import { ThesisEvidenceMapping } from "@/components/thesis-evidence-mapping";
-import {
-  formatEnum,
-  TraceableSignalCard,
-} from "@/components/workspace-ui";
+import { ThesisToday, todayChange } from "@/components/thesis-today";
 import {
   fetchProviderCapabilities,
   fetchThesis,
   fetchThesisRuns,
 } from "@/lib/api/workspace";
-import type {
-  ImpactWeight,
-  ThesisDetailResponse,
-  ThesisImpact,
-} from "@/lib/api/workspace-contract";
-
-function evidenceClass(state: string) {
-  if (state === "supported_by_current_evidence")
-    return "semantic-chip--support";
-  if (state === "challenged_by_current_evidence")
-    return "semantic-chip--weaken";
-  if (state === "mixed_evidence") return "semantic-chip--mixed";
-  if (state === "inconclusive_evidence") return "semantic-chip--neutral";
-  return "semantic-chip--missing";
-}
-
-function impactClass(impact: string) {
-  if (impact === "support") return "semantic-chip--support";
-  if (impact === "weaken") return "semantic-chip--weaken";
-  return "semantic-chip--neutral";
-}
-
-const WEIGHTS: ImpactWeight[] = ["high", "medium", "low", "unknown"];
-
-function directionCount(
-  impacts: ThesisImpact[],
-  direction: "support" | "weaken",
-) {
-  const matching = impacts.filter((impact) => impact.impact === direction);
-  const byWeight = WEIGHTS.map((weight) => ({
-    weight,
-    count: matching.filter((impact) => impact.impact_weight === weight).length,
-  }))
-    .filter(({ count }) => count > 0)
-    .map(({ weight, count }) => `${weight} ${count}`);
-  const label = direction === "support" ? "Support" : "Weaken";
-
-  return byWeight.length
-    ? `${label} ${matching.length} (${byWeight.join(" · ")})`
-    : `${label} 0`;
-}
-
-// Beside the state: how many judgments point each way, by weight. A state
-// says which directions are there, not how many (week-10.md §2.1), so one
-// weaken and a hundred supports are both "mixed".
-function DirectionCounts({ impacts }: { impacts: ThesisImpact[] }) {
-  const neither = impacts.filter(
-    (impact) => impact.impact !== "support" && impact.impact !== "weaken",
-  ).length;
-
-  return (
-    <p className="mt-2 max-w-xs text-xs leading-5 text-muted sm:text-right">
-      {directionCount(impacts, "support")} ·{" "}
-      {directionCount(impacts, "weaken")}
-      {neither ? ` · ${neither} neutral or unclear` : ""}
-    </p>
-  );
-}
-
-function supersededNote(count: number) {
-  return count === 1
-    ? "1 judgment belongs to a replaced extraction and is not counted."
-    : `${count} judgments belong to a replaced extraction and are not counted.`;
-}
+import type { ThesisDetailResponse } from "@/lib/api/workspace-contract";
 
 // From the redirect after a decomposition (the API does not store them). Only
 // shown as text, and anyone can edit a URL, so it is capped.
@@ -168,40 +102,105 @@ async function DraftReview({
   );
 }
 
-// The mapping button of a confirmed thesis (week-10.md §2.5). The open run, if
-// there is one, is read here, so a reloaded page continues it rather than
-// asking the API to open a second one.
-async function EvidenceMapping({ thesisId }: { thesisId: number }) {
-  const [capabilities, runs] = await Promise.all([
-    fetchProviderCapabilities(),
-    fetchThesisRuns(thesisId),
-  ]);
-  const open = runs.items.find((run) => run.status === "running");
-
+// A collapsible block below the assumptions: the summary line is all that
+// shows until it is opened.
+function Fold({
+  title,
+  note,
+  open = false,
+  children,
+}: {
+  title: string;
+  note?: string;
+  open?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <ThesisEvidenceMapping
-      thesisId={thesisId}
-      capabilities={capabilities}
-      openRun={
-        open
-          ? {
-              runId: open.id,
-              done: open.totals.judged + open.totals.failed,
-              total: open.totals.planned,
-              failed: open.totals.failed,
-            }
-          : null
-      }
-    />
+    <details
+      open={open}
+      className="group mt-4 rounded-2xl border border-line bg-panel [&>section]:mx-5 [&>section]:mb-5 [&>section]:mt-0 [&>section]:rounded-none [&>section]:border-0 [&>section]:border-t [&>section]:bg-transparent [&>section]:px-0 [&>section]:pb-0 [&>section]:pt-5"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-5 hover:bg-canvas/40 [&::-webkit-details-marker]:hidden">
+        <svg
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted transition-transform group-open:rotate-90"
+        >
+          <path
+            d="M6 3.5 10.5 8 6 12.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className="text-sm font-semibold">{title}</span>
+        {note ? <span className="text-xs text-muted">{note}</span> : null}
+      </summary>
+      {children}
+    </details>
   );
 }
 
-// The run records below the evidence. The same request EvidenceMapping makes:
-// Next memoizes identical GET fetches within one render, so it is sent once.
-async function MappingRuns({ thesisId }: { thesisId: number }) {
-  const runs = await fetchThesisRuns(thesisId);
+// A confirmed thesis (week-10.md §2.5, §2.6), top to bottom: what changed
+// today, one row per assumption, then the map button and the run records,
+// both folded. The open run, if there is one, is read here, so a reloaded page
+// continues it rather than asking the API to open a second one; its fold
+// starts open so the continue button is in sight.
+async function ConfirmedView({ thesis }: { thesis: ThesisDetailResponse }) {
+  const [capabilities, runs] = await Promise.all([
+    fetchProviderCapabilities(),
+    fetchThesisRuns(thesis.id),
+  ]);
+  const now = new Date();
+  const open = runs.items.find((run) => run.status === "running");
+  const change = todayChange(runs.items, thesis.assumptions.length, now);
 
-  return <MappingRunList runs={runs.items} />;
+  return (
+    <>
+      <ThesisToday
+        runs={runs.items}
+        assumptionCount={thesis.assumptions.length}
+        now={now}
+      />
+
+      <ThesisAssumptionList assumptions={thesis.assumptions} change={change} />
+
+      <div className="mt-8">
+        <Fold
+          title="Map evidence"
+          note={
+            open
+              ? `Run #${open.id} is open`
+              : `Judge new candidate signals · ${capabilities.llm_provider}`
+          }
+          open={Boolean(open)}
+        >
+          <ThesisEvidenceMapping
+            thesisId={thesis.id}
+            capabilities={capabilities}
+            openRun={
+              open
+                ? {
+                    runId: open.id,
+                    done: open.totals.judged + open.totals.failed,
+                    total: open.totals.planned,
+                    failed: open.totals.failed,
+                  }
+                : null
+            }
+          />
+        </Fold>
+        <Fold
+          title={`Mapping runs · ${runs.items.length}`}
+          note="How each run went, not what the evidence is"
+        >
+          <MappingRunList runs={runs.items} />
+        </Fold>
+      </div>
+    </>
+  );
 }
 
 export default async function ThesisDetailPage(
@@ -212,13 +211,14 @@ export default async function ThesisDetailPage(
   const thesis = await fetchThesis(Number(thesisId));
   if (!thesis) notFound();
   const { unmatched } = await props.searchParams;
+  const narrative = thesis.raw_narrative ?? thesis.description;
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
       <Link href="/theses" className="eyebrow hover:text-ink">
         ← Back to theses
       </Link>
-      <header className="mt-7 border-b border-line pb-8">
+      <header className="mt-7 border-b border-line pb-6">
         <div className="flex flex-wrap items-center gap-3">
           <span className="semantic-chip semantic-chip--source">
             Workflow · {thesis.status}
@@ -232,131 +232,40 @@ export default async function ThesisDetailPage(
             </Link>
           ) : null}
         </div>
-        <h1 className="mt-5 max-w-5xl text-4xl font-semibold tracking-[-0.045em]">
+        <h1 className="mt-4 max-w-5xl text-3xl font-semibold leading-tight tracking-[-0.04em] sm:text-4xl">
           {thesis.title}
         </h1>
-        {thesis.raw_narrative ? (
-          <div className="mt-5 max-w-4xl">
-            <p className="eyebrow">Your narrative</p>
-            <p className="mt-2 whitespace-pre-line text-sm leading-7 text-muted">
-              {thesis.raw_narrative}
+        {narrative ? (
+          <details className="group mt-4 max-w-4xl">
+            <summary className="cursor-pointer list-none text-xs font-semibold text-source hover:underline [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">
+                {thesis.raw_narrative ? "Show your narrative" : "Show description"}
+              </span>
+              <span className="hidden group-open:inline">Hide</span>
+            </summary>
+            <p className="mt-3 whitespace-pre-line text-sm leading-7 text-muted">
+              {narrative}
             </p>
-          </div>
-        ) : (
-          <p className="mt-4 max-w-4xl text-sm leading-7 text-muted">
-            {thesis.description ?? "No thesis description persisted."}
-          </p>
-        )}
+          </details>
+        ) : null}
+        <p className="mt-4 max-w-4xl text-xs leading-5 text-missing">
+          {thesis.boundary_note}
+        </p>
       </header>
-
-      <div className="mt-6 rounded-2xl border border-missing/25 bg-missing/8 p-4 text-xs leading-6 text-missing">
-        {thesis.boundary_note}
-      </div>
-
-      {thesis.status === "confirmed" ? (
-        <EvidenceMapping thesisId={thesis.id} />
-      ) : null}
 
       {thesis.status === "draft" ? (
         <DraftReview
           thesis={thesis}
           unmatchedNodeNames={readUnmatched(unmatched)}
         />
+      ) : thesis.status === "confirmed" ? (
+        <ConfirmedView thesis={thesis} />
       ) : (
-        <section className="mt-8 space-y-5">
-          {thesis.assumptions.map((assumption, index) => (
-            <article
-              key={assumption.id}
-              className="rounded-3xl border border-line bg-panel p-6 sm:p-8"
-            >
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="eyebrow">
-                    Assumption {index + 1} · Importance {assumption.importance}
-                  </p>
-                  <h2 className="mt-3 max-w-4xl text-xl font-semibold leading-8">
-                    {assumption.description}
-                  </h2>
-                </div>
-                <div className="flex shrink-0 flex-col sm:items-end">
-                  <span
-                    className={`semantic-chip ${evidenceClass(
-                      assumption.evidence_state,
-                    )}`}
-                  >
-                    {formatEnum(assumption.evidence_state)}
-                  </span>
-                  {assumption.impacts.length ? (
-                    <DirectionCounts impacts={assumption.impacts} />
-                  ) : null}
-                </div>
-              </div>
-
-              {assumption.superseded_impact_count ? (
-                <p className="mt-4 text-xs leading-5 text-muted">
-                  {supersededNote(assumption.superseded_impact_count)}
-                </p>
-              ) : null}
-
-              {assumption.evidence_gap ? (
-                <div className="mt-6">
-                  <EvidenceGap
-                    gap={assumption.evidence_gap}
-                    state={assumption.evidence_state}
-                  />
-                </div>
-              ) : null}
-
-              {assumption.impacts.length ? (
-                <div className="mt-7 space-y-5 border-t border-line pt-6">
-                  {assumption.impacts.map((impact) => (
-                    <div key={impact.id}>
-                      <div className="flex flex-wrap gap-2 text-xs">
-                        <span
-                          className={`semantic-chip ${impactClass(impact.impact)}`}
-                        >
-                          {impact.impact}
-                        </span>
-                        <span className="semantic-chip semantic-chip--source">
-                          weight · {impact.impact_weight}
-                        </span>
-                        <span className="semantic-chip semantic-chip--source">
-                          graph · {formatEnum(impact.graph_distance)}
-                        </span>
-                      </div>
-                      {impact.reason ? (
-                        <p className="mt-3 text-sm leading-6">
-                          {impact.reason}
-                        </p>
-                      ) : null}
-                      <div className="mt-4">
-                        <TraceableSignalCard signal={impact.signal} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-6 rounded-2xl border border-dashed border-missing/30 bg-missing/6 p-5">
-                  <p className="text-sm font-semibold text-missing">
-                    Missing evidence
-                  </p>
-                  <p className="mt-2 text-xs leading-5 text-muted">
-                    No current judgment points to this assumption. Missing does
-                    not mean weaken.
-                    {assumption.evidence_gap
-                      ? null
-                      : " No completed mapping run has covered it yet."}
-                  </p>
-                </div>
-              )}
-            </article>
-          ))}
-        </section>
+        <ThesisAssumptionList
+          assumptions={thesis.assumptions}
+          change="no_run"
+        />
       )}
-
-      {thesis.status === "confirmed" ? (
-        <MappingRuns thesisId={thesis.id} />
-      ) : null}
     </div>
   );
 }

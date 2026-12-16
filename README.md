@@ -23,8 +23,9 @@ Week 10's design was settled in a 2026-08-05 review and revised on 2026-12-08
 (v2). The revision adds a run ledger and per-call trace, a measurement stage that
 checks candidate recall against an exhaustive oracle and the judge against a
 human sample, and a bounded evidence-search agent. The agent can only nominate
-candidates, and it is built only if the measurement shows that fixed retrieval
-misses enough evidence, by a threshold set before the measurement runs. All of
+candidates. Since 2026-12-14 it is built whatever the measurement shows; the
+measurement still reports, against a threshold set before it runs, how much
+evidence fixed retrieval misses, so the agent's gain has a reference. All of
 it is recorded, with reasoning, in `docs/learning/week-10.md`; the
 candidate-generation architecture argument is in `docs/future-iterations.md`
 §14. Anyone resuming the project can implement from those two documents without

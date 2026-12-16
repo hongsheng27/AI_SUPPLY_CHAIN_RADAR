@@ -523,13 +523,14 @@ itself.
 ### 7.6 Status Note (2026-12-08): A Bounded Thesis-Side Agent in Week 10
 
 The Week 10 v2 design (`docs/learning/week-10.md` §2.8) builds a small part of
-this section. It sits on the thesis side rather than in Ask, and it is built only
-if a measurement gate, registered before the measurement runs, passes
-(decision D10):
+this section. It sits on the thesis side rather than in Ask. It was first made
+conditional on a measurement gate registered before the measurement runs
+(decision D10); since 2026-12-14 it is built regardless, and D10 only reports
+how much fixed retrieval misses:
 
 ```text
 scope       runs only where fixed retrieval is weakest: assumptions with no
-            evidence, or with evidence in one direction only
+            evidence, or with evidence almost entirely in one direction
 authority   nominates signal ids only; a deterministic pairwise judge is the only
             writer, and the judge never sees the agent's reasons
 tools       three read-only tools plus a submit tool, each wrapping a tested

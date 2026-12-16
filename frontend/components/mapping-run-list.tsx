@@ -1,5 +1,6 @@
 import { plural } from "@/components/workspace-ui";
 import type { MappingRunSummary } from "@/lib/api/workspace-contract";
+import { formatStoredLocal } from "@/lib/stored-time";
 
 // The colours the source page gives its extraction runs.
 function statusClass(status: string) {
@@ -15,11 +16,6 @@ function statusClass(status: string) {
   }
 }
 
-// The database stores the time without a zone, so it is shown as stored.
-function formatStored(value: string | null) {
-  return value ? value.slice(0, 16).replace("T", " ") : "not recorded";
-}
-
 function strategyLabel(name: string, params: Record<string, number>) {
   const parts = Object.entries(params).map(
     ([key, value]) => `${key.replaceAll("_", " ")} ${value}`,
@@ -33,7 +29,7 @@ function outcome(run: MappingRunSummary) {
   const { planned, judged, failed } = run.totals;
 
   if (run.status === "running") {
-    return `Open: ${judged + failed} of ${planned} pairs done. The map button above continues it.`;
+    return `Open: ${judged + failed} of ${planned} pairs done. “Map evidence” above continues it.`;
   }
   if (run.status !== "success") return null;
 
@@ -65,7 +61,7 @@ function RunRecord({ run }: { run: MappingRunSummary }) {
   const summary = outcome(run);
 
   return (
-    <article className="rounded-3xl border border-line bg-panel p-6">
+    <article className="rounded-2xl border border-line bg-canvas/40 p-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -92,13 +88,13 @@ function RunRecord({ run }: { run: MappingRunSummary }) {
         <div className="font-mono text-xs leading-5 sm:text-right">
           <p>
             <span className="text-muted">Started </span>
-            {formatStored(run.started_at)}
+            {formatStoredLocal(run.started_at)}
           </p>
           <p>
             <span className="text-muted">Ended </span>
             {run.status === "running"
               ? "still open"
-              : formatStored(run.ended_at)}
+              : formatStoredLocal(run.ended_at)}
           </p>
         </div>
       </header>
@@ -130,31 +126,29 @@ function RunRecord({ run }: { run: MappingRunSummary }) {
 }
 
 // Every mapping run of a thesis, newest first (week-10.md §2.6 "run 紀錄"):
-// how each run went, not what the evidence is.
+// how each run went, not what the evidence is. The thesis page puts it in a
+// fold titled with the count, so it carries no heading of its own.
 export function MappingRunList({ runs }: { runs: MappingRunSummary[] }) {
   return (
-    <section className="mt-10 border-t border-line pt-8">
-      <p className="eyebrow">Mapping runs · {runs.length}</p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
-        Run records
-      </h2>
-      <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
+    <div className="mx-5 mb-5 border-t border-line pt-5">
+      <p className="max-w-3xl text-sm leading-6 text-muted">
         Each run judges only the pairs no earlier run judged. Its judgments stay
         after it ends: the evidence above counts every current one, whichever
         run made it.
       </p>
 
       {runs.length ? (
-        <div className="mt-5 space-y-4">
+        <div className="mt-4 space-y-3">
           {runs.map((run) => (
             <RunRecord key={run.id} run={run} />
           ))}
         </div>
       ) : (
-        <div className="mt-5 rounded-2xl border border-dashed border-line p-5 text-sm leading-6 text-muted">
-          No mapping run yet. The map button above opens the first one.
+        <div className="mt-4 rounded-2xl border border-dashed border-line p-5 text-sm leading-6 text-muted">
+          No mapping run yet. &ldquo;Map evidence&rdquo; above opens the first
+          one.
         </div>
       )}
-    </section>
+    </div>
   );
 }
