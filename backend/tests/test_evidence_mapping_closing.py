@@ -324,6 +324,7 @@ def test_the_route_answers_done_with_what_changed(
                 "after": MIXED,
             },
         ],
+        "agent": None,
     }
     assert [run.status for run in runs(db)] == ["success"]
 

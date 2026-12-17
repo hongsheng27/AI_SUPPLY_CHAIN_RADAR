@@ -419,6 +419,7 @@ def test_the_route_opens_a_run_and_commits_it(
         "total": 7,
         "failed": 0,
         "changed_assumptions": None,
+        "agent": None,
     }
     assert run.run_metadata["strategies"] == {
         "retrieval_v1": {"semantic_top_k": 30, "cap": 80}

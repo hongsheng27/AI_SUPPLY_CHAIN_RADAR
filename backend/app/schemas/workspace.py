@@ -319,6 +319,10 @@ class ThesisImpactRead(BaseModel):
     reason: str | None = None
     confidence_level: ConfidenceLevel | None = None
     signal: TraceableSignalRead
+    # The strategy that proposed this pair, read back from the runs' ledgers
+    # (week-10.md §2.6): agent_v1 when an agent nominated it. None when no
+    # run's plan lists it, as for a pair mapped before runs existed.
+    found_by: str | None = None
 
 
 class ThesisAssumptionRead(BaseModel):

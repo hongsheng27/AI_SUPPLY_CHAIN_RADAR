@@ -6,12 +6,14 @@ import type {
 } from "@/lib/api/workspace-contract";
 import { formatStoredLocal } from "@/lib/stored-time";
 
-// The channel names candidate_generation.py records.
+// The channel names candidate_generation.py records, and agent_stage.py's
+// one channel: the agent's accepted nominations.
 const CHANNEL_LABELS: Record<string, string> = {
   node: "node",
   node_1hop: "one hop from the node",
   company: "company",
   semantic: "semantic",
+  agent: "the agent",
 };
 
 function ScanLines({ scan }: { scan: StrategyScan }) {

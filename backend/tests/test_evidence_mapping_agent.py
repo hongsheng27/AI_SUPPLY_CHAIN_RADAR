@@ -267,6 +267,7 @@ def test_round_two_runs_an_agent_and_judges_what_it_found(
         "total": 3,
         "failed": 0,
         "changed_assumptions": None,
+        "agent": {"planned": True, "ran": 0, "queued": 1},
     }
     # The agent wrote nothing; its two nominations are now owed.
     assert impacts_after_agent == impacts_before_agent

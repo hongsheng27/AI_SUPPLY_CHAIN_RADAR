@@ -6,11 +6,14 @@ inconclusive assumption can say how it was looked for: which strategy, how
 many candidates from which channel, how many were judged or failed.
 """
 
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models import PipelineRun
 from backend.app.schemas.evidence_mapping import (
+    AgentProgress,
     EvidenceGap,
     MappingRunListResponse,
     MappingRunSummary,
@@ -32,6 +35,11 @@ GAP_STATES = frozenset(
         AssumptionEvidenceState.INCONCLUSIVE,
     }
 )
+
+# agent_stage.AGENT_STRATEGY, the name of an agent's plan in a ledger.
+# agent_stage imports this module, so the name cannot be imported from it;
+# a test holds the two equal.
+AGENT_PLAN = "agent_v1"
 
 
 def thesis_mapping_runs(db: Session, thesis_id: int) -> list[PipelineRun]:
@@ -137,3 +145,45 @@ def evidence_gaps(
         for assumption_id in assumption_ids
         if str(assumption_id) in plans
     }
+
+
+def pair_channels(db: Session, thesis_id: int) -> dict[tuple[int, int], str]:
+    """Which strategy proposed each (assumption, signal) pair, read back from
+    every run's ledger (§2.6 階段三: 從帳本反查，不改 ThesisImpact).
+
+    An agent's plan wins: an agent may nominate only pairs not judged yet, so
+    a pair it nominated was judged because it did. Otherwise the pair goes to
+    the first-round strategy of the oldest run that planned it, even when it
+    was judged before that run and the run skipped it. Runs of every status
+    count, since a run cut short may still have judged some pairs. The
+    candidates a cap cut were never planned, so they are not read.
+    """
+
+    found: dict[tuple[int, int], str] = {}
+
+    for run in reversed(thesis_mapping_runs(db, thesis_id)):
+        for assumption_key, plans in run.run_metadata["assumptions"].items():
+            for strategy, plan in plans.items():
+                for signal_id in plan["candidate_ids"]:
+                    pair = (int(assumption_key), signal_id)
+                    if strategy == AGENT_PLAN or pair not in found:
+                        found[pair] = strategy
+
+    return found
+
+
+def agent_progress(ledger: dict[str, Any]) -> AgentProgress | None:
+    """Round two's progress in a run's ledger; None when the run has no agent
+    phase. The queue stays unset until round one is judged (plan_agents);
+    ran counts the agent plans written so far."""
+
+    agent = ledger.get("agent")
+    if agent is None:
+        return None
+
+    queue = agent["queue"]
+    return AgentProgress(
+        planned=queue is not None,
+        ran=sum(AGENT_PLAN in plans for plans in ledger["assumptions"].values()),
+        queued=len(queue or []),
+    )

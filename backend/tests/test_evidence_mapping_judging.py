@@ -664,6 +664,7 @@ def test_the_route_judges_one_step_at_a_time(
         "total": 7,
         "failed": 0,
         "changed_assumptions": None,
+        "agent": None,
     }
     assert judge.calls == 2
 
