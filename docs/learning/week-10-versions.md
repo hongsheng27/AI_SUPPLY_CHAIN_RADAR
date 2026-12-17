@@ -93,6 +93,6 @@ R9 是 R 階段留下的收尾，排在 10.19 和 10.20 之間：10.02–10.19 �
 | 10.26 | provider.complete_turn、中立型別、mock 回合腳本（R1b 已確認 Flash 支援多輪工具呼叫） | Provider | 多輪 tool use 的訊息格式 | — |
 | 10.27 | agent_runtime：迴圈、預算、停止原因 | Service | agent 迴圈的每一個細節 | — |
 | 10.28 | 三個唯讀工具、submit 驗證 | Service | agent 為什麼碰不到寫入 | 完成 2026-12-14；20f0f21 在分支 claude/upbeat-cartwright-48adf5（未合併）。agent_tools.py：三個唯讀工具（search_passages、find_signals、graph_neighbors）加 submit 驗證。提名只收這一趟看過的 signal，丟棄原因分五種並記進帳本；公司或節點名字對不到時回說明，不算錯誤。49 個測試，突變檢查 44/44 |
-| 10.29 | agent prompt、觸發規則、接進第二輪 | AI | agent 在流程裡的位置 | — |
+| 10.29 | agent prompt、觸發規則、接進第二輪 | AI | agent 在流程裡的位置 | 完成 2026-12-14；12c1b30 在分支 claude/upbeat-cartwright-48adf5（未合併）。agent prompt（system 加第一則訊息，登記成一個 PromptVersion；`ai_radar_en` 還沒登記）、觸發表（D12，k = 2；兩種模式都開，D3 還沒定）、分步 API 的 agent 階段：先判完欠的配對，再一步跑一個 agent，通過驗證的提名當成 agent_v1 計畫交給同一個 judge。§2.5 的重跑條件已做（signal 和 chunk 指紋）。`THESIS_AGENT` 預設關。含 10.28 審查的三項修正。全套 684，突變 63/63 |
 | 10.30 | ⚠ 重跑指紋、用 oracle 量 agent 增益 | Offline | agent 到底多帶來什麼 | — |
 | 10.31 | 前端：來源通道標示、agent 階段 | UI | — | — |
