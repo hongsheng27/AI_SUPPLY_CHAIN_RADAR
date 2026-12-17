@@ -49,7 +49,10 @@ from backend.app.services.evidence_mapping_service import (
     changed_assumptions,
     open_mapping_run,
 )
-from backend.app.services.mapping_run_read_service import list_mapping_runs
+from backend.app.services.mapping_run_read_service import (
+    agent_progress,
+    list_mapping_runs,
+)
 from backend.app.services.thesis_decomposition_service import (
     DecompositionOutputError,
     DecompositionRefusedError,
@@ -298,6 +301,7 @@ def post_map_evidence(
                 changed_assumptions=(
                     changed_assumptions(db, step.run) if step.phase == "done" else None
                 ),
+                agent=agent_progress(step.run.run_metadata),
             )
 
         strategy = RetrievalV1Strategy(
@@ -327,6 +331,7 @@ def post_map_evidence(
             done=0,
             total=opened.total_pairs,
             failed=0,
+            agent=agent_progress(opened.run.run_metadata),
         )
 
 

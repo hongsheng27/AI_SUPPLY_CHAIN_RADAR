@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { mapEvidenceStepAction } from "@/app/theses/[thesisId]/actions";
-import { formatEnum } from "@/components/workspace-ui";
+import { formatEnum, plural } from "@/components/workspace-ui";
 import type {
+  AgentProgress,
   ChangedAssumption,
+  MapEvidencePhase,
   MapEvidenceStepResult,
   ProviderCapabilities,
 } from "@/lib/api/workspace-contract";
@@ -14,6 +16,9 @@ import type {
 type Progress = { runId: number; done: number; total: number; failed: number };
 
 type MappingPhase = "idle" | "running" | "done" | "stopped";
+
+// What the last answer said comes next, and where round two stands.
+type Round = { phase: MapEvidencePhase; agent: AgentProgress | null };
 
 function formatElapsedTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -24,6 +29,24 @@ function formatElapsedTime(totalSeconds: number) {
 // Done counts failed pairs too: a pair is done once the run has tried it.
 function pairsLine({ done, total, failed }: Progress) {
   return `${done} of ${total} pairs done, ${failed} failed`;
+}
+
+// The round the step in flight works on (week-10.md §2.6 階段三). Round one
+// judges the planned candidates. Round two runs one queued agent per step,
+// then judges what that agent nominated before the next one runs. A run
+// without the agent phase has one round, so there is nothing to tell apart.
+function stageLine({ phase, agent }: Round) {
+  if (agent === null || phase === "done") {
+    return null;
+  }
+  if (!agent.planned) {
+    return "Round one · judging the planned candidates";
+  }
+
+  const agents = agent.ran + agent.queued;
+  return phase === "agent"
+    ? `Round two · agent ${agent.ran + 1} of ${agents} is searching`
+    : `Round two · judging what agent ${agent.ran} of ${agents} nominated`;
 }
 
 // Batch evidence mapping (week-10.md §2.5): the page drives a run one step per
@@ -44,6 +67,7 @@ export function ThesisEvidenceMapping({
   const [phase, setPhase] = useState<MappingPhase>("idle");
   const [confirmed, setConfirmed] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [round, setRound] = useState<Round | null>(null);
   const [changed, setChanged] = useState<ChangedAssumption[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -99,6 +123,7 @@ export function ThesisEvidenceMapping({
     setPhase("running");
     setStopping(false);
     setProgress(openRun);
+    setRound(null);
     setChanged(null);
     setMessage(null);
     setElapsedSeconds(0);
@@ -144,6 +169,7 @@ export function ThesisEvidenceMapping({
           failed: response.failed,
         };
         setProgress(current);
+        setRound({ phase: response.phase, agent: response.agent });
 
         if (response.phase === "done") {
           setChanged(response.changed_assumptions ?? []);
@@ -207,9 +233,15 @@ export function ThesisEvidenceMapping({
   }
 
   const shown = running ? progress : (progress ?? openRun);
+  const stage = round ? stageLine(round) : null;
+  // Round two's result, once the run is done: only a run with the agent phase
+  // has one.
+  const roundTwo = round?.agent?.planned ? round.agent : null;
   const buttonLabel = running
     ? progress
-      ? `Judging · ${pairsLine(progress)}…`
+      ? round?.phase === "agent"
+        ? `Agent searching · ${pairsLine(progress)}…`
+        : `Judging · ${pairsLine(progress)}…`
       : "Opening a run…"
     : openRun
       ? `Continue run #${openRun.runId} · ${openRun.done} of ${openRun.total} done`
@@ -282,6 +314,11 @@ export function ThesisEvidenceMapping({
               {formatElapsedTime(elapsedSeconds)} elapsed
             </span>
           </div>
+          {stage ? (
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.08em] text-source">
+              {stage}
+            </p>
+          ) : null}
           <p className="mt-2 text-[11px] leading-4 text-muted">
             Keep this page open while it runs. If you leave or reload it, the
             page stops asking after the step in progress, which still finishes
@@ -351,6 +388,13 @@ export function ThesisEvidenceMapping({
               No assumption changed its evidence state in this run.
             </p>
           )}
+          {roundTwo ? (
+            <p className="mt-2">
+              {roundTwo.ran
+                ? `Round two: ${plural(roundTwo.ran, "agent")} looked for what round one missed. Any judgment an agent brought in is marked “found by agent”.`
+                : "Round two: no assumption called for an agent."}
+            </p>
+          ) : null}
           {progress.failed > 0 ? (
             <p className="mt-2 text-muted">
               Failed pairs are not tried again in this run; the next run plans

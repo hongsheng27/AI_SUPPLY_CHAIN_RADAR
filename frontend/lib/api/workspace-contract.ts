@@ -340,6 +340,9 @@ export type ThesisImpact = {
   reason: string | null;
   confidence_level: ConfidenceLevel | null;
   signal: TraceableSignal;
+  // The strategy that proposed the pair, read back from the runs' ledgers:
+  // "agent_v1" when an agent nominated it. Null when no run's plan lists it.
+  found_by: string | null;
 };
 
 // What one strategy looked at for one assumption in a mapping run.
@@ -458,6 +461,14 @@ export type ChangedAssumption = {
   after: EvidenceState;
 };
 
+// Round two of a run with the agent phase: planned once round one is judged;
+// ran counts the agents that have run, queued the ones still to run.
+export type AgentProgress = {
+  planned: boolean;
+  ran: number;
+  queued: number;
+};
+
 export type MapEvidenceResponse = {
   run_id: number;
   phase: MapEvidencePhase;
@@ -467,6 +478,8 @@ export type MapEvidenceResponse = {
   failed: number;
   // Null until the run closes; empty when nothing changed.
   changed_assumptions: ChangedAssumption[] | null;
+  // Null when the run has no agent phase.
+  agent: AgentProgress | null;
 };
 
 export type MappingRunStatus =

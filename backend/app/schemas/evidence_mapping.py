@@ -35,6 +35,16 @@ class ChangedAssumption(BaseModel):
     after: AssumptionEvidenceState
 
 
+class AgentProgress(BaseModel):
+    """Where round two of a run with the agent phase stands (§2.6 階段三)."""
+
+    # False until round one is judged and the agents are planned.
+    planned: bool
+    # Agents that have run in this run, and agents still queued.
+    ran: int
+    queued: int
+
+
 class MapEvidenceResponse(BaseModel):
     run_id: int
     # What the next call will do; "done" once the run is closed.
@@ -45,6 +55,8 @@ class MapEvidenceResponse(BaseModel):
     failed: int
     # Assumptions whose state the run changed, once it is closed; empty if none.
     changed_assumptions: list[ChangedAssumption] | None = None
+    # None when the run has no agent phase (THESIS_AGENT was off when it opened).
+    agent: AgentProgress | None = None
 
 
 # --- reading runs back (week-10.md §2.6, §2.7 item 3) -----------------------------

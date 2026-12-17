@@ -267,6 +267,7 @@ def test_round_two_runs_an_agent_and_judges_what_it_found(
         "total": 3,
         "failed": 0,
         "changed_assumptions": None,
+        "agent": {"planned": True, "ran": 0, "queued": 1},
     }
     # The agent wrote nothing; its two nominations are now owed.
     assert impacts_after_agent == impacts_before_agent
@@ -511,8 +512,8 @@ def record_budget(db: Session, run_id: int, **params: int) -> None:
 @pytest.mark.parametrize(
     ("params", "stop_reason", "tool_errors"),
     [
-        # The script needs three turns, so it runs out before it submits.
-        ({"max_turns": 2}, "budget_exhausted", 0),
+        # One turn: the script searches in it, and no turn is left to submit.
+        ({"max_turns": 1}, "budget_exhausted", 0),
         # Two nominations over a cap of one: the submit is refused, and the
         # script has no turn left to try again.
         ({"max_nominations": 1}, "provider_error", 1),

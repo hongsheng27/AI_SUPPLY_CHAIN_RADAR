@@ -20,7 +20,11 @@ from backend.app.schemas.workspace import (
     ThesisListResponse,
     TraceableSignalRead,
 )
-from backend.app.services.mapping_run_read_service import GAP_STATES, evidence_gaps
+from backend.app.services.mapping_run_read_service import (
+    GAP_STATES,
+    evidence_gaps,
+    pair_channels,
+)
 from backend.app.services.thesis_service import (
     counts_toward_evidence_state,
     current_impacts_by_assumption,
@@ -67,6 +71,7 @@ def _impact_read(
     source: SourceDocument,
     company_name: str | None,
     node_name: str | None,
+    found_by: str | None = None,
 ) -> ThesisImpactRead:
     return ThesisImpactRead(
         id=impact.id,
@@ -96,6 +101,7 @@ def _impact_read(
             time_horizon=signal.time_horizon,
             evidence_text=signal.evidence_text,
         ),
+        found_by=found_by,
     )
 
 
@@ -155,6 +161,7 @@ def get_thesis_detail(
     read_impacts_by_assumption: dict[int, list[ThesisImpactRead]] = defaultdict(list)
     superseded_counts: Counter[int] = Counter()
     unassigned_impacts = []
+    channels = pair_channels(db, thesis_id)
     for impact, signal, source, company_name, node_name, counted in impact_rows:
         if impact.assumption_id is not None and not counted:
             # Kept, not counted, not listed: its signal was replaced by a later
@@ -168,6 +175,7 @@ def get_thesis_detail(
             source,
             company_name,
             node_name,
+            found_by=channels.get((impact.assumption_id, impact.signal_id)),
         )
         if impact.assumption_id is None:
             unassigned_impacts.append(impact_read)

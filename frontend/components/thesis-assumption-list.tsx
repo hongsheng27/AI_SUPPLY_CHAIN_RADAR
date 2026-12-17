@@ -143,6 +143,13 @@ function TodayTag({ change }: { change: TodayChange }) {
   return null;
 }
 
+// The strategy that proposed a pair (found_by, read from the runs' ledgers).
+const AGENT_STRATEGY = "agent_v1";
+const FOUND_BY_LABEL: Record<string, string> = {
+  retrieval_v1: "retrieval",
+  [AGENT_STRATEGY]: "agent",
+};
+
 function ImpactItem({ impact }: { impact: ThesisImpact }) {
   return (
     <li className="rounded-xl border border-line bg-canvas/40 p-4">
@@ -153,6 +160,17 @@ function ImpactItem({ impact }: { impact: ThesisImpact }) {
         <span>graph · {formatEnum(impact.graph_distance)}</span>
         {impact.confidence_level ? (
           <span>confidence · {impact.confidence_level}</span>
+        ) : null}
+        {impact.found_by ? (
+          <span
+            className={
+              impact.found_by === AGENT_STRATEGY
+                ? "font-semibold text-source"
+                : undefined
+            }
+          >
+            found by · {FOUND_BY_LABEL[impact.found_by] ?? impact.found_by}
+          </span>
         ) : null}
       </div>
       {impact.reason ? (
@@ -200,6 +218,10 @@ function ImpactGroup({
 
   const shown = impacts.slice(0, preview);
   const rest = impacts.slice(preview);
+  // Counted here as well, since a pair the agent found may sit behind the toggle.
+  const byAgent = impacts.filter(
+    (impact) => impact.found_by === AGENT_STRATEGY,
+  ).length;
 
   return (
     <div>
@@ -208,6 +230,11 @@ function ImpactGroup({
         <span className="ml-2 font-normal normal-case tracking-normal text-muted">
           {weightBreakdown(impacts)}
         </span>
+        {byAgent ? (
+          <span className="ml-2 font-normal normal-case tracking-normal text-source">
+            · {byAgent} found by the agent
+          </span>
+        ) : null}
       </p>
       {shown.length ? (
         <ul className="mt-3 space-y-2">

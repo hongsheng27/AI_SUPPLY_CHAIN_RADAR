@@ -29,6 +29,12 @@ from backend.app.ai.providers.turns import (
 from backend.app.services.run_trace import USAGE_KEYS, RunTrace, describe_error
 
 SUBMIT_TOOL = "submit_candidates"
+# The usage keys that count as reading: every input token, cached or not.
+INPUT_KEYS = (
+    "input_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
 AGENT_MODES = ("fill_gap", "seek_counter")
 
 T = TypeVar("T")
@@ -103,7 +109,9 @@ class AgentTools(Protocol):
 @dataclass(frozen=True)
 class AgentOutcome:
     """How a run ended. submission is set only when it submitted, exhausted
-    only when a budget ran out, error only when the provider failed."""
+    only when a budget ran out, error only when the provider failed. closing
+    names the budget that made the run's last turn a closing turn, if one
+    did."""
 
     stop_reason: str
     turns: int
@@ -113,6 +121,16 @@ class AgentOutcome:
     exhausted: str | None = None
     submission: Submission | None = None
     error: str | None = None
+    closing: str | None = None
+
+
+# What the model is told when a turn's read-only calls do not fit the budget,
+# and when its next turn is the closing turn.
+NOT_RUN = "Not run: the tool-call budget is used up."
+CLOSING_NOTE = (
+    "\n\nYour next turn is your last: only submit_candidates is offered. "
+    "Submit what you have now, or submit outcome nothing_found."
+)
 
 
 class BudgetMeter:
@@ -126,6 +144,8 @@ class BudgetMeter:
         self.tool_calls = 0
         self.tool_errors = 0
         self.usage = dict.fromkeys(USAGE_KEYS, 0)
+        # What each turn read, cached input included, in order.
+        self.reads: list[int] = []
 
     @property
     def input_tokens(self) -> int:
@@ -137,25 +157,59 @@ class BudgetMeter:
         never reach the limit.
         """
 
-        return (
-            self.usage["input_tokens"]
-            + self.usage["cache_creation_input_tokens"]
-            + self.usage["cache_read_input_tokens"]
-        )
+        return sum(self.usage[key] for key in INPUT_KEYS)
 
     def charge(self, usage: dict[str, int] | None) -> None:
         for key in USAGE_KEYS:
             self.usage[key] += (usage or {}).get(key) or 0
+        self.reads.append(
+            sum((usage or {}).get(key) or 0 for key in INPUT_KEYS),
+        )
 
     def exhausted(self) -> str | None:
-        """The limit that rules out another turn, or None if there is none."""
+        """The limit that rules out another turn, or None if there is none.
+
+        The input budget is not one of them: it only ever brings on the
+        closing turn (see closing), which runs even when a turn read more
+        than planned and the run is past it. One turn over the limit costs
+        less than losing what the run found.
+        """
 
         if self.turns >= self.budget.max_turns:
             return "max_turns"
-        if self.input_tokens >= self.budget.max_input_tokens:
-            return "max_input_tokens"
         if self.clock() - self.started >= self.budget.wall_clock_seconds:
             return "wall_clock"
+        return None
+
+    def next_read(self) -> int:
+        """What the next turn will likely read: the last turn's read, plus
+        what the conversation grew by between the last two turns."""
+
+        if not self.reads:
+            return 0
+        last = self.reads[-1]
+        growth = last - self.reads[-2] if len(self.reads) > 1 else 0
+        return last + max(growth, 0)
+
+    def closing(self, *, overflow: bool) -> str | None:
+        """The budget that makes the next turn the closing turn, or None.
+
+        The next turn closes the run when max_turns allows no turn after it;
+        when no read-only call is left, or overflow says the turn just taken
+        asked for more than were left; or when the input read so far plus two
+        more turns of the likely size reach max_input_tokens, which leaves
+        room for one ordinary turn and the closing one. The wall clock gets
+        no closing turn: a run that slow stops where it is.
+        """
+
+        if self.turns >= self.budget.max_turns:
+            return None  # no turn is left to close with
+        if self.turns + 1 >= self.budget.max_turns:
+            return "max_turns"
+        if overflow or self.tool_calls >= self.budget.max_tool_calls:
+            return "max_tool_calls"
+        if self.input_tokens + 2 * self.next_read() >= self.budget.max_input_tokens:
+            return "max_input_tokens"
         return None
 
 
@@ -194,8 +248,13 @@ def run_agent(
     is_error. The run also stops when the model ends a turn without a tool
     call, when errors pass the budget, or when the provider fails.
 
-    A budget that runs out ends the run with no submission at all, not a
-    partial one: the caller keeps what the fixed retrieval found (§2.8).
+    Before a budget runs out, the run gets a closing turn (BudgetMeter.closing):
+    the last tool results say so, and that turn offers submit_candidates
+    alone, so what the agent found is handed in rather than lost. Calls that
+    do not fit the tool-call budget are not run; each is answered NOT_RUN.
+    A closing turn that does not submit, or a budget that runs out with no
+    closing turn (the wall clock), ends the run with no submission at all,
+    not a partial one: the caller keeps what the fixed retrieval found (§2.8).
 
     A ConversationError is raised, not turned into a stop reason: it means
     this loop built a conversation the API would refuse, which is a bug here
@@ -208,8 +267,11 @@ def run_agent(
     if SUBMIT_TOOL not in offered:
         raise ValueError(f"The agent's tools must include {SUBMIT_TOOL}.")
 
+    submit_only = [spec for spec in specs if spec["name"] == SUBMIT_TOOL]
     meter = BudgetMeter(budget, clock)
     conversation: list[Message] = [UserMessage(task.opening)]
+    # The budget that made the coming turn the closing turn, once one has.
+    closing: str | None = None
 
     def stop(
         stop_reason: str,
@@ -227,6 +289,7 @@ def run_agent(
             exhausted=exhausted,
             submission=submission,
             error=error,
+            closing=closing,
         )
         trace.agent_stop(
             assumption_id=task.assumption_id,
@@ -269,7 +332,7 @@ def run_agent(
                     provider.complete_turn,
                     system=task.system,
                     conversation=conversation,
-                    tools=specs,
+                    tools=submit_only if closing else specs,
                 ),
                 parent_span_id=parent_span_id,
                 prompt_version_id=task.prompt_version_id,
@@ -309,13 +372,22 @@ def run_agent(
             results[call.id] = ToolResult(call.id, error, is_error=True)
             meter.tool_errors += 1
 
+        # Nothing comes after a closing turn, whatever it did instead.
+        if closing:
+            return stop("budget_exhausted", exhausted=closing)
+
         others = [call for call in turn.tool_calls if call.name != SUBMIT_TOOL]
 
-        # Checked before any of them runs, so the limit is never passed.
-        if meter.tool_calls + len(others) > budget.max_tool_calls:
-            return stop("budget_exhausted", exhausted="max_tool_calls")
+        # Checked before any of them runs, so the limit is never passed: a turn
+        # that asks for more than is left runs none of them.
+        overflow = meter.tool_calls + len(others) > budget.max_tool_calls
 
         for call in others:
+            if overflow:
+                results[call.id] = ToolResult(call.id, NOT_RUN, is_error=True)
+                record_tool(call, NOT_RUN, 0.0, NOT_RUN)
+                continue
+
             meter.tool_calls += 1
 
             if call.name not in offered:
@@ -338,5 +410,20 @@ def run_agent(
         if meter.tool_errors > budget.max_tool_errors:
             return stop("tool_errors")
 
-        # Every result of the turn in one message, in the order of the calls.
-        conversation.append(ToolResults([results[call.id] for call in turn.tool_calls]))
+        # Every result of the turn in one message, in the order of the calls;
+        # the last one says so when the coming turn is the closing turn.
+        answered = [results[call.id] for call in turn.tool_calls]
+        closing = meter.closing(overflow=overflow)
+        if closing:
+            last = answered[-1]
+            answered[-1] = ToolResult(
+                last.call_id, last.content + CLOSING_NOTE, last.is_error
+            )
+            trace.record(
+                "agent_closing",
+                parent_span_id=parent_span_id,
+                assumption_id=task.assumption_id,
+                budget=closing,
+                after_turn=meter.turns,
+            )
+        conversation.append(ToolResults(answered))
