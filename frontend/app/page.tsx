@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { TraceableSignalCard } from "@/components/workspace-ui";
+import { ThesisOverview } from "@/components/thesis-overview";
 import { fetchDashboard } from "@/lib/api/workspace";
 
 const workspaces = [
@@ -31,7 +31,7 @@ export default async function Home() {
         <div className="absolute -right-20 -top-32 size-[420px] rounded-full border border-white/10" />
         <div className="relative max-w-3xl">
           <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-            Week 08 · Connected
+            Week 10 · Thesis evidence
           </span>
           <h1 className="mt-7 text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-5xl lg:text-6xl">
             Evidence, connected end to end.
@@ -69,6 +69,8 @@ export default async function Home() {
 
       <section className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
         <div className="space-y-6">
+          <ThesisOverview />
+
           <div className="rounded-3xl border border-line bg-panel p-6">
             <div className="flex items-end justify-between gap-4 border-b border-line pb-5">
               <div>
@@ -96,24 +98,6 @@ export default async function Home() {
                   <span className="text-muted">→</span>
                 </Link>
               ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="eyebrow">Monitored signal type</p>
-            <h2 className="mt-2 text-2xl font-semibold">
-              Capacity constraints
-            </h2>
-            <div className="mt-5 grid gap-4">
-              {dashboard.capacity_constraint_signals.length ? (
-                dashboard.capacity_constraint_signals.map((signal) => (
-                  <TraceableSignalCard key={signal.id} signal={signal} />
-                ))
-              ) : (
-                <div className="rounded-2xl border border-dashed border-line p-6 text-sm text-muted">
-                  No persisted capacity-constraint signals.
-                </div>
-              )}
             </div>
           </div>
         </div>

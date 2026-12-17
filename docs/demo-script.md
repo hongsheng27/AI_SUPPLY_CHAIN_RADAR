@@ -42,7 +42,9 @@ Say:
 > signals, SQL graph context, cited answers, evaluation, and per-assumption
 > evidence. It deliberately does not make an overall investment verdict.
 
-Point to the real row counts and evidence-gap count.
+Point to the tracked-theses block: one square per assumption, coloured by its
+evidence state, and what each thesis's latest mapping run changed. Then the row
+counts and the evidence-gap count.
 
 ## 0:30–1:10 — Source truth and extraction boundary
 

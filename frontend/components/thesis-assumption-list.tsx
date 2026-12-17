@@ -15,7 +15,7 @@ import type {
 } from "@/lib/api/workspace-contract";
 
 // Short names for the row; the full state name is the chip's tooltip.
-const STATE_LABEL: Record<EvidenceState, string> = {
+export const STATE_LABEL: Record<EvidenceState, string> = {
   supported_by_current_evidence: "Supported",
   challenged_by_current_evidence: "Challenged",
   mixed_evidence: "Mixed",
@@ -23,7 +23,7 @@ const STATE_LABEL: Record<EvidenceState, string> = {
   missing_evidence: "Missing",
 };
 
-const STATE_ORDER: EvidenceState[] = [
+export const STATE_ORDER: EvidenceState[] = [
   "supported_by_current_evidence",
   "challenged_by_current_evidence",
   "mixed_evidence",
