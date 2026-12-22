@@ -33,6 +33,7 @@ from backend.app.models import (
     InvestmentThesis,
     PipelineRun,
     PromptVersion,
+    SignalEmbedding,
     ThesisAssumption,
     ThesisImpact,
 )
@@ -68,6 +69,7 @@ TABLES = [
     ThesisImpact.__table__,
     PipelineRun.__table__,
     PromptVersion.__table__,
+    SignalEmbedding.__table__,
 ]
 CONFIRM_PROVIDER_ACTION = {"X-Confirm-Provider-Action": "true"}
 

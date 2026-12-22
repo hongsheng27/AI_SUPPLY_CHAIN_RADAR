@@ -12,9 +12,10 @@ reports, in raw counts:
 - each channel's share: what it finds of D, what only it finds, and how many
   pairs of D the candidates still hold when it is left out.
 
-It calls no judge and writes nothing to the database. The candidates are
-built with the functions RetrievalV1Strategy.generate uses (a test keeps the
-two equal), because generate does not return each channel's hits, and
+It calls no judge, and writes to the database only the summary vectors it had
+to make (signal_embeddings), so a later run reads them instead. The candidates
+are built with the functions RetrievalV1Strategy.generate uses (a test keeps
+the two equal), because generate does not return each channel's hits, and
 leaving a channel out needs them. Left out, a channel stops adding signals,
 but the semantic score still orders what the others found: the ranking rule
 is part of retrieval_v1, not of one channel.
@@ -328,13 +329,13 @@ def run_comparison(
 
     if not execute:
         progress(
-            f"Check only, nothing embedded. --execute embeds {len(pool.signals)} "
-            "signal summaries once and compares."
+            "Check only, nothing embedded. --execute embeds the summaries not "
+            f"yet stored ({len(pool.signals)} in the pool) and compares."
         )
         return None
 
     provider = embedding_factory()
-    embeddings = SignalEmbeddingCache(provider)
+    embeddings = SignalEmbeddingCache(provider, db=db)
     resolver = CompanyResolver(db)
     started = clock()
 
@@ -402,6 +403,7 @@ def main(argv: list[str] | None = None) -> None:
                 out=out,
                 execute=args.execute,
             )
+            db.commit()
     except ComparisonRefusedError as error:
         raise SystemExit(f"Refused: {error}") from None
 

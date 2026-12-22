@@ -506,6 +506,8 @@ ticker 和 `CompanyAlias` 全部載入成 `by_form` 對照表，新增的 `detec
 不落庫。654 筆約 6.5 萬 tokens，Voyage 成本估約 $0.012（照 2026-08-05「333 筆約 $0.006」
 換算）。**不需要改 schema。**
 
+收尾 1（2026-12-22）改為存進 `signal_embeddings` 表（migration 4ff792b69245），以（signal_id, model）為鍵並存摘要 hash：10.20 開 run 花 505 秒，幾乎都是在 Voyage 免費額度下為 1,052 筆摘要算 embedding，符合 §2.11 第 7 項「延遲不可接受」的重新考慮條件。存下後只有新的或改過的摘要才送出；上一段「不落庫、不需要改 schema」與本節表格「只放記憶體」以此為準。
+
 **UI 上的 `missing` 措辭必須從一開始就寫成「在候選規則 `retrieval_v1` 下無證據」**
 （agent 跑過時寫「在 `retrieval_v1` ＋ `agent_v1` 規則下無證據」），
 不要寫成「無證據」，也不要等以後再改。

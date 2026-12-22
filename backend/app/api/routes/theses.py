@@ -306,7 +306,7 @@ def post_map_evidence(
 
         strategy = RetrievalV1Strategy(
             resolver=CompanyResolver(db),
-            embeddings=SignalEmbeddingCache(embedding_provider),
+            embeddings=SignalEmbeddingCache(embedding_provider, db=db),
         )
 
         try:

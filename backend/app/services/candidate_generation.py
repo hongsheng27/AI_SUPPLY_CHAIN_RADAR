@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from backend.app.models import (
     ExtractedSignal,
     InvestmentThesis,
+    SignalEmbedding,
     SupplyChainNodeRelation,
     ThesisAssumption,
 )
@@ -284,18 +285,35 @@ def summary_hash(summary: str) -> str:
 
 
 class SignalEmbeddingCache:
-    """Signal summary vectors, kept in memory for one batch.
+    """Signal summary vectors for one batch, backed by signal_embeddings.
 
-    ExtractedSignal has no embedding column, and at this corpus size a
-    migration is not worth it (week-10.md §2.5), so a batch embeds the
-    summaries it needs and keeps them here for every assumption it maps. The
+    A batch keeps here every vector it used, for every assumption it maps. The
     key holds a hash of the summary as well as the id, so a summary that
     changed is embedded again instead of being scored with its old vector.
-    One cache serves one provider, since vectors from two models do not compare.
+
+    With a session, a summary the batch has not seen yet is first looked up in
+    signal_embeddings. Only one with no stored vector for this model, or whose
+    summary changed since, goes to the provider, and the new vectors are added
+    to the session for the caller to commit. Opening run 1 spent 505 s
+    embedding 1,052 summaries (week-10.md §2.5); once they are stored, only new
+    or edited summaries are sent. Without a session the vectors live in memory
+    for one batch only.
+
+    One cache serves one provider, since vectors from two models do not
+    compare; stored rows are filed per model for the same reason.
     """
 
-    def __init__(self, provider: EmbeddingProvider) -> None:
+    def __init__(
+        self,
+        provider: EmbeddingProvider,
+        db: Session | None = None,
+    ) -> None:
         self.provider = provider
+        self.db = db
+        # The name stored rows are filed under: the provider's model
+        # (voyage-4-lite), or the class name of one without a model, such as
+        # a test double.
+        self.model = getattr(provider, "model", None) or type(provider).__name__
         # Summaries sent to the provider so far: what the cache saved shows
         # here, and so does the embedding cost of a run.
         self.texts_embedded = 0
@@ -310,6 +328,15 @@ class SignalEmbeddingCache:
             for key, signal in zip(keys, signals, strict=True)
             if key not in self._vectors
         }
+        stored = self._stored_rows(misses) if misses else {}
+
+        # A stored vector counts only if it was made from this summary.
+        for key in list(misses):
+            signal_id, digest = key
+            row = stored.get(signal_id)
+            if row is not None and row.summary_sha256 == digest:
+                self._vectors[key] = list(row.embedding)
+                del misses[key]
 
         if misses:
             vectors = self.provider.embed_texts(
@@ -320,10 +347,57 @@ class SignalEmbeddingCache:
                 raise RuntimeError(
                     f"Asked for {len(misses)} embeddings and got {len(vectors)}."
                 )
-            self._vectors.update(zip(misses, vectors, strict=True))
+            fresh = dict(zip(misses, vectors, strict=True))
+            self._vectors.update(fresh)
             self.texts_embedded += len(misses)
+            self._store(fresh, stored)
 
         return [self._vectors[key] for key in keys]
+
+    def _stored_rows(
+        self, misses: Mapping[tuple[int, str], str]
+    ) -> dict[int, SignalEmbedding]:
+        """This model's stored rows for these signals, whatever summary made
+        them: a row from an older summary is overwritten, not added to."""
+
+        if self.db is None:
+            return {}
+
+        rows = self.db.scalars(
+            select(SignalEmbedding).where(
+                SignalEmbedding.model == self.model,
+                SignalEmbedding.signal_id.in_([signal_id for signal_id, _ in misses]),
+            )
+        )
+
+        return {row.signal_id: row for row in rows}
+
+    def _store(
+        self,
+        fresh: Mapping[tuple[int, str], list[float]],
+        stored: Mapping[int, SignalEmbedding],
+    ) -> None:
+        if self.db is None:
+            return
+
+        for (signal_id, digest), vector in fresh.items():
+            row = stored.get(signal_id)
+            if row is None:
+                self.db.add(
+                    SignalEmbedding(
+                        signal_id=signal_id,
+                        model=self.model,
+                        summary_sha256=digest,
+                        embedding=vector,
+                    )
+                )
+            else:
+                row.summary_sha256 = digest
+                row.embedding = vector
+
+        # Flushed now, so a problem with a row shows here rather than at the
+        # caller's commit.
+        self.db.flush()
 
 
 def cosine_similarity(first: list[float], second: list[float]) -> float:
