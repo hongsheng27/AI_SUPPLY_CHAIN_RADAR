@@ -10,7 +10,8 @@ mistake it cannot recover from is leaving a relevant signal out.
 retrieval_v1 is built here from four channels: node, node_1hop and company
 follow the graph and the company table, and semantic compares the embedding of
 the assumption with that of every signal summary. The cap and its order apply
-to whatever channels feed them, so other strategies reuse them.
+to whatever channels feed them, so other strategies reuse them. retrieval_v2
+is retrieval_v1 with semantic moved to the front of that order.
 """
 
 import hashlib
@@ -49,9 +50,16 @@ SEMANTIC = "semantic"
 # traceable.
 CHANNEL_RANK = {COMPANY: 0, NODE: 1, NODE_ONE_HOP: 2, SEMANTIC: 3}
 
+# retrieval_v2's order (收尾 2). Under CHANNEL_RANK the cap cut every signal
+# that only semantic found (10.23), so the channel added nothing to recall.
+# It returns at most semantic_top_k signals, so first place costs the rule
+# channels at most that many of the cap's slots.
+SEMANTIC_FIRST_RANK = {SEMANTIC: 0, COMPANY: 1, NODE: 2, NODE_ONE_HOP: 3}
+
 CANDIDATE_CAP = 80
 
 RETRIEVAL_V1 = "retrieval_v1"
+RETRIEVAL_V2 = "retrieval_v2"
 SEMANTIC_TOP_K = 30
 
 
@@ -218,10 +226,13 @@ def rule_channel_hits(
     }
 
 
-def rank_key(candidate: Candidate) -> tuple[int, tuple[int, ...], float, int]:
+def rank_key(
+    candidate: Candidate,
+    channel_rank: Mapping[str, int] = CHANNEL_RANK,
+) -> tuple[int, tuple[int, ...], float, int]:
     """Earlier is kept first. The signal id only makes the order repeatable."""
 
-    ranks = tuple(sorted(CHANNEL_RANK[channel] for channel in candidate.channels))
+    ranks = tuple(sorted(channel_rank[channel] for channel in candidate.channels))
     score = candidate.semantic_score
 
     return (
@@ -239,13 +250,14 @@ def build_candidate_set(
     hits: Mapping[str, AbstractSet[int]],
     semantic_scores: Mapping[int, float] | None = None,
     cap: int = CANDIDATE_CAP,
+    channel_rank: Mapping[str, int] = CHANNEL_RANK,
 ) -> CandidateSet:
     """Merge the channels' hits, rank them and cut at the cap."""
 
     if cap < 1:
         raise ValueError("The cap must be at least 1.")
 
-    unknown = set(hits) - set(CHANNEL_RANK)
+    unknown = set(hits) - set(channel_rank)
     if unknown:
         raise ValueError(f"Not a retrieval channel: {sorted(unknown)}")
 
@@ -265,7 +277,7 @@ def build_candidate_set(
             )
             for signal_id, channels in channels_by_signal.items()
         ),
-        key=rank_key,
+        key=lambda candidate: rank_key(candidate, channel_rank),
     )
 
     return CandidateSet(
@@ -461,6 +473,7 @@ class RetrievalV1Strategy:
     """
 
     name = RETRIEVAL_V1
+    channel_rank: Mapping[str, int] = CHANNEL_RANK
 
     def __init__(
         self,
@@ -511,4 +524,17 @@ class RetrievalV1Strategy:
             hits=hits,
             semantic_scores=scores,
             cap=self.cap,
+            channel_rank=self.channel_rank,
         )
+
+
+class RetrievalV2Strategy(RetrievalV1Strategy):
+    """retrieval_v1 with semantic first in the cap's order (SEMANTIC_FIRST_RANK).
+
+    The channels, semantic top k and cap are v1's. It has a name of its own so
+    the ledgers and reports that say retrieval_v1, run 1's and 10.23's among
+    them, keep meaning the order they were made with.
+    """
+
+    name = RETRIEVAL_V2
+    channel_rank = SEMANTIC_FIRST_RANK

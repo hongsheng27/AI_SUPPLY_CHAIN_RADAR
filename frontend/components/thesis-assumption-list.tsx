@@ -147,6 +147,7 @@ function TodayTag({ change }: { change: TodayChange }) {
 const AGENT_STRATEGY = "agent_v1";
 const FOUND_BY_LABEL: Record<string, string> = {
   retrieval_v1: "retrieval",
+  retrieval_v2: "retrieval",
   [AGENT_STRATEGY]: "agent",
 };
 

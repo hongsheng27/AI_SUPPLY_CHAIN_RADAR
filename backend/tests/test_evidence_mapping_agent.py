@@ -47,7 +47,7 @@ from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.services import evidence_mapping_service
 from backend.app.services.agent_runtime import AgentBudget
 from backend.app.services.agent_stage import AGENT_STRATEGY
-from backend.app.services.candidate_generation import RetrievalV1Strategy
+from backend.app.services.candidate_generation import RetrievalV2Strategy
 from backend.app.services.mapping_run_read_service import evidence_gaps
 from backend.tests.test_evidence_mapping_judging import (
     judged_pairs,
@@ -97,7 +97,7 @@ def agent_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("THESIS_AGENT", "on")
     # One semantic hit per assumption, so round one leaves the PCB signal out.
     monkeypatch.setattr(
-        theses, "RetrievalV1Strategy", partial(RetrievalV1Strategy, semantic_top_k=1)
+        theses, "RetrievalV2Strategy", partial(RetrievalV2Strategy, semantic_top_k=1)
     )
 
 

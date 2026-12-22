@@ -20,12 +20,16 @@ leaving a channel out needs them. Left out, a channel stops adding signals,
 but the semantic score still orders what the others found: the ranking rule
 is part of retrieval_v1, not of one channel.
 
+--strategy retrieval_v2 ranks the same hits in retrieval_v2's order (收尾 2).
+Its report goes to a file named after it, so retrieval_v1's stays as it was.
+
 The semantic channel needs every signal summary embedded once (about 8
 minutes on Voyage's free tier), so without --execute the script only checks
 the snapshot and prints the size of D.
 
     python -m backend.scripts.compare_retrieval_v1             # check only
     python -m backend.scripts.compare_retrieval_v1 --execute
+    python -m backend.scripts.compare_retrieval_v1 --strategy retrieval_v2 --execute
 """
 
 import argparse
@@ -48,6 +52,8 @@ from backend.app.services.candidate_generation import (
     SEMANTIC,
     SEMANTIC_TOP_K,
     CandidateSet,
+    RetrievalV1Strategy,
+    RetrievalV2Strategy,
     SignalEmbeddingCache,
     SignalPool,
     build_candidate_set,
@@ -67,6 +73,12 @@ from backend.scripts.build_oracle import (
 )
 
 DIRECTIONS = ("support", "weaken")
+
+# The fixed strategies this script can rebuild, by name: each one's cap order.
+STRATEGIES: dict[str, Mapping[str, int]] = {
+    strategy.name: strategy.channel_rank
+    for strategy in (RetrievalV1Strategy, RetrievalV2Strategy)
+}
 
 
 class ComparisonRefusedError(Exception):
@@ -152,6 +164,7 @@ def find_channel_hits(
 def candidates_from(
     found: ChannelHits,
     *,
+    strategy: str = RETRIEVAL_V1,
     without: str | None = None,
     semantic_top_k: int = SEMANTIC_TOP_K,
     cap: int = CANDIDATE_CAP,
@@ -159,13 +172,14 @@ def candidates_from(
     """The second half of generate, optionally with one channel left out."""
 
     return build_candidate_set(
-        strategy=RETRIEVAL_V1,
+        strategy=strategy,
         params={"semantic_top_k": semantic_top_k},
         hits={
             channel: ids for channel, ids in found.hits.items() if channel != without
         },
         semantic_scores=found.scores,
         cap=cap,
+        channel_rank=STRATEGIES[strategy],
     )
 
 
@@ -177,6 +191,7 @@ def compare_assumption(
     directed: Mapping[int, Mapping[str, Any]],
     found: ChannelHits,
     *,
+    strategy: str = RETRIEVAL_V1,
     semantic_top_k: int = SEMANTIC_TOP_K,
     cap: int = CANDIDATE_CAP,
 ) -> dict[str, Any]:
@@ -186,7 +201,9 @@ def compare_assumption(
     weaken = {signal_id for signal_id in d if directed[signal_id]["impact"] == "weaken"}
     support = d - weaken
 
-    full = candidates_from(found, semantic_top_k=semantic_top_k, cap=cap)
+    full = candidates_from(
+        found, strategy=strategy, semantic_top_k=semantic_top_k, cap=cap
+    )
     kept = kept_ids(full)
     found_any = kept | set(full.dropped)
 
@@ -197,7 +214,11 @@ def compare_assumption(
         )
         without = kept_ids(
             candidates_from(
-                found, without=channel, semantic_top_k=semantic_top_k, cap=cap
+                found,
+                strategy=strategy,
+                without=channel,
+                semantic_top_k=semantic_top_k,
+                cap=cap,
             )
         )
         channels[channel] = {
@@ -283,6 +304,7 @@ def run_comparison(
     oracle_path: Path,
     out: Path,
     execute: bool,
+    strategy: str = RETRIEVAL_V1,
     semantic_top_k: int = SEMANTIC_TOP_K,
     cap: int = CANDIDATE_CAP,
     progress: Callable[[str], None] = print,
@@ -290,6 +312,11 @@ def run_comparison(
 ) -> dict[str, Any] | None:
     """Check the snapshot against the database, then compare when execute is
     set. Returns the report, or None for a check without calls."""
+
+    if strategy not in STRATEGIES:
+        raise ComparisonRefusedError(
+            f"Not a fixed strategy: {strategy!r}; one of {sorted(STRATEGIES)}."
+        )
 
     oracle = load_oracle(oracle_path)
     settings = oracle.settings
@@ -350,6 +377,7 @@ def run_comparison(
                 embeddings=embeddings,
                 semantic_top_k=semantic_top_k,
             ),
+            strategy=strategy,
             semantic_top_k=semantic_top_k,
             cap=cap,
         )
@@ -359,7 +387,7 @@ def run_comparison(
     report = {
         "oracle": repo_path(oracle_path),
         "settings": settings.as_json(),
-        "strategy": RETRIEVAL_V1,
+        "strategy": strategy,
         "params": {"semantic_top_k": semantic_top_k, "cap": cap},
         "embeddings": {
             "model": getattr(provider, "model", None) or type(provider).__name__,
@@ -381,12 +409,24 @@ def run_comparison(
     return report
 
 
+def report_path(oracle_path: Path, strategy: str) -> Path:
+    """Beside the oracle, named after it and the strategy."""
+
+    return oracle_path.with_name(f"{oracle_path.stem}-{strategy}.json")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Compare retrieval_v1's candidates with the oracle."
+        description="Compare a fixed strategy's candidates with the oracle."
     )
     parser.add_argument("--oracle", type=Path, help="Oracle snapshot to compare.")
     parser.add_argument("--out", type=Path, help="Report file to write.")
+    parser.add_argument(
+        "--strategy",
+        choices=sorted(STRATEGIES),
+        default=RETRIEVAL_V1,
+        help="Whose cap order ranks the hits (default retrieval_v1).",
+    )
     parser.add_argument(
         "--execute", action="store_true", help="Embed the signal summaries."
     )
@@ -394,7 +434,7 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         oracle_path = args.oracle or find_oracle(EVAL_DIR)
-        out = args.out or oracle_path.with_name(f"{oracle_path.stem}-retrieval_v1.json")
+        out = args.out or report_path(oracle_path, args.strategy)
         with SessionLocal() as db:
             run_comparison(
                 db=db,
@@ -402,6 +442,7 @@ def main(argv: list[str] | None = None) -> None:
                 oracle_path=oracle_path,
                 out=out,
                 execute=args.execute,
+                strategy=args.strategy,
             )
             db.commit()
     except ComparisonRefusedError as error:

@@ -35,7 +35,7 @@ searches = agent_world.searches
 trace_dir = agent_world.trace_dir
 agent_on = agent_world.agent_on
 
-RETRIEVAL = "retrieval_v1"
+RETRIEVAL = "retrieval_v2"
 
 
 def labels(client: TestClient, thesis_id: int) -> dict[int, dict[int, Any]]:

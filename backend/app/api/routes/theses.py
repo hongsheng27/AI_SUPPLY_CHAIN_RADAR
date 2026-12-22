@@ -37,7 +37,7 @@ from backend.app.services.agent_stage import (
 )
 from backend.app.services.agent_tools import hybrid_search
 from backend.app.services.candidate_generation import (
-    RetrievalV1Strategy,
+    RetrievalV2Strategy,
     SignalEmbeddingCache,
 )
 from backend.app.services.entity_resolution import CompanyResolver
@@ -304,7 +304,7 @@ def post_map_evidence(
                 agent=agent_progress(step.run.run_metadata),
             )
 
-        strategy = RetrievalV1Strategy(
+        strategy = RetrievalV2Strategy(
             resolver=CompanyResolver(db),
             embeddings=SignalEmbeddingCache(embedding_provider, db=db),
         )

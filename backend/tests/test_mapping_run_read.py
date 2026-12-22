@@ -149,7 +149,7 @@ def test_a_closed_run_is_listed_with_its_plan_and_counts(
         "status": "success",
         "error_message": None,
         "model": "claude-sonnet-5",
-        "strategies": {"retrieval_v1": {"semantic_top_k": 30, "cap": 80}},
+        "strategies": {"retrieval_v2": {"semantic_top_k": 30, "cap": 80}},
         "prompt_version_ids": {"thesis_impact": prompt_id},
         "totals": {"planned": 7, "judged": 7, "skipped_existing": 1, "failed": 0},
         # The power assumption goes from missing to supported.
@@ -243,7 +243,7 @@ def test_a_missing_assumption_explains_how_it_was_looked_for(
     assert gap["ended_at"] is not None
     assert gap["scans"] == [
         {
-            "strategy": "retrieval_v1",
+            "strategy": "retrieval_v2",
             "channel_counts": {
                 "node": 0,
                 "node_1hop": 0,

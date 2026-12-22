@@ -498,6 +498,8 @@ ticker 和 `CompanyAlias` 全部載入成 `by_form` 對照表，新增的 `detec
 
 原設計只寫了上限。不記錄被截掉的候選，就分不出召回損失來自檢索本身還是截斷。
 
+收尾 2（2026-12-22）新增 `retrieval_v2`：通道、semantic top-k 30、上限 80 都和 retrieval_v1 相同，只把第 2 步改成 semantic > company > node > node_1hop，第 1、3 步不變。原因在 10.23 的量尺：照 v1 的順序，只有語意找到的 signal（三條假設分別 13、15、20 筆）全被上限截掉，拿掉語意通道後三條的抓到數仍是 39、40、22，等於這個通道對召回沒有貢獻；但它找到的 30 筆有 15–26 筆在 D 裡，三條都比 node、node_1hop 準。語意一次最多 30 筆，排第一最多占 30 個名額。另取新名稱，是因為 run 1 的帳本和 10.23 的報告都記 `retrieval_v1`，直接改順序會讓同一個名字代表兩種排法。這個改動是看過同樣 3 條評估假設才決定的，所以重量只當「沒變差」的檢查，不寫成召回提升；檢查通過才讓開新 run 改用 v2。
+
 **signal 池只取目前世代**：`ExtractedSignal.extraction_run_id.in_(current_extraction_run_ids())`，
 和其他讀取路徑同一條規則（§2.1）。
 

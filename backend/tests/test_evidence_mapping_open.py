@@ -424,7 +424,7 @@ def test_the_route_opens_a_run_and_commits_it(
         "agent": None,
     }
     assert run.run_metadata["strategies"] == {
-        "retrieval_v1": {"semantic_top_k": 30, "cap": 80}
+        "retrieval_v2": {"semantic_top_k": 30, "cap": 80}
     }
     assert judge.calls == 0
 
