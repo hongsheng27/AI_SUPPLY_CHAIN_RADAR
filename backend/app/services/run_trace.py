@@ -11,6 +11,7 @@ trace file lives under outputs/, which git ignores, and is never committed.
 
 import json
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -137,6 +138,9 @@ class RunTrace:
         self._new_span_id = span_id_factory
         self._clock = clock
         self._timer = timer
+        # A step judges several pairs at once, each thread recording its own
+        # call; a line is written whole before the next starts.
+        self._line_lock = threading.Lock()
 
     @classmethod
     def for_run(
@@ -172,9 +176,10 @@ class RunTrace:
             **fields,
         }
 
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(line, ensure_ascii=False) + "\n")
+        with self._line_lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(line, ensure_ascii=False) + "\n")
 
         return span_id
 

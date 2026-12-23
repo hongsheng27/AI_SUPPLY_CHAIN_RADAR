@@ -47,7 +47,7 @@ from backend.app.services.evidence_mapping_service import (
     repo_path,
     stored_path,
 )
-from backend.app.services.thesis_service import create_thesis_impact
+from backend.app.services.thesis_service import store_thesis_impact
 from backend.tests.test_evidence_mapping_open import (
     CONFIRM_PROVIDER_ACTION,
     TABLES,
@@ -395,13 +395,13 @@ def test_a_pair_that_fails_after_writing_leaves_nothing_behind(
     dram = seeded.signals["dram"]
 
     def write_then_fail(**kwargs: Any) -> ThesisImpact:
-        impact = create_thesis_impact(**kwargs)
+        impact = store_thesis_impact(**kwargs)
         if kwargs["signal"].id == dram:
             raise RuntimeError("failed after the impact was written")
         return impact
 
     monkeypatch.setattr(
-        evidence_mapping_service, "create_thesis_impact", write_then_fail
+        evidence_mapping_service, "store_thesis_impact", write_then_fail
     )
 
     result = step(db, seeded, run_id, CountingJudge())

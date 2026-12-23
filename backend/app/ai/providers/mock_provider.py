@@ -74,6 +74,11 @@ class MockProvider(LLMProvider):
         if turn_script is not None:
             self.turn_script = tuple(turn_script)
 
+    def for_thread(self) -> "MockProvider":
+        # The same mock on every thread: a test reads its calls off the one it
+        # handed in, and the judge's answers report no usage to mix up.
+        return self
+
     def generate_tool_input(
         self,
         *,

@@ -649,6 +649,7 @@ def advance_mapping_run(
     provider: LLMProvider,
     search: PassageSearch,
     max_pairs: int,
+    workers: int = 1,
     time_budget_seconds: float = STEP_TIME_BUDGET_SECONDS,
     clock: Callable[[], float] = time.monotonic,
 ) -> MappingStep:
@@ -687,6 +688,7 @@ def advance_mapping_run(
             run_id=run_id,
             provider=provider,
             max_pairs=max_pairs,
+            workers=workers,
             time_budget_seconds=time_budget_seconds,
             clock=clock,
         )

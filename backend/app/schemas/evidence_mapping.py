@@ -13,9 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import AssumptionEvidenceState
 
-# A judging step's pairs, at about four seconds each: ten keeps one request near
-# forty seconds.
-DEFAULT_MAX_PAIRS = 10
+# A judging step's pairs, at about four seconds each and eight at a time
+# (收尾 3): twenty-four keeps one request near fifteen seconds, three rounds.
+DEFAULT_MAX_PAIRS = 24
 MAX_PAIRS_LIMIT = 50
 
 

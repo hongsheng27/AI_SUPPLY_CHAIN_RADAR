@@ -8,13 +8,16 @@ run's ledger, PipelineRun.run_metadata, so a step can come from a page that
 was reloaded in between.
 
 Opening calls no model: it reads the evidence states, plans the candidates
-and writes the plan down. A judging step calls the judge pair by pair and
-commits each pair on its own, so a step cut short keeps what it paid for.
+and writes the plan down. A judging step sends several pairs to the judge at
+once and commits each pair on its own as its answer comes back, so a step cut
+short keeps what it paid for.
 """
 
 import copy
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -35,17 +38,20 @@ from backend.app.models import (
 )
 from backend.app.schemas.evidence_mapping import ChangedAssumption
 from backend.app.schemas.source_detail import RunStatus
-from backend.app.schemas.thesis import ThesisStatus
+from backend.app.schemas.thesis import ThesisImpactMappingResult, ThesisStatus
 from backend.app.services.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
 )
 from backend.app.services.run_trace import TRACE_DIR, RunTrace, describe_error
 from backend.app.services.thesis_service import (
-    create_thesis_impact,
+    JudgeRequest,
+    ask_judge,
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     existing_impact_ids,
+    judge_request,
+    store_thesis_impact,
 )
 
 RUN_TYPE = "thesis_evidence_mapping"
@@ -450,16 +456,11 @@ def check_run_can_continue(
     return current
 
 
-def judge_pair(
-    *,
+def pair_rows(
     db: Session,
-    thesis: InvestmentThesis,
     assumption_id: int,
     signal_id: int,
-    provider: LLMProvider,
-) -> str:
-    """Judge one pair and store the judgment; returns its impact."""
-
+) -> tuple[ThesisAssumption, ExtractedSignal]:
     assumption = db.get(ThesisAssumption, assumption_id)
     signal = db.get(ExtractedSignal, signal_id)
 
@@ -468,15 +469,7 @@ def judge_pair(
             f"Assumption {assumption_id} or signal {signal_id} no longer exists."
         )
 
-    impact = create_thesis_impact(
-        db=db,
-        thesis=thesis,
-        assumption=assumption,
-        signal=signal,
-        provider=provider,
-    )
-
-    return impact.impact
+    return assumption, signal
 
 
 def record_outcome(
@@ -503,6 +496,15 @@ def record_outcome(
     run.run_metadata = ledger
 
 
+@dataclass
+class StepTally:
+    judged: int = 0
+    failed: int = 0
+    # Set once no further pair may be sent in this step.
+    out_of_time: bool = False
+    unavailable: Exception | None = None
+
+
 def judge_next_pairs(
     *,
     db: Session,
@@ -510,22 +512,34 @@ def judge_next_pairs(
     run_id: int,
     provider: LLMProvider,
     max_pairs: int,
+    workers: int = 1,
     time_budget_seconds: float = STEP_TIME_BUDGET_SECONDS,
     clock: Callable[[], float] = time.monotonic,
 ) -> JudgingStep:
-    """Judge up to max_pairs of the pairs the run still owes.
+    """Judge up to max_pairs of the pairs the run still owes, workers at a time.
+
+    Only the judge's calls run on other threads, each thread through its own
+    copy of the provider (LLMProvider.for_thread); reading the rows, writing
+    the judgments and the ledger stay on this thread, with the session. Pairs
+    are sent in rank order, a new one as each answer comes back, and with one
+    worker the step judges them one after another.
 
     Commits after each pair, unlike the opening step: a judged pair has been
-    paid for, so it is saved before the next call. A pair that fails is rolled
-    back, counted and left for the next run, and the step goes on (§1.4 step 4).
-    A provider that gives no answer stops the step instead and leaves its pair
-    owed: that failure is the provider's, and every pair after it would share
-    it. The step that leaves nothing owed closes the run in the same request,
+    paid for, so it is saved as soon as its answer is back. A pair that fails
+    is rolled back, counted and left for the next run, and the step goes on
+    (§1.4 step 4). A provider that gives no answer stops the step instead: no
+    further pair is sent, the calls already made are waited for and saved,
+    and the pair it did not answer stays owed. That failure is the
+    provider's, and every pair sent after it would share it. Once the time
+    budget is spent no pair is sent, though the step still judges at least
+    one. The step that leaves nothing owed closes the run in the same request,
     unless the run still has its agent phase ahead (agent_stage, 10.29).
     """
 
     if max_pairs < 1:
         raise ValueError("max_pairs must be at least 1.")
+    if workers < 1:
+        raise ValueError("workers must be at least 1.")
 
     run = find_mapping_run(db, thesis.id, run_id)
 
@@ -537,47 +551,29 @@ def judge_next_pairs(
     prompt_version_id = check_run_can_continue(db, run, thesis, provider)
 
     pending = pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id))
+    batch = pending[:max_pairs]
     # The file the run opened with, so every step's lines land in one place.
     trace = RunTrace(stored_path(run.run_metadata["trace_file"]), trace_id=run.id)
-    judged = failed = 0
+    tally = StepTally()
+    thread_providers = threading.local()
     started = clock()
 
-    for index, (assumption_id, strategy, signal_id) in enumerate(pending[:max_pairs]):
-        if index and clock() - started >= time_budget_seconds:
-            break
+    def ask(request: JudgeRequest) -> ThesisImpactMappingResult:
+        # On a worker thread: the call alone, through this thread's provider.
+        own = getattr(thread_providers, "provider", None)
+        if own is None:
+            own = thread_providers.provider = provider.for_thread()
 
-        try:
-            impact = trace.llm_call(
-                task="judge",
-                provider=provider,
-                call=partial(
-                    judge_pair,
-                    db=db,
-                    thesis=thesis,
-                    assumption_id=assumption_id,
-                    signal_id=signal_id,
-                    provider=provider,
-                ),
-                prompt_version_id=prompt_version_id,
-            )
-        except PROVIDER_FAILURES as error:
-            # Nothing came back to judge, so nothing is counted: the pairs this
-            # step judged before it are saved, and this one stays owed.
-            db.rollback()
-            raise JudgeUnavailableError(
-                f"The judge provider gave no answer ({describe_error(error)}). "
-                f"Run {run_id} stays open with this pair still owed; continue it "
-                "once the provider answers again."
-            ) from error
-        # The per-pair isolation boundary, as in batch extraction: the error is
-        # in the trace, and the pair waits for the next run.
-        except Exception:  # noqa: BLE001
-            db.rollback()
-            outcome, impact = "failed", None
-            failed += 1
-        else:
-            outcome = "judged"
-            judged += 1
+        return trace.llm_call(
+            task="judge",
+            provider=own,
+            call=partial(ask_judge, request, own),
+            prompt_version_id=prompt_version_id,
+        )
+
+    def finish(pair: tuple[int, str, int], impact: str | None) -> None:
+        assumption_id, strategy, signal_id = pair
+        outcome = "failed" if impact is None else "judged"
 
         record_outcome(
             run,
@@ -594,6 +590,96 @@ def judge_next_pairs(
         )
         db.commit()
 
+        if impact is None:
+            tally.failed += 1
+        else:
+            tally.judged += 1
+
+    def save(pair: tuple[int, str, int], answer: Future) -> None:
+        error = answer.exception()
+
+        if isinstance(error, PROVIDER_FAILURES):
+            # Nothing came back to judge, so nothing is counted: this pair
+            # stays owed, and no further pair is sent.
+            if tally.unavailable is None:
+                tally.unavailable = error
+            return
+        if error is not None and not isinstance(error, Exception):
+            # The process stopping, not the pair failing.
+            raise error
+        if error is not None:
+            # The per-pair isolation boundary, as in batch extraction: the
+            # error is in the trace, and the pair waits for the next run.
+            finish(pair, None)
+            return
+
+        assumption_id, _, signal_id = pair
+        try:
+            assumption, signal = pair_rows(db, assumption_id, signal_id)
+            impact = store_thesis_impact(
+                db=db,
+                thesis=thesis,
+                assumption=assumption,
+                signal=signal,
+                result=answer.result(),
+            )
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            finish(pair, None)
+        else:
+            finish(pair, impact.impact)
+
+    in_flight: dict[Future, tuple[int, tuple[int, str, int]]] = {}
+    sent = 0
+
+    def send_more(executor: ThreadPoolExecutor) -> None:
+        nonlocal sent
+
+        while (
+            tally.unavailable is None
+            and not tally.out_of_time
+            and len(in_flight) < workers
+            and sent < len(batch)
+        ):
+            if sent and clock() - started >= time_budget_seconds:
+                tally.out_of_time = True
+                return
+
+            index, pair = sent, batch[sent]
+            sent += 1
+            assumption_id, _, signal_id = pair
+            try:
+                assumption, signal = pair_rows(db, assumption_id, signal_id)
+                # Plain text, so the worker never touches the session or the
+                # rows, which expire at every commit.
+                request = judge_request(
+                    thesis=thesis, assumption=assumption, signal=signal
+                )
+            except Exception:  # noqa: BLE001
+                finish(pair, None)
+                continue
+
+            in_flight[executor.submit(ask, request)] = (index, pair)
+
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="judge") as pool:
+        send_more(pool)
+        while in_flight:
+            done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+            # In the order they were sent, when several came back together.
+            for answer in sorted(done, key=lambda future: in_flight[future][0]):
+                _, pair = in_flight.pop(answer)
+                save(pair, answer)
+            send_more(pool)
+
+    if tally.unavailable is not None:
+        raise JudgeUnavailableError(
+            "The judge provider gave no answer "
+            f"({describe_error(tally.unavailable)}). Run {run_id} stays open "
+            "with the pairs it did not answer still owed; continue it once the "
+            "provider answers again."
+        ) from tally.unavailable
+
+    judged, failed = tally.judged, tally.failed
     remaining = len(pending) - judged - failed
     if remaining == 0 and not agent_phase_ahead(run.run_metadata):
         close_run(db, run, thesis)

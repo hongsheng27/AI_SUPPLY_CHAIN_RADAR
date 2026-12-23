@@ -23,6 +23,10 @@ class Switch(StrEnum):
     OFF = "off"
 
 
+DEFAULT_JUDGE_WORKERS = 8
+MAX_JUDGE_WORKERS = 16
+
+
 class Settings:
     def __init__(self) -> None:
         self.llm_provider = LLMProviderName(
@@ -40,6 +44,16 @@ class Settings:
         self.thesis_agent = (
             Switch(os.environ.get("THESIS_AGENT", Switch.OFF)) == Switch.ON
         )
+        # How many judge calls a mapping step keeps in flight (收尾 3). Half the
+        # oracle's sixteen: a step is one request, and its pairs are owed by
+        # one run, so a provider that slows down slows a single page.
+        self.thesis_judge_workers = int(
+            os.environ.get("THESIS_JUDGE_WORKERS", DEFAULT_JUDGE_WORKERS)
+        )
+        if not 1 <= self.thesis_judge_workers <= MAX_JUDGE_WORKERS:
+            raise ValueError(
+                f"THESIS_JUDGE_WORKERS must be from 1 to {MAX_JUDGE_WORKERS}."
+            )
 
 
 def get_settings() -> Settings:

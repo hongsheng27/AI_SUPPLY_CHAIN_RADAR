@@ -1,3 +1,4 @@
+import copy
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -6,6 +7,17 @@ from backend.app.ai.providers.turns import AssistantTurn, Message
 
 class LLMProvider(ABC):
     last_usage: dict[str, int] | None = None
+
+    def for_thread(self) -> "LLMProvider":
+        """The provider one worker thread calls through, when calls run at once.
+
+        A call leaves its usage on the provider (last_usage), where the run's
+        trace reads it, so threads sharing one provider would read each
+        other's. A shallow copy keeps that per thread and shares the rest, the
+        HTTP client included, which serves several threads at once.
+        """
+
+        return copy.copy(self)
 
     @abstractmethod
     def generate_tool_input(

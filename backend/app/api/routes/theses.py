@@ -277,6 +277,7 @@ def post_map_evidence(
                     # Used only by an agent step's search_passages.
                     search=hybrid_search(db, embedding_provider),
                     max_pairs=request.max_pairs,
+                    workers=get_settings().thesis_judge_workers,
                 )
             except RunNotFoundError as error:
                 raise HTTPException(
