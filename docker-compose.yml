@@ -1,0 +1,84 @@
+# Runs the whole project with one command and no API key:
+#
+#   docker compose up --build      then open http://127.0.0.1:3010
+#   docker compose down            stops it, keeps its data
+#   docker compose down --volumes  stops it and deletes its data
+#
+# The providers are fixed to mock and .env is not read into the containers, so
+# this never calls a paid model. It has its own database and its own ports, so
+# it can run beside a local setup on 5432, 8010 and 3001.
+#
+# The article corpus is not in the repo. A fresh start holds the companies, the
+# supply-chain graph and one sample thesis, with no articles or signals.
+name: ai-supply-chain-radar
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: ai-supply-chain-radar-backend
+  environment:
+    DATABASE_URL: postgresql+psycopg://ai_radar:ai_radar@db:5432/ai_radar
+    LLM_PROVIDER: mock
+    EMBEDDING_PROVIDER: mock
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ai_radar
+      POSTGRES_PASSWORD: ai_radar
+      POSTGRES_DB: ai_radar
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the image sets itself up, Postgres answers on its
+      # socket only, and would look ready too early.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ai_radar", "-d", "ai_radar"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # Runs once and exits. Safe to repeat: each command skips what is there.
+  setup:
+    <<: *backend
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head
+        && python -m backend.scripts.seed_supply_chain_graph
+        && python -m backend.scripts.seed_sample_thesis
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:8011:8010"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as r; r.urlopen('http://127.0.0.1:8010/health')"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    environment:
+      API_BASE_URL: http://api:8010
+    ports:
+      - "127.0.0.1:3010:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db_data:

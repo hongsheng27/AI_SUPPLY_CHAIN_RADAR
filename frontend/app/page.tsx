@@ -9,9 +9,7 @@ const workspaces = [
   ["/nodes", "NOD", "Supply-chain nodes"],
   ["/graph", "3D", "Graph Explorer"],
   ["/ask", "ASK", "Ask with evidence"],
-  ["/evaluation", "EVAL", "Evaluation"],
   ["/theses", "THS", "Thesis evidence"],
-  ["/reports", "RPT", "Weekly reports"],
 ];
 
 export default async function Home() {

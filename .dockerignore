@@ -1,0 +1,12 @@
+# Everything stays out of the backend image unless it is listed here, so keys,
+# database dumps and corpus text cannot be copied in by accident.
+*
+!alembic.ini
+!backend
+backend/app/data/corpus
+backend/tests
+**/__pycache__
+**/.env*
+**/*.db
+**/*.dump
+**/*.sql

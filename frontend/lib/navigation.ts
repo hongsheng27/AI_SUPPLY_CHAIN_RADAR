@@ -27,13 +27,8 @@ export const navigationGroups: NavigationGroup[] = [
   {
     label: "Validation",
     items: [
-      { href: "/evaluation", label: "Evaluation", code: "EV" },
       { href: "/theses", label: "Theses", code: "TH" },
     ],
-  },
-  {
-    label: "Reporting",
-    items: [{ href: "/reports", label: "Weekly reports", code: "WR" }],
   },
 ];
 

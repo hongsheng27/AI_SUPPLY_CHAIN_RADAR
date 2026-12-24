@@ -362,7 +362,7 @@ def answer_question(
     llm_provider: LLMProvider,
     top_k: int = 5,
 ) -> AskResponse:
-    company, graph_context, retrieval_query, chunks = retrieve_graph_guided_chunks(
+    company, graph_context, _retrieval_query, chunks = retrieve_graph_guided_chunks(
         db=db,
         question=question,
         provider=embedding_provider,
