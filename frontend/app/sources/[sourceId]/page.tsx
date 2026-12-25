@@ -55,7 +55,7 @@ function describeNoSignals(runs: SourceExtractionRunRead[]) {
   }
 
   return lastExtraction.model_provider === "MockProvider"
-    ? "The last extraction ran on the mock model, and mock signals are never shown."
+    ? "The last extraction ran on the mock model. The run is recorded, but its signals are made up, so they are not shown."
     : "The last extraction kept no signals from this source.";
 }
 
