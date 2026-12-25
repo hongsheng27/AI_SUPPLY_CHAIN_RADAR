@@ -6,6 +6,7 @@ do not hold together, because a partly-resolved segmentation is worse than none:
 extraction would silently skip whatever fell outside it.
 """
 
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select
@@ -17,7 +18,7 @@ from backend.app.ai.prompts.segment_document import (
     SEGMENT_DOCUMENT_TOOL_NAME,
     build_segment_document_tool,
 )
-from backend.app.ai.providers.base import LLMProvider
+from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
@@ -42,6 +43,29 @@ class ResolvedSegment:
         return raw_text[self.start_offset : self.end_offset]
 
 
+def text_field(entry: object, name: str) -> str | None:
+    """A text the model was asked for, or None when it sent anything else."""
+
+    value = entry.get(name) if isinstance(entry, dict) else None
+
+    if not isinstance(value, str):
+        return None
+
+    return value.strip() or None
+
+
+def find_anchor(raw_text: str, anchor: str, start: int = 0) -> re.Match[str] | None:
+    """Find the anchor's words, whatever white space lies between them.
+
+    An anchor often runs past a short heading, and the model may then write the
+    line break as a space. The words still say exactly where the unit begins.
+    """
+
+    words = r"\s+".join(re.escape(word) for word in anchor.split())
+
+    return re.compile(words).search(raw_text, start)
+
+
 def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment]:
     """Locate each anchor and turn the sequence into spans.
 
@@ -64,25 +88,25 @@ def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment
     searched_from = 0
 
     for index, entry in enumerate(entries):
-        anchor = (entry.get("anchor") or "").strip()
+        anchor = text_field(entry, "anchor")
 
-        if not anchor:
+        if anchor is None:
             raise SegmentationError(f"Segment {index} has no anchor.")
 
-        position = raw_text.find(anchor, searched_from)
+        found = find_anchor(raw_text, anchor, searched_from)
 
-        if position == -1:
+        if found is None:
             # Searching forward means an out-of-order anchor also comes back
             # missing. Look again from the start to say which of the two it is,
             # since they call for different fixes.
-            earlier = raw_text.find(anchor)
+            earlier = find_anchor(raw_text, anchor)
 
-            if earlier != -1:
+            if earlier is not None:
                 raise SegmentationError(
-                    f"Segment {index} anchor {anchor!r} occurs at offset {earlier}, "
-                    f"before segment {index - 1} at offset {searched_from}. The "
-                    "segments came back out of document order, so spans would run "
-                    "backwards."
+                    f"Segment {index} anchor {anchor!r} occurs at offset "
+                    f"{earlier.start()}, before segment {index - 1} at offset "
+                    f"{searched_from}. The segments came back out of document "
+                    "order, so spans would run backwards."
                 )
 
             raise SegmentationError(
@@ -94,14 +118,15 @@ def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment
         resolved.append(
             ResolvedSegment(
                 segment_index=index,
-                anchor=anchor,
-                start_offset=position,
+                # The document's own characters, which later reads check against.
+                anchor=found.group(),
+                start_offset=found.start(),
                 # Filled in below, once the next start is known.
-                end_offset=position,
-                subject=(entry.get("subject") or None),
+                end_offset=found.start(),
+                subject=text_field(entry, "subject"),
             )
         )
-        searched_from = position + len(anchor)
+        searched_from = found.end()
 
     if resolved[0].start_offset != 0:
         raise SegmentationError(
@@ -196,15 +221,22 @@ def segment_source_document(
             "python -m backend.scripts.register_prompt_version --all"
         )
 
-    raw = provider.generate_tool_input(
-        prompt=render_prompt(
-            SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
-            {"title": source.title or "", "text": raw_text},
-        ),
-        tool=build_segment_document_tool(),
-        tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
-    )
-    resolved = resolve_segments(raw_text, raw.get("segments") or [])
+    try:
+        answer = provider.generate_tool_input(
+            prompt=render_prompt(
+                SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+                {"title": source.title or "", "text": raw_text},
+            ),
+            tool=build_segment_document_tool(),
+            tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
+        )
+    except ProviderUnavailableError:
+        raise
+    except RuntimeError as error:
+        # The model answered, but was cut off or did not use the tool.
+        raise SegmentationError(f"No usable segmentation: {error}") from error
+
+    resolved = resolve_segments(raw_text, answer.get("segments") or [])
     company_ids = resolve_subject_company_ids(
         db, [segment.subject for segment in resolved]
     )

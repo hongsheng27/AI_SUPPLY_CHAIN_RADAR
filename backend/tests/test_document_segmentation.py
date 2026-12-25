@@ -73,11 +73,34 @@ def test_a_repeated_anchor_resolves_to_its_own_occurrence() -> None:
     assert [segment.start_offset for segment in resolved] == [0, 9]
 
 
+def test_an_anchor_that_runs_past_a_heading_may_lose_its_line_break() -> None:
+    """White space cannot move where a unit begins, so it is not a rewrite.
+
+    The document's own characters are stored, which later reads check against.
+    """
+
+    text = "Packaging\n\nCapacity is slow to expand.\n\nMemory\n\nStacks are tall."
+    resolved = resolve_segments(
+        text,
+        [
+            {"anchor": "Packaging Capacity is slow", "subject": None},
+            {"anchor": "Memory\nStacks are tall.", "subject": None},
+        ],
+    )
+
+    assert [segment.start_offset for segment in resolved] == [0, 40]
+    assert [segment.anchor for segment in resolved] == [
+        "Packaging\n\nCapacity is slow",
+        "Memory\n\nStacks are tall.",
+    ]
+
+
 def test_an_empty_segmentation_is_refused() -> None:
     with pytest.raises(SegmentationError, match="no segments"):
         resolve_segments(TEXT, [])
 
 
-def test_a_segment_without_an_anchor_is_refused() -> None:
+@pytest.mark.parametrize("entry", [{"anchor": "  "}, {"anchor": 1}, {}, "第一段"])
+def test_a_segment_without_an_anchor_is_refused(entry: object) -> None:
     with pytest.raises(SegmentationError, match="no anchor"):
-        resolve_segments(TEXT, [{"anchor": "  ", "subject": None}])
+        resolve_segments(TEXT, [entry])

@@ -16,6 +16,7 @@ from backend.scripts.register_prompt_version import TEMPLATES, digest
 LABELLED_TEXTS = {
     ("signal_extraction", "v1.9-en"): "d7f952ca86dc",
     ("document_segmentation", "v1"): "2fb514ab8768",
+    ("document_segmentation", "v2-en"): "f9b0fcf5dfbf",
     ("thesis_decomposition", "v1"): "93370dbe2090",
     ("thesis_impact", "v1-en"): "64fba8b47d90",
     ("candidate_selection", "v1-en"): "65edd46f0095",
