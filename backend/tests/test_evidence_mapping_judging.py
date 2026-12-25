@@ -47,6 +47,7 @@ from backend.app.services.theses.evidence_mapping_service import (
     stored_path,
 )
 from backend.app.services.theses.judge import store_thesis_impact
+from backend.tests.ledger_builders import make_ledger, make_plan
 from backend.tests.test_evidence_mapping_open import (
     CONFIRM_PROVIDER_ACTION,
     TABLES,
@@ -585,15 +586,15 @@ def test_a_judge_prompt_changed_since_opening_closes_the_run(db: Session) -> Non
 
 
 def test_pending_pairs_skips_judged_failed_and_repeated_pairs() -> None:
-    ledger = {
-        "assumptions": {
-            "12": {"retrieval_v1": {"candidate_ids": [5, 6]}},
-            "3": {
-                "retrieval_v1": {"candidate_ids": [7, 8, 9]},
-                "agent_v1": {"candidate_ids": [8, 9, 10], "failed_ids": [9]},
+    ledger = make_ledger(
+        assumptions={
+            12: {"retrieval_v1": make_plan(candidate_ids=[5, 6])},
+            3: {
+                "retrieval_v1": make_plan(candidate_ids=[7, 8, 9]),
+                "agent_v1": make_plan(candidate_ids=[8, 9, 10], failed_ids=[9]),
             },
         }
-    }
+    )
 
     pairs = pending_pairs(ledger, judged={(3, 7): 1})
 

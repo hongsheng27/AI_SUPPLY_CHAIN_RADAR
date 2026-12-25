@@ -34,6 +34,8 @@ from backend.app.models import (
 )
 from backend.app.services.theses import evidence_mapping_service
 from backend.app.services.theses.evidence_mapping_service import changed_assumptions
+from backend.app.services.theses.run_ledger import write_ledger
+from backend.tests.ledger_builders import make_ledger
 from backend.tests.test_evidence_mapping_judging import (
     FailingJudge,
     map_evidence,
@@ -222,18 +224,14 @@ def test_changed_assumptions_names_only_the_changes_in_id_order(
     unclosed = ThesisAssumption(thesis_id=seeded.thesis_id, description="Not closed.")
     db.add(unclosed)
     db.flush()
-    run = PipelineRun(
-        run_type="thesis_evidence_mapping",
-        status="success",
-        run_metadata={
+    run = PipelineRun(run_type="thesis_evidence_mapping", status="success")
+    write_ledger(
+        run,
+        make_ledger(
             # Keyed out of order; one assumption the after states do not have.
-            "before_states": {
-                str(power): MISSING,
-                str(hbm): SUPPORTED,
-                str(unclosed.id): MISSING,
-            },
-            "after_states": {str(hbm): MIXED, str(power): SUPPORTED},
-        },
+            before_states={power: MISSING, hbm: SUPPORTED, unclosed.id: MISSING},
+            after_states={hbm: MIXED, power: SUPPORTED},
+        ),
     )
     db.add(run)
     db.commit()
@@ -255,10 +253,10 @@ def test_changed_assumptions_names_only_the_changes_in_id_order(
         },
     ]
 
-    run.run_metadata = {
-        "before_states": {str(hbm): SUPPORTED},
-        "after_states": {str(hbm): SUPPORTED},
-    }
+    write_ledger(
+        run,
+        make_ledger(before_states={hbm: SUPPORTED}, after_states={hbm: SUPPORTED}),
+    )
     assert changed_assumptions(db, run) == []
 
 

@@ -16,12 +16,10 @@ round one's result and records why it stopped.
 advance_mapping_run picks each step's work, so the route has one entry point.
 """
 
-import copy
 import hashlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -82,8 +80,19 @@ from backend.app.services.theses.evidence_state import (
     existing_impact_ids,
 )
 from backend.app.services.theses.mapping_run_read_service import thesis_mapping_runs
+from backend.app.services.theses.run_ledger import (
+    AGENT_STRATEGY,
+    AgentPhase,
+    AgentPlan,
+    LookKey,
+    QueuedAgent,
+    RejectedNomination,
+    RunLedger,
+    StrategyPlan,
+    read_ledger,
+    write_ledger,
+)
 
-AGENT_STRATEGY = "agent_v1"
 AGENT_TASK_TYPE = "thesis_agent"
 
 # What the first message's "Look for" can say; the system prompt defines each.
@@ -215,18 +224,18 @@ def enable_agent_phase(db: Session, run: PipelineRun, settings: AgentSettings) -
     run can tell whether the corpus changed since this run's agents looked.
     """
 
-    ledger = copy.deepcopy(run.run_metadata)
-    ledger["strategies"][AGENT_STRATEGY] = settings.params()
-    ledger["prompt_version_ids"][AGENT_TASK_TYPE] = agent_prompt_version_id(db)
-    ledger["agent"] = {
-        "modes": list(settings.modes),
-        "chunk_fingerprint": list(corpus_fingerprint(db)),
+    ledger = read_ledger(run)
+    ledger.strategies[AGENT_STRATEGY] = settings.params()
+    ledger.prompt_version_ids[AGENT_TASK_TYPE] = agent_prompt_version_id(db)
+    ledger.agent = AgentPhase(
+        modes=list(settings.modes),
+        chunk_fingerprint=list(corpus_fingerprint(db)),
         # Set when round one ends (plan_agents).
-        "round_one_states": None,
-        "queue": None,
-        "skipped": {},
-    }
-    run.run_metadata = ledger
+        round_one_states=None,
+        queue=None,
+        skipped={},
+    )
+    write_ledger(run, ledger)
     db.flush()
 
 
@@ -234,38 +243,35 @@ def enable_agent_phase(db: Session, run: PipelineRun, settings: AgentSettings) -
 
 
 def look_key(
-    ledger: dict[str, Any],
+    ledger: RunLedger,
     *,
     prompt_version_id: int | None,
     mode: str,
     look_for: str,
     description: str,
-) -> dict[str, Any]:
+) -> LookKey:
     """Everything an agent's look into one assumption depends on (§2.5
     增量重驗): the corpus (signal pool and chunks), the prompt version, the
     model, the budget, the mode and side, and the assumption's text, kept as
     a digest. An assumption is looked into again when any of it differs from
     its last look.
-
-    Every part is read from the ledger, or is a string, so a key an earlier
-    run stored compares equal to one built now.
     """
 
-    return {
-        "signal_pool": ledger["signal_pool"]["fingerprint"],
-        "chunks": ledger["agent"]["chunk_fingerprint"],
-        "prompt_version_id": prompt_version_id,
-        "model": ledger["model"],
-        "budget": ledger["strategies"][AGENT_STRATEGY],
-        "mode": mode,
-        "look_for": look_for,
-        "assumption": hashlib.sha256(description.encode()).hexdigest()[:16],
-    }
+    return LookKey(
+        signal_pool=ledger.signal_pool.fingerprint,
+        chunks=ledger.agent.chunk_fingerprint,
+        prompt_version_id=prompt_version_id,
+        model=ledger.model,
+        budget=ledger.strategies[AGENT_STRATEGY],
+        mode=mode,
+        look_for=look_for,
+        assumption=hashlib.sha256(description.encode()).hexdigest()[:16],
+    )
 
 
 def last_agent_looks(
     db: Session, thesis_id: int, before_run_id: int
-) -> dict[int, dict[str, Any]]:
+) -> dict[int, LookKey]:
     """Each assumption's look_key from its last look: the newest earlier run
     that closed as a success and whose agent submitted for it.
 
@@ -274,20 +280,20 @@ def last_agent_looks(
     handed nothing in, so the assumption is looked into again.
     """
 
-    found: dict[int, dict[str, Any]] = {}
+    found: dict[int, LookKey] = {}
 
     for run in thesis_mapping_runs(db, thesis_id):  # newest first
-        ledger = run.run_metadata
+        ledger = read_ledger(run)
         if (
             run.id >= before_run_id
             or run.status != RunStatus.SUCCESS
-            or not ledger.get("agent")
+            or ledger.agent is None
         ):
             continue
-        for key, plans in ledger["assumptions"].items():
+        for assumption_id, plans in ledger.assumptions.items():
             plan = plans.get(AGENT_STRATEGY)
-            if plan is not None and plan["stop_reason"] == "submitted":
-                found.setdefault(int(key), plan["looked_with"])
+            if isinstance(plan, AgentPlan) and plan.stop_reason == "submitted":
+                found.setdefault(assumption_id, plan.looked_with)
 
     return found
 
@@ -300,27 +306,25 @@ def plan_agents(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None
     agent submitted for it with this same look_key, §2.5 增量重驗).
     """
 
-    ledger = copy.deepcopy(run.run_metadata)
-    agent = ledger["agent"]
-    mixed_k = ledger["strategies"][AGENT_STRATEGY]["mixed_k"]
+    ledger = read_ledger(run)
+    mixed_k = ledger.strategies[AGENT_STRATEGY]["mixed_k"]
     impacts = current_impacts_by_assumption(db, thesis_id=thesis.id)
     previous = last_agent_looks(db, thesis.id, run.id)
     # The version the agents will run with: recorded when the run opened, or
     # registered since then (check_agent_prompt records it at the first step).
-    prompt_version_id = ledger["prompt_version_ids"][AGENT_TASK_TYPE]
+    prompt_version_id = ledger.prompt_version_ids[AGENT_TASK_TYPE]
     if prompt_version_id is None:
         prompt_version_id = agent_prompt_version_id(db)
 
-    states: dict[str, str] = {}
-    queue: list[dict[str, Any]] = []
-    skipped: dict[str, str] = {}
+    states: dict[int, str] = {}
+    queue: list[QueuedAgent] = []
+    skipped: dict[int, str] = {}
 
     for assumption in thesis_assumptions(db, thesis.id):
-        key = str(assumption.id)
         counted = impacts.get(assumption.id, [])
-        states[key] = derive_assumption_evidence_state(counted).value
+        states[assumption.id] = derive_assumption_evidence_state(counted).value
         assignment = agent_assignment(
-            state=states[key],
+            state=states[assumption.id],
             importance=assumption.importance,
             support=sum(impact.impact == SUPPORT for impact in counted),
             weaken=sum(impact.impact == WEAKEN for impact in counted),
@@ -328,13 +332,13 @@ def plan_agents(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None
         )
 
         if assignment is None:
-            skipped[key] = (
+            skipped[assumption.id] = (
                 "no_trigger"
                 if assumption.importance in TRIGGERING_IMPORTANCE
                 else "low_importance"
             )
-        elif assignment.mode not in agent["modes"]:
-            skipped[key] = "mode_off"
+        elif assignment.mode not in ledger.agent.modes:
+            skipped[assumption.id] = "mode_off"
         elif previous.get(assumption.id) == look_key(
             ledger,
             prompt_version_id=prompt_version_id,
@@ -342,18 +346,20 @@ def plan_agents(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None
             look_for=str(assignment.look_for),
             description=assumption.description,
         ):
-            skipped[key] = "already_looked"
+            skipped[assumption.id] = "already_looked"
         else:
             queue.append(
-                {
-                    "assumption_id": assumption.id,
-                    "mode": assignment.mode,
-                    "look_for": str(assignment.look_for),
-                }
+                QueuedAgent(
+                    assumption_id=assumption.id,
+                    mode=assignment.mode,
+                    look_for=str(assignment.look_for),
+                )
             )
 
-    agent.update(round_one_states=states, queue=queue, skipped=skipped)
-    run.run_metadata = ledger
+    ledger.agent.round_one_states = states
+    ledger.agent.queue = queue
+    ledger.agent.skipped = skipped
+    write_ledger(run, ledger)
 
 
 # --- one agent ----------------------------------------------------------------------
@@ -390,16 +396,16 @@ def directional_evidence(
     return f"{len(shown)} of {len(rows)}", lines or "(none)"
 
 
-def first_round_diagnostics(plans: dict[str, Any]) -> str:
+def first_round_diagnostics(plans: dict[str, StrategyPlan]) -> str:
     """Each first-round strategy's channel counts and what its cap cut."""
 
     parts = [
         f"{strategy}: channels "
         + ", ".join(
-            f"{channel} {count}" for channel, count in plan["channel_counts"].items()
+            f"{channel} {count}" for channel, count in plan.channel_counts.items()
         )
-        + f"; {len(plan['candidate_ids'])} candidates kept, "
-        + f"{len(plan['dropped'])} cut by the cap"
+        + f"; {len(plan.candidate_ids)} candidates kept, "
+        + f"{len(plan.dropped)} cut by the cap"
         for strategy, plan in plans.items()
         if strategy != AGENT_STRATEGY
     ]
@@ -411,8 +417,8 @@ def build_task(
     *,
     thesis_id: int,
     assumption: ThesisAssumption,
-    entry: dict[str, Any],
-    plans: dict[str, Any],
+    entry: QueuedAgent,
+    plans: dict[str, StrategyPlan],
     prompt_version_id: int | None,
     budget: AgentBudget,
 ) -> AgentTask:
@@ -425,15 +431,15 @@ def build_task(
         else None
     )
     evidence_count, evidence = directional_evidence(
-        db, thesis_id, assumption.id, entry["look_for"]
+        db, thesis_id, assumption.id, entry.look_for
     )
     system, opening = render_agent_prompt(
         {
             "assumption": assumption.description,
             "importance": assumption.importance,
             "node": node.name if node is not None else "none",
-            "mode": entry["mode"],
-            "look_for": entry["look_for"],
+            "mode": entry.mode,
+            "look_for": entry.look_for,
             "max_turns": str(budget.max_turns),
             "max_tool_calls": str(budget.max_tool_calls),
             "evidence_count": evidence_count,
@@ -443,7 +449,7 @@ def build_task(
     )
     return AgentTask(
         assumption_id=assumption.id,
-        mode=entry["mode"],
+        mode=entry.mode,
         system=system,
         opening=opening,
         prompt_version_id=prompt_version_id,
@@ -451,11 +457,11 @@ def build_task(
 
 
 def agent_plan(
-    entry: dict[str, Any], outcome: AgentOutcome, looked_with: dict[str, Any]
-) -> dict[str, Any]:
+    entry: QueuedAgent, outcome: AgentOutcome, looked_with: LookKey
+) -> AgentPlan:
     """An agent's outcome as a plan the judging steps and the read pages know.
 
-    channel_counts, candidate_ids, dropped and the three counts are the keys
+    channel_counts, candidate_ids, dropped and the three counts are the fields
     every plan has; candidate_ids are the accepted nominations. The rest is
     the agent's own record. why and searched stay here and in the trace; the
     judge never sees them. looked_with is the look_key the agent ran under,
@@ -467,39 +473,35 @@ def agent_plan(
         submission = None
     accepted = list(submission.accepted_ids) if submission else []
 
-    return {
-        "channel_counts": {"agent": len(accepted)},
-        "candidate_ids": accepted,
-        "dropped": [],
-        "judged": 0,
-        "skipped_existing": 0,
-        "failed": 0,
-        "mode": entry["mode"],
-        "look_for": entry["look_for"],
-        "stop_reason": outcome.stop_reason,
-        "exhausted": outcome.exhausted,
-        "error": outcome.error,
-        "turns": outcome.turns,
-        "tool_calls": outcome.tool_calls,
-        "tool_errors": outcome.tool_errors,
-        "usage": outcome.usage,
-        "outcome": submission.outcome if submission else None,
-        "nominated_ids": list(submission.nominated_ids) if submission else [],
-        "rejected": [
-            {"signal_id": dropped.id, "reason": dropped.reason}
+    return AgentPlan(
+        channel_counts={"agent": len(accepted)},
+        candidate_ids=accepted,
+        dropped=[],
+        judged=0,
+        skipped_existing=0,
+        failed=0,
+        mode=entry.mode,
+        look_for=entry.look_for,
+        stop_reason=outcome.stop_reason,
+        exhausted=outcome.exhausted,
+        error=outcome.error,
+        turns=outcome.turns,
+        tool_calls=outcome.tool_calls,
+        tool_errors=outcome.tool_errors,
+        usage=outcome.usage,
+        outcome=submission.outcome if submission else None,
+        nominated_ids=list(submission.nominated_ids) if submission else [],
+        rejected=[
+            RejectedNomination(signal_id=dropped.id, reason=dropped.reason)
             for dropped in (submission.dropped if submission else ())
         ],
-        "whys": (
-            {str(key): why for key, why in submission.whys.items()}
-            if submission
-            else {}
-        ),
-        "passages_without_signal": (
+        whys=submission.whys if submission else {},
+        passages_without_signal=(
             list(submission.passages_without_signal) if submission else []
         ),
-        "searched": submission.searched if submission else "",
-        "looked_with": looked_with,
-    }
+        searched=submission.searched if submission else "",
+        looked_with=looked_with,
+    )
 
 
 def check_agent_prompt(db: Session, run: PipelineRun) -> int:
@@ -516,14 +518,14 @@ def check_agent_prompt(db: Session, run: PipelineRun) -> int:
             "--version <label>."
         )
 
-    recorded = run.run_metadata["prompt_version_ids"].get(AGENT_TASK_TYPE)
+    ledger = read_ledger(run)
+    recorded = ledger.prompt_version_ids.get(AGENT_TASK_TYPE)
 
     if recorded is None:
         # Unrecorded when the run opened; no agent has run since, as this
         # step refuses until it is.
-        ledger = copy.deepcopy(run.run_metadata)
-        ledger["prompt_version_ids"][AGENT_TASK_TYPE] = current
-        run.run_metadata = ledger
+        ledger.prompt_version_ids[AGENT_TASK_TYPE] = current
+        write_ledger(run, ledger)
         db.commit()
     elif recorded != current:
         message = (
@@ -552,17 +554,16 @@ def run_next_agent(
     submitting leaves round one's result as it was, and says why.
     """
 
-    ledger = copy.deepcopy(run.run_metadata)
-    entry = ledger["agent"]["queue"][0]
-    key = str(entry["assumption_id"])
-    assumption = db.get(ThesisAssumption, entry["assumption_id"])
-    budget = budget_from(ledger["strategies"][AGENT_STRATEGY])
-    trace = RunTrace(stored_path(ledger["trace_file"]), trace_id=run.id)
+    ledger = read_ledger(run)
+    entry = ledger.agent.queue[0]
+    assumption = db.get(ThesisAssumption, entry.assumption_id)
+    budget = budget_from(ledger.strategies[AGENT_STRATEGY])
+    trace = RunTrace(stored_path(ledger.trace_file), trace_id=run.id)
 
     if assumption is None:
-        ledger["agent"]["skipped"][key] = "assumption_gone"
+        ledger.agent.skipped[entry.assumption_id] = "assumption_gone"
     else:
-        plans = ledger["assumptions"].setdefault(key, {})
+        plans = ledger.assumptions.setdefault(entry.assumption_id, {})
         task = build_task(
             db,
             thesis_id=thesis.id,
@@ -583,22 +584,22 @@ def run_next_agent(
         looked_with = look_key(
             ledger,
             prompt_version_id=prompt_version_id,
-            mode=entry["mode"],
-            look_for=entry["look_for"],
+            mode=entry.mode,
+            look_for=entry.look_for,
             description=assumption.description,
         )
         plan = agent_plan(entry, outcome, looked_with)
         plans[AGENT_STRATEGY] = plan
-        ledger["totals"]["planned"] += len(plan["candidate_ids"])
+        ledger.totals.planned += len(plan.candidate_ids)
         trace.candidates(
             assumption_id=assumption.id,
-            strategy=f"{AGENT_STRATEGY}/{entry['mode']}",
-            channel_counts=plan["channel_counts"],
-            dropped_count=len(plan["rejected"]),
+            strategy=f"{AGENT_STRATEGY}/{entry.mode}",
+            channel_counts=plan.channel_counts,
+            dropped_count=len(plan.rejected),
         )
 
-    ledger["agent"]["queue"] = ledger["agent"]["queue"][1:]
-    run.run_metadata = ledger
+    ledger.agent.queue = ledger.agent.queue[1:]
+    write_ledger(run, ledger)
     db.commit()
 
 
@@ -613,12 +614,17 @@ class MappingStep:
 
 
 def owed_pairs(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> bool:
-    return bool(pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id)))
+    return bool(pending_pairs(read_ledger(run), existing_impact_ids(db, thesis.id)))
 
 
-def queued_agents(run: PipelineRun) -> list[dict[str, Any]]:
-    agent = run.run_metadata.get("agent")
-    return (agent or {}).get("queue") or []
+def queued_agents(run: PipelineRun) -> list[QueuedAgent]:
+    """The agents still to run: an empty list before round one ends, and in a
+    run without an agent phase."""
+
+    agent = read_ledger(run).agent
+    if agent is None or agent.queue is None:
+        return []
+    return agent.queue
 
 
 def settle(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> str:
@@ -630,8 +636,8 @@ def settle(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> str:
     if owed_pairs(db, run, thesis):
         return "judging"
 
-    agent = run.run_metadata.get("agent")
-    if agent is not None and agent["queue"] is None:
+    agent = read_ledger(run).agent
+    if agent is not None and agent.queue is None:
         plan_agents(db, run, thesis)
         db.commit()
     if queued_agents(run):

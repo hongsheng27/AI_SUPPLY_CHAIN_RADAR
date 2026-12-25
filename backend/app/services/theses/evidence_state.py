@@ -16,8 +16,8 @@ The state is worked out each time it is read and never stored. A new judgment
 changes it, and so does re-extracting a document, because a judgment on a
 replaced signal stops counting (counts_toward_evidence_state). A stored copy
 would have to be corrected in both cases, and would be wrong whenever one was
-missed. A mapping run does write down the states before and after it, as a
-record of what it changed, not as the current answer.
+missed. A mapping run does write down the states before and after it
+(run_ledger), as a record of what it changed, not as the current answer.
 """
 
 from collections import defaultdict
