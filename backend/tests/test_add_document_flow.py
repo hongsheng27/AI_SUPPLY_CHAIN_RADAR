@@ -229,6 +229,25 @@ def test_a_segmentation_that_cannot_be_used_leaves_nothing_behind(
     assert db.scalars(select(ExtractionRun)).all() == []
 
 
+def test_an_unusable_segmentation_is_asked_for_once_more(db: Session) -> None:
+    class SecondTimeLucky(FakeModel):
+        def generate_tool_input(self, **request: Any) -> dict[str, Any]:
+            if not self.segmentation_calls:
+                self.segmentation_calls.append(request["prompt"])
+                return {"segments": [{"anchor": "Not in the text", "subject": None}]}
+
+            return super().generate_tool_input(**request)
+
+    source = add_document(db)
+    model = SecondTimeLucky()
+
+    outcome = run_source_extraction(db=db, source=source, provider=model)
+
+    assert outcome.run.status == "success"
+    assert len(model.segmentation_calls) == 2
+    assert model.segmentation_calls[0] == model.segmentation_calls[1]
+
+
 def test_segments_at_once_give_what_one_at_a_time_gives(db: Session) -> None:
     """The calls come back last part first, and nothing about the result shows it."""
 

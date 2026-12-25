@@ -70,15 +70,23 @@ def text_field(entry: object, name: str) -> str | None:
 
 
 def find_anchor(raw_text: str, anchor: str, start: int = 0) -> re.Match[str] | None:
-    """Find the anchor's words, whatever white space lies between them.
+    """Find the anchor by its words, whatever lies between them.
 
-    An anchor often runs past a short heading, and the model may then write the
-    line break as a space. The words still say exactly where the unit begins.
+    The model copies the words reliably, but not always what is around them: it may
+    write a line break as a space, or a heading's # as ##. The words alone say where
+    the unit begins. Marks before them on the same line, like that #, belong to the
+    unit too, as do any marks and blank lines at the top of the document.
     """
 
-    words = r"\s+".join(re.escape(word) for word in anchor.split())
+    words = re.findall(r"\w+", anchor)
 
-    return re.compile(words).search(raw_text, start)
+    if not words:
+        return None
+
+    marks_before = r"(\A\W*|^[^\w\n]*)?"
+    pattern = marks_before + r"\W+".join(words)
+
+    return re.compile(pattern, re.MULTILINE).search(raw_text, start)
 
 
 def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment]:
@@ -86,8 +94,8 @@ def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment
 
     Refuses rather than repairs, on three conditions:
 
-        an anchor that is not in raw_text -- the model paraphrased, so nobody
-        knows where the unit was meant to begin
+        an anchor whose words are not in raw_text -- the model paraphrased, so
+        nobody knows where the unit was meant to begin
         anchors out of order -- spans would overlap or run backwards
         a first anchor past the start -- the text before it would belong to no
         segment and would never be read
@@ -192,6 +200,31 @@ def resolve_subject_company_ids(
     return resolved
 
 
+def propose_segments(
+    source: SourceDocument, provider: LLMProvider
+) -> list[ResolvedSegment]:
+    """Ask the model where the document divides, and resolve its answer."""
+
+    raw_text = source.raw_text or ""
+
+    try:
+        answer = provider.generate_tool_input(
+            prompt=render_prompt(
+                SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+                {"title": source.title or "", "text": raw_text},
+            ),
+            tool=build_segment_document_tool(),
+            tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
+        )
+    except ProviderUnavailableError:
+        raise
+    except RuntimeError as error:
+        # The model answered, but was cut off or did not use the tool.
+        raise SegmentationError(f"No usable segmentation: {error}") from error
+
+    return resolve_segments(raw_text, answer.get("segments") or [])
+
+
 def segment_source_document(
     *,
     db: Session,
@@ -200,9 +233,7 @@ def segment_source_document(
     segmentation_version: str = DEFAULT_SEGMENTATION_VERSION,
     replace: bool = False,
 ) -> list[DocumentSegment]:
-    raw_text = source.raw_text or ""
-
-    if not raw_text.strip():
+    if not (source.raw_text or "").strip():
         raise SegmentationError(f"Document {source.id} has no text to segment.")
 
     existing = db.scalar(
@@ -237,21 +268,12 @@ def segment_source_document(
         )
 
     try:
-        answer = provider.generate_tool_input(
-            prompt=render_prompt(
-                SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
-                {"title": source.title or "", "text": raw_text},
-            ),
-            tool=build_segment_document_tool(),
-            tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
-        )
-    except ProviderUnavailableError:
-        raise
-    except RuntimeError as error:
-        # The model answered, but was cut off or did not use the tool.
-        raise SegmentationError(f"No usable segmentation: {error}") from error
+        resolved = propose_segments(source, provider)
+    except SegmentationError:
+        # Asked once more, because one bad anchor is enough to refuse an answer and
+        # the next answer rarely has one. A second refusal reaches the caller.
+        resolved = propose_segments(source, provider)
 
-    resolved = resolve_segments(raw_text, answer.get("segments") or [])
     company_ids = resolve_subject_company_ids(
         db, [segment.subject for segment in resolved]
     )
