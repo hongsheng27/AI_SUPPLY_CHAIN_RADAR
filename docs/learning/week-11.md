@@ -103,12 +103,14 @@ was only in the documents, where someone reading the page would not see it.
 
 ## 圖有沒有幫到檢索 / Does the graph help retrieval?
 
-以前沒量過，這週量了。**對 Ask 的檢索，幾乎沒有差別**：同一個想法換幾種寫法，30 題保留題的 recall@5 在 0.66 到 0.73 之間跳動，不用圖是 0.66。30 題太少，分不出誰比較好。
+八月量過一次，沒有差別；但那 34 題只有 5 題認得出公司，等於沒真的用到圖。這週把公司認對之後，重新量。**對 Ask 的檢索，還是幾乎沒有差別**：同一個想法換幾種寫法，30 題保留題的 recall@5 在 0.66 到 0.73 之間跳動，不用圖是 0.66。30 題太少，分不出誰比較好。
 
-It had never been measured, so this week it was. **For Ask's retrieval it makes
-almost no difference.** Written several ways, the same idea scores between 0.66
-and 0.73 recall@5 on the 30 held-out questions, against 0.66 with no graph.
-Thirty questions are too few to tell those apart.
+A test in August found no difference, but a company was recognised in only 5 of its
+34 questions, so the graph was hardly used. This week it was measured again, with
+the right companies. **For Ask's retrieval it still makes almost no difference.**
+Written several ways, the same idea scores between 0.66 and 0.73 recall@5 on the 30
+held-out questions, against 0.66 with no graph. Thirty questions are too few to tell
+those apart.
 
 所以做法不是挑分數最高的，而是挑說得通、而且兩組題目都不會變差的：原問題永遠自己查一次，圖只是多給幾票；加節點名，不加同業公司名。換掉原本的做法，是因為它會認錯公司（30 題裡 6 題認錯、6 題漏掉）。
 

@@ -187,8 +187,8 @@ Postgres extension or a search server.
 
 ### 9. The graph finds evidence more than it helps search
 
-**Problem.** The graph was meant to help everywhere, and that had never been
-measured.
+**Problem.** The graph was meant to help everywhere. The one earlier test could not
+tell, because Ask recognised a company in only 5 of its 34 questions.
 
 **What it showed.** In Ask it makes no measurable difference: 0.668 with it and
 0.664 without, on 30 questions. For theses it does: of 312 pairs that point one way
