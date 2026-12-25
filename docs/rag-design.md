@@ -27,7 +27,8 @@ This page is about the first. The second is in
    and prompts use `content`, so nothing is quoted that the source does not say.
 3. **Make a vector.** `indexed_text` becomes 1,024 numbers (Voyage, `voyage-4-lite`).
    Passages are sent as "document" and questions as "query", because the service
-   treats the two differently.
+   treats the two differently. Sixteen passages go in one request, and nothing is
+   stored unless every passage of the document got its vector.
 
 Pressing **Index for search** again only fills in what is missing.
 
