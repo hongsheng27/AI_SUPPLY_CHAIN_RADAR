@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.core.database import Base
 from backend.app.models.company import Company
 from backend.app.models.company_alias import CompanyAlias
@@ -148,9 +149,8 @@ def test_a_field_the_model_could_not_determine_is_stored_as_null() -> None:
     assert stored_name("Unknown Semiconductor") == "Unknown Semiconductor"
 
 
-class EmptyExtractionProvider:
+class EmptyExtractionProvider(LLMProvider):
     model = "mock-empty"
-    last_usage = None
 
     def generate_tool_input(
         self,

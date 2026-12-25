@@ -19,16 +19,31 @@ from backend.app.ai.prompts.segment_document import (
     build_segment_document_tool,
 )
 from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
+from backend.app.ai.providers.mock_provider import MockProvider
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.services.graph.entity_resolution import CompanyResolver
 
 DEFAULT_SEGMENTATION_VERSION = "v2"
+MOCK_SEGMENTATION_VERSION = "mock"
 
 
 class SegmentationError(RuntimeError):
     """The proposed segmentation cannot be used."""
+
+
+def default_segmentation_version(provider: LLMProvider) -> str:
+    """The version a provider's segments are kept under.
+
+    The mock puts a whole document in one segment. Under the real version, a real
+    model would later find that document already segmented and read it in one call.
+    """
+
+    if isinstance(provider, MockProvider):
+        return MOCK_SEGMENTATION_VERSION
+
+    return DEFAULT_SEGMENTATION_VERSION
 
 
 @dataclass(frozen=True)

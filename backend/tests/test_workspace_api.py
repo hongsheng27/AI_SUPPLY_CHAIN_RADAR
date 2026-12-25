@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
     get_llm_provider,
@@ -73,9 +74,7 @@ TEST_TABLES = [
 ]
 
 
-class GroundedExtractionProvider:
-    last_usage = None
-
+class GroundedExtractionProvider(LLMProvider):
     def generate_tool_input(
         self,
         *,
@@ -103,9 +102,8 @@ class GroundedExtractionProvider:
         }
 
 
-class TruncatedExtractionProvider:
+class TruncatedExtractionProvider(LLMProvider):
     model = "test-claude"
-    last_usage: dict[str, int] | None = None
 
     def generate_tool_input(
         self,
@@ -578,8 +576,9 @@ def test_truncated_extraction_persists_failed_run_usage(
 
     assert exc_info.value.run_id == run["id"]
     assert run["status"] == "failed"
-    assert run["input_token_count"] == 100
-    assert run["output_token_count"] == 4096
+    # Both attempts: the retry was paid for too.
+    assert run["input_token_count"] == 200
+    assert run["output_token_count"] == 8192
     # Wrapped with which segment failed, and that the retry was spent. A run reads
     # many segments now, so "which one" is the part worth recording.
     assert "Claude response was truncated at max_tokens=4096." in run["error_message"]

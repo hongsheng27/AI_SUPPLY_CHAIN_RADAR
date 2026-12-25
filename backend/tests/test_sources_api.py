@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
     get_embedding_provider,
@@ -42,9 +43,8 @@ TEST_TABLES = [
 ]
 
 
-class EmptyExtractionProvider:
+class EmptyExtractionProvider(LLMProvider):
     model = "mock-empty"
-    last_usage = None
 
     def generate_tool_input(
         self,
