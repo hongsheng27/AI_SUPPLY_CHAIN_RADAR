@@ -50,10 +50,11 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
-  # The tests build their tables from the models on SQLite, so only this job
-  # runs the migrations, and it runs them on the database the app uses.
+  # The other tests build their tables from the models on SQLite. Only this job
+  # uses the database the app uses, so it runs what SQLite cannot: the migrations
+  # and the search by vectors.
   database:
-    name: Migrations on Postgres
+    name: Migrations and vector search on Postgres
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -79,7 +80,10 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r backend/requirements.txt
+      - run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
       - run: alembic upgrade head
       - run: python -m backend.scripts.seed_supply_chain_graph
       - run: python -m backend.scripts.seed_sample_thesis
+      - run: python -m pytest -q backend/tests/test_vector_search_postgres.py
+        env:
+          TEST_POSTGRES_URL: ${{ env.DATABASE_URL }}
