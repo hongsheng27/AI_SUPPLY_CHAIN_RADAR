@@ -83,4 +83,5 @@ jobs:
       - run: alembic upgrade head
       - run: python -m backend.scripts.register_prompt_version --all
       - run: python -m backend.scripts.seed_supply_chain_graph
+      - run: python -m backend.scripts.seed_company_aliases
       - run: python -m backend.scripts.seed_sample_thesis

@@ -8,8 +8,9 @@
 # this never calls a paid model. It has its own database and its own ports, so
 # it can run beside a local setup on 5432, 8010 and 3001.
 #
-# The article corpus is not in the repo. A fresh start holds the companies, the
-# supply-chain graph and one sample thesis, with no articles or signals.
+# The article corpus is not in the repo. A fresh start holds the companies with
+# their other names, the supply-chain graph and one sample thesis, with no articles
+# or signals.
 name: ai-supply-chain-radar
 
 x-backend: &backend
@@ -49,6 +50,7 @@ services:
         alembic upgrade head
         && python -m backend.scripts.register_prompt_version --all
         && python -m backend.scripts.seed_supply_chain_graph
+        && python -m backend.scripts.seed_company_aliases
         && python -m backend.scripts.seed_sample_thesis
     depends_on:
       db:
