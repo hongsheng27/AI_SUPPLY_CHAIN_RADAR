@@ -43,12 +43,14 @@ from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
 )
-from backend.app.services.theses.thesis_service import (
-    JudgeRequest,
-    ask_judge,
+from backend.app.services.theses.evidence_state import (
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     existing_impact_ids,
+)
+from backend.app.services.theses.judge import (
+    JudgeRequest,
+    ask_judge,
     judge_request,
     store_thesis_impact,
 )

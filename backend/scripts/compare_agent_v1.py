@@ -99,7 +99,7 @@ from backend.app.services.theses.evidence_mapping_service import (
     name_of,
     repo_path,
 )
-from backend.app.services.theses.thesis_service import derive_assumption_evidence_state
+from backend.app.services.theses.evidence_state import derive_assumption_evidence_state
 
 EVAL_DIR = ROOT_DIR / "outputs" / "eval"
 DEFAULT_ORACLE = EVAL_DIR / "oracle-2026-12-14.jsonl"

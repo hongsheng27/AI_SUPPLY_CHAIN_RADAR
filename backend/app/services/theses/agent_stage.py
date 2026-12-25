@@ -75,13 +75,13 @@ from backend.app.services.theses.evidence_mapping_service import (
     stored_path,
     thesis_assumptions,
 )
-from backend.app.services.theses.mapping_run_read_service import thesis_mapping_runs
-from backend.app.services.theses.thesis_service import (
+from backend.app.services.theses.evidence_state import (
     counts_toward_evidence_state,
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     existing_impact_ids,
 )
+from backend.app.services.theses.mapping_run_read_service import thesis_mapping_runs
 
 AGENT_STRATEGY = "agent_v1"
 AGENT_TASK_TYPE = "thesis_agent"

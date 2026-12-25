@@ -18,7 +18,7 @@ from backend.app.models.thesis import (
     ThesisImpact,
 )
 from backend.app.schemas.thesis import AssumptionEvidenceState
-from backend.app.services.theses.thesis_service import (
+from backend.app.services.theses.evidence_state import (
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     find_missing_assumptions,

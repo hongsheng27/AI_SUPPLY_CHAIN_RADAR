@@ -60,7 +60,7 @@ from backend.app.services.theses.evidence_mapping_service import (
     repo_path,
     stored_path,
 )
-from backend.app.services.theses.thesis_service import map_signal_to_assumption
+from backend.app.services.theses.judge import map_signal_to_assumption
 
 REGISTRATION = "docs/learning/week-10-registration.md"
 EVAL_DIR = ROOT_DIR / "outputs" / "eval"

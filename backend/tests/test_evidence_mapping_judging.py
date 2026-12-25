@@ -46,7 +46,7 @@ from backend.app.services.theses.evidence_mapping_service import (
     repo_path,
     stored_path,
 )
-from backend.app.services.theses.thesis_service import store_thesis_impact
+from backend.app.services.theses.judge import store_thesis_impact
 from backend.tests.test_evidence_mapping_open import (
     CONFIRM_PROVIDER_ACTION,
     TABLES,

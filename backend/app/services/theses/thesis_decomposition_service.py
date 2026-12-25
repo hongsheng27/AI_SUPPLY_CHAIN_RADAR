@@ -13,8 +13,8 @@ One forced tool call, and the gates around it:
                       seconds, and the user may have confirmed the thesis meanwhile
     the write         old assumptions out, new ones in, title and node replaced
 
-The service flushes and leaves the commit to the caller, as thesis_service does, so
-the delete and the inserts are committed together or not at all.
+The service flushes and leaves the commit to the caller, as store_thesis_impact does,
+so the delete and the inserts are committed together or not at all.
 """
 
 from collections.abc import Sequence
