@@ -48,3 +48,13 @@ def test_source_document_create_rejects_invalid_metadata_enums(
 
     with pytest.raises(ValidationError):
         SourceDocumentCreate.model_validate(payload)
+
+
+def test_text_pasted_in_a_browser_keeps_plain_line_breaks() -> None:
+    source = SourceDocumentCreate(
+        title="Pasted report",
+        source_type="industry_report",
+        raw_text="A heading\r\n\r\nThe text under it.\rA last line.",
+    )
+
+    assert source.raw_text == "A heading\n\nThe text under it.\nA last line."
