@@ -88,7 +88,7 @@ class GraphVisualizationStats(BaseModel):
     company_count: int
     node_relation_count: int
     company_exposure_count: int
-    legacy_edge_count: int
+    unsourced_edge_count: int
 
 
 class GraphVisualizationResponse(BaseModel):

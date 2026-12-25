@@ -1,6 +1,6 @@
-"""What to tell a reader about an edge stored before today's schema."""
+"""What to tell a reader about a link of the graph that is not fully backed."""
 
-LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."
+NO_SOURCE_NOTE = "Entered by hand; no source document is attached."
 
 
 def edge_schema_warning(
@@ -9,6 +9,6 @@ def edge_schema_warning(
 ) -> str | None:
     warnings = [relation_warning]
     if source_document_id is None:
-        warnings.append(LEGACY_SOURCE_WARNING)
+        warnings.append(NO_SOURCE_NOTE)
     combined = " ".join(warning for warning in warnings if warning)
     return combined or None
