@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.ai.prompts.segment_document import SEGMENT_DOCUMENT_TOOL_NAME
 from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
+from backend.app.ai.providers.mock_provider import MockProvider
 from backend.app.api.dependencies import get_db, get_llm_provider
 from backend.app.core.database import Base
 from backend.app.main import app
@@ -315,6 +316,36 @@ def test_a_model_service_that_is_down_is_not_a_bad_segmentation(db: Session) -> 
         run_source_extraction(db=db, source=source, provider=Down())
 
     assert stored_segments(db, source) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [TEXT, "Short.", "Document:\n\nA text that repeats the prompt's own heading."],
+    ids=["several_parts", "one_word", "repeats_the_heading"],
+)
+def test_the_mock_puts_the_whole_document_in_one_segment(
+    db: Session, text: str
+) -> None:
+    source = add_document(db, text)
+
+    outcome = run_source_extraction(db=db, source=source, provider=MockProvider())
+
+    assert outcome.run.status == "success"
+    [whole] = stored_segments(db, source)
+    assert whole.segmentation_version == "mock"
+    assert (whole.start_offset, whole.end_offset) == (0, len(text))
+
+
+def test_a_real_model_does_not_read_the_split_the_mock_made(db: Session) -> None:
+    """It would find the document segmented, and read all of it in one call."""
+
+    source = add_document(db)
+    run_source_extraction(db=db, source=source, provider=MockProvider())
+
+    outcome = run_source_extraction(db=db, source=source, provider=FakeModel())
+
+    assert outcome.run.segmentation_version == "v2"
+    assert outcome.run.raw_output["segment_count"] == len(PARTS)
 
 
 @pytest.fixture

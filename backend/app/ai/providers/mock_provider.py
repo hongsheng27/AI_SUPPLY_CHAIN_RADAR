@@ -140,6 +140,13 @@ class MockProvider(LLMProvider):
                 ],
             }
 
+        if tool_name == "record_document_segments":
+            # One segment for the whole document. The prompt ends with the
+            # document, and an anchor is the start of a unit copied from it.
+            document = prompt.split("\nDocument:\n", 1)[1]
+
+            return {"segments": [{"anchor": document[:60], "subject": None}]}
+
         if tool_name == "answer_with_citations":
             return {
                 "answer": (
