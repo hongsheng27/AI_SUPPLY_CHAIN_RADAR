@@ -161,6 +161,11 @@ Simple docs updates
 CRUD scaffolding
 ```
 
+## Prompts
+
+What to do after changing one is in
+[ai-pipeline.md](ai-pipeline.md#changing-a-prompt).
+
 ## Graph Maintenance
 
 How a company, a node or a link gets into the graph, and which commands to run after

@@ -51,6 +51,19 @@ size. The detailed records, in Chinese, are in
 - **`retrieval_v2`.** New mapping runs rank the semantic channel first. That
   change was chosen after seeing row 5, so it was only checked for being no
   worse (42/108, 49/147, 28/57) and is not claimed as a gain.
+- **The company graph.** In Ask's search it makes no measurable difference: recall@5
+  is 0.668 with it and 0.664 without on the 30 questions (2 better, 1 worse), and
+  0.873 against 0.858 on 68 earlier questions over the Chinese documents (2 better,
+  none worse). [week-11.md](learning/week-11.md) lists every way of using it that was
+  tried. For a thesis it does find evidence: 31 of the 312 pairs that point either
+  way were found only by one step along the graph.
+- **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
+  added now are cut by a new one, `v2-en`. Tried on three of the 26, it put most cuts
+  in the same places: 18 or 19 of 20 in the two long ones, and 5 of 7 in the short one
+  (21 runs, one of them refused).
+- **Extracting a new document.** Up to eight segments are read at once. For one
+  document with 20 segments, 17 calls took 28.3 seconds, and their own times add up to
+  138.8. The whole extraction took 43 seconds and cost $0.02 (one run).
 - **Evidence-search agent.** Over 9 runs ($0.071) it added 2 new pairs, both
   support, while looking for weakening evidence. It is off by default.
 - **Everything in one prompt.** Giving the model all signals at once (9 calls,

@@ -16,13 +16,13 @@ browse the web.
 
 ```mermaid
 flowchart TB
-    Docs[Source documents] --> Extract[Extract signals<br/>each quote must be in the source]
+    Docs[Source documents] --> Extract[Extract signals, one subject at a time<br/>each quote must be in the source]
     Docs --> Chunk[Split into passages<br/>and embed]
     Extract --> DB[(Postgres + pgvector<br/>signals, passages, company graph)]
     Chunk --> DB
 
     Story[Your investment story] --> Split[Split into assumptions<br/>you confirm them]
-    Split --> Find[Find candidate signals<br/>4 channels, 80 at most]
+    Split --> Find[Find candidate signals<br/>4 rules, 80 at most]
     DB --> Find
     Find --> Judge[Judge one pair at a time<br/>support, weaken, neutral or unclear]
     Judge --> View[Evidence and gaps<br/>for each assumption]
@@ -41,7 +41,9 @@ Four rules are built into the code rather than left to a prompt:
 - A model is called only after the user presses a button. Opening or refreshing
   a page never costs anything.
 
-More detail: [docs/architecture.md](docs/architecture.md).
+How the parts fit together is in [docs/architecture.md](docs/architecture.md), and
+the reason for each choice, with what it costs, is in
+[docs/design-decisions.md](docs/design-decisions.md).
 
 ## Results
 
@@ -55,11 +57,12 @@ results are shown as counts with their size.
 | Embedding 1,052 signals | 92.3 s, then 2.2 s once the vectors are stored |
 | Evidence found for a thesis | 39/108, 40/147 and 22/57 of the pairs an exhaustive run by the same model marked support or weaken |
 | Judge against a human | Agrees on 9/20 support and 3/14 weaken (54 pairs, one labeller) |
+| The company graph | No measurable difference in Ask: recall@5 is 0.668 with it and 0.664 without (30 questions). For a thesis, 31 of 312 pairs were found only by one step along the graph |
 
-The last two rows are the weak points: retrieval misses more than half of the
-pairs, and the judge gives a direction too easily. Read its labels as leads to
-check, not as findings. Sample sizes, limits and the other measurements,
-including the search agent, are in [docs/evaluation.md](docs/evaluation.md).
+The weak points are the evidence search, which misses more than half of the pairs,
+and the judge, which gives a direction too easily. Read its labels as leads to
+check, not as findings. Sample sizes, limits and the other measurements, including
+the search agent, are in [docs/evaluation.md](docs/evaluation.md).
 
 ## Run it
 
@@ -76,9 +79,11 @@ docker compose down --volumes
 ```
 
 This setup uses mock models and starts with 87 companies, the supply-chain
-graph and one sample thesis. The articles are not in this repo, so there are no
-sources or signals. **Ask always returns the same sample answer here, whatever
-you type, and its [S1] and [S2] marks point to no real source.**
+graph and one sample thesis. The articles are not in this repo. To see one go
+through, paste [the sample article](docs/samples/sample-article.md) into the
+Sources page, then press **Run extraction** and **Index for search**. The mock's
+signals are made up, so the page does not show them. **Ask always returns the same
+sample answer here, whatever you type, and its quotes come from no document.**
 
 ### Local development
 
@@ -106,7 +111,9 @@ Install, create the tables and load the starting data:
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 .venv/bin/alembic upgrade head
+.venv/bin/python -m backend.scripts.register_prompt_version --all
 .venv/bin/python -m backend.scripts.seed_supply_chain_graph
+.venv/bin/python -m backend.scripts.seed_company_aliases
 .venv/bin/python -m backend.scripts.seed_sample_thesis
 ```
 
@@ -142,31 +149,30 @@ Real models cost money. Set these in `.env` and restart the backend:
 | `DEEPINFRA_THINKING_BUDGET` | `2048` is the setting the results used |
 | `THESIS_AGENT` | `on` turns the search agent on; the default is `off` |
 
-Add your own documents on the Sources page. These scripts do the larger jobs;
-run them from the repo root as `.venv/bin/python -m backend.scripts.<name>`.
-The segment and extract scripts call the model:
+Add your own documents on the Sources page. With DeepInfra, extracting the sample
+article takes 14 to 25 seconds and costs less than half a cent.
 
-| Script | What it does |
-| --- | --- |
-| `seed_supply_chain_graph` | Loads or updates the companies, nodes and relations |
-| `seed_company_aliases` | Adds the other names documents use for a company |
-| `segment_source_documents` | Splits documents into segments for extraction |
-| `extract_source_documents` | Extracts signals; can resume where it stopped |
-| `summarize_trace` | Reports latency, tokens and cost of a run |
+There are scripts for larger jobs, such as extracting many documents and working out
+what a run cost. [backend/scripts/README.md](backend/scripts/README.md) lists them
+all, and says which ones cost money and what each one changes.
+
+After changing a prompt, run `register_prompt_version --all` again. A run refuses to
+start with a prompt whose text is not on record.
 
 ## Limits
 
 - **Documents.** 26 documents, translated from Chinese. Results may not carry
   over to other text.
-- **Graph.** 87 companies, 18 nodes and 9 links between nodes. The links are
-  written by hand and carry no source.
+- **Graph.** 87 companies, 18 nodes and 93 links, kept by hand. Most links do not
+  name the document they came from, and the graph page says so.
 - **Quotes.** The check proves that a signal's quote is in the source, not that
   its summary follows from it. An Ask citation always names a passage that was
   retrieved, but nothing checks that the passage backs the sentence, and 81 of
   199 excerpts were shortened or reworded.
 - **Evaluation.** One person labelled the judge sample. The exhaustive run used
   the same model as the product, so it is not independent truth.
-- **Ask** recognises one company per question.
+- **Ask** knows a company only by the names in the graph. It has no filter by date,
+  and it always answers from five passages.
 - **Security.** There is no login. Run it on your own machine only.
 
 ## Stack
@@ -176,12 +182,13 @@ pgvector; DeepSeek V4.1 Flash on DeepInfra or Claude Sonnet 5; Voyage
 embeddings; GitHub Actions and Docker Compose.
 
 ```text
+backend/app/api/        HTTP routes
+backend/app/services/   what the product does, in eight packages
 backend/app/ai/         prompts and model providers
 backend/app/rag/        chunking, embeddings, hybrid retrieval
-backend/app/services/   extraction, grounding, thesis mapping, agent
+backend/app/schemas/    the shapes that go in and out
 backend/app/models/     database tables
-backend/app/api/        HTTP routes
-backend/scripts/        one-off and evaluation scripts
+backend/scripts/        setup, larger jobs and measurements
 backend/tests/          tests, run on in-memory SQLite
 frontend/               the web app
 docs/                   design, evaluation and weekly notes
@@ -189,6 +196,7 @@ docs/                   design, evaluation and weekly notes
 
 ## Future work
 
+- Label more pairs for the judge, and find out why it gives a direction too easily.
 - Give every graph link a source document, then follow links over more than one
   step.
 - Check that Ask excerpts match their passage word for word.
@@ -197,12 +205,14 @@ docs/                   design, evaluation and weekly notes
 
 ## Documents
 
-- [Architecture](docs/architecture.md)
-- [Evaluation results and labelling guide](docs/evaluation.md)
-- [Retrieval design](docs/rag-design.md)
-- [Data sources](docs/data-sources.md)
-- [Development workflow and graph maintenance](docs/development.md)
-- [Week 10 design](docs/learning/week-10.md) and
-  [weekly notes](docs/learning/README.md), mostly in Chinese
+Read these three first, in this order:
+
+1. [Architecture](docs/architecture.md): what it does and how the parts fit together
+2. [Design decisions](docs/design-decisions.md): what was chosen, what was turned
+   down, and what it costs
+3. [Evaluation](docs/evaluation.md): how well it works, and the labelling guide
+
+[docs/README.md](docs/README.md) lists the rest: the model calls, the search, the
+graph, the scripts, and the weekly notes, which are mostly in Chinese.
 
 Nothing this project produces is investment advice.

@@ -31,8 +31,8 @@ The pages do the same for one document at a time.
 
 | Script | What it does | Calls | Changes |
 | --- | --- | --- | --- |
-| `segment_source_documents` | Cuts each document into segments. `--status` only shows them | model | Segments |
-| `extract_source_documents` | Extracts signals from every document that has none yet, and can be stopped and started again | model | Runs and signals |
+| `extract_source_documents` | Extracts signals from every document that has none yet, and cuts it into segments first if needed. Can be stopped and started again | model | Segments, runs and signals |
+| `segment_source_documents` | Only cuts documents into segments, to look at them before extracting or to do one again with `--replace`. `--status` calls no model | model | Segments |
 
 ## After the graph has changed
 

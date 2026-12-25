@@ -67,14 +67,16 @@ Three paths run through this picture.
 
 ## Path 1: an article becomes signals
 
-1. **Add.** The article is stored as it is. One that is already there is
-   recognised by its URL, or by its title and text when it has no URL.
+1. **Add.** The article is stored as it was written, with plain line breaks. One
+   that is already there is recognised by its URL, or by its title and text when it
+   has no URL.
 2. **Segment.** The model names the parts of the document: the first words of
-   each part, and the company it is about. Code then finds those words in the
-   text. They must be exact quotes, in order, and the first must be at the very
-   start. If not, nothing is stored.
+   each part, and the company it is about. Code finds those words in the text and
+   cuts there. The words must be in the text, the parts in order, and the first
+   part at the very start. An answer that fails is asked for once more, and if
+   that one fails too, the document is not extracted.
 3. **Extract.** The model reads one segment at a time and returns signals in a
-   fixed form: company, node, type, sentiment, summary and the quote. Several
+   fixed form: company, node, type, sentiment, summary and the quote. Eight
    segments are read at once, and each is tried twice.
 4. **Check.** A signal is dropped if its quote is not an exact part of the
    segment. Signals about the same company, node and type are merged, and the
@@ -166,6 +168,15 @@ out from those answers whenever a page is opened:
 | Support, no weaken | Supported |
 | Weaken, no support | Challenged |
 | Both | Mixed |
+
+### What a run keeps
+
+A run is worked through over many requests, so whatever the next one needs is saved
+on the run itself, as JSON in `PipelineRun.run_metadata`: the candidates of each
+assumption and how many of them are judged, the evidence states before and after,
+and the model, prompts and settings the run works under. Only
+`theses/run_ledger.py` reads or writes it, through typed models. A field that was
+added later may be missing in an old run, and the run still loads.
 
 ### The search agent
 
@@ -291,7 +302,10 @@ Four things worth knowing:
 | What happens | What the system does |
 | --- | --- |
 | The model or embedding service is down | Answers 502 with the reason |
+| The prompt in the code is not on record | No call is made, and the page names the command that records it |
 | It goes down during an extraction | The run is marked failed, and the page keeps showing the previous run's signals |
+| One segment cannot be extracted, after two tries | The same: a document with a silent gap would look fully read |
+| A document cannot be split into segments, after two tries | It is not extracted, and the page says why |
 | It goes down during a mapping run | Judged pairs are kept, and the run stays open to be continued |
 | One judgment cannot be used | That pair is counted as failed, the run goes on, and the next run tries it again |
 | An answer was cut off at the token limit | It counts as a failure, even if part of it could be read |
@@ -320,7 +334,8 @@ menu.
 - **Tests** run on in-memory SQLite with fake models, so they need no key and no
   network.
 - **CI** runs them on every push, with the linters and the frontend build. A
-  separate job runs all migrations on a real Postgres.
+  separate job uses a real Postgres for what SQLite cannot do: the migrations, and
+  the search by vectors.
 - **Quality** is measured apart from the tests, by scripts that run on the real
   database. The results are in [evaluation.md](evaluation.md).
 

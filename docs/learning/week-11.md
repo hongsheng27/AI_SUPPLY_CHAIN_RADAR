@@ -45,18 +45,33 @@ time and stay out of each other's files as far as possible.
 
 ### 新增文件 / Add a document
 
-- **動哪些檔案 / Files**：`services/documents/`、`services/signals/`、`ai/prompts/` 的版本標籤、`routes/sources.py`、Sources 的畫面、`docker-compose.yml`。
-  `services/documents/`, `services/signals/`, the version labels in `ai/prompts/`, `routes/sources.py`, the Sources pages, `docker-compose.yml`.
-- **加什麼 / Added**：自動分段、英文分段 prompt、一次登記所有 prompt 版本的指令、可以同時處理多段的抽取。
-  Automatic segmentation, an English segmentation prompt, one command that records every prompt version, and extraction that handles several segments at once.
+- **動哪些檔案 / Files**：`services/documents/`、`services/signals/`、`ai/prompts/` 的版本標籤、`routes/sources.py`、Sources 的畫面、`docker-compose.yml`、CI。
+  `services/documents/`, `services/signals/`, the version labels in `ai/prompts/`, `routes/sources.py`, the Sources pages, `docker-compose.yml` and CI.
+- **加什麼 / Added**：自動分段、英文分段 prompt、一次登記所有 prompt 版本的指令、可以同時處理多段的抽取，還有一篇自己寫的範例文章，沒有金鑰的人也能走完整個流程。
+  Automatic segmentation, an English segmentation prompt, one command that records every prompt version, extraction that handles several segments at once, and a sample article written for this repo, so that someone without a key can go through the whole flow.
 - **動不動既有行 / Existing lines**：會，抽取不再拒絕沒分段的文件。
   Yes: extraction no longer refuses a document without segments.
+- **做到一半發現的 / Found on the way**：三件事，都一起修了。
+  Three things, all fixed here.
+  - 模型抄每一段的開頭時，可能把 `#` 寫成 `##`，或把換行寫成空格，整篇就被拒絕。現在只比對文字；答案不能用時，再問一次。
+    When it copies the first words of a part, the model may write `#` as `##`, or a
+    line break as a space, and then the whole document was refused. Now only the words
+    are compared, and an answer that cannot be used is asked for once more.
+  - 瀏覽器送出的換行是兩個字元，跨行的引文永遠對不上。現在存之前先統一。
+    A browser sends each line break as two characters, so a quote across two lines
+    never matched. They are made plain before the text is stored.
+  - 建搜尋索引時，每一段各送一次請求，21 段要 21.5 秒。現在 16 段一起送，只要 2.6 秒，向量一樣。
+    Indexing sent one request per passage, which took 21.5 seconds for 21 of them.
+    Sixteen now go together, and it takes 2.6 seconds, with the same vectors.
 
 ### Thesis 內部 / Thesis internals
 
-- **動哪些檔案 / Files**：只有 `services/theses/`、`services/graph/` 和它們的測試。
-  Only `services/theses/`, `services/graph/` and their tests.
-- **加什麼 / Added**：`run_ledger.py`、`judge.py`、`evidence_state.py`。
+- **動哪些檔案 / Files**：`services/theses/`、`services/graph/` 和它們的測試；用到的路由和腳本只改引用。
+  `services/theses/`, `services/graph/` and their tests. The route and the scripts that use them only change their imports.
+- **加什麼 / Added**：`run_ledger.py`（紀錄的型別）、`judge.py`（問評審、存答案）、`evidence_state.py`（算狀態）、`graph_distance.py`（在圖上隔幾步）。`thesis_service.py` 拆完就沒了。
+  `run_ledger.py` (the types of the record), `judge.py` (asks the judge and stores the
+  answer), `evidence_state.py` (works out the state) and `graph_distance.py` (how far
+  apart on the graph). Nothing is left of `thesis_service.py`.
 - **動不動既有行 / Existing lines**：會，但存進資料庫的 JSON 一個欄位都不變。
   Yes, but the JSON stored in the database keeps every field as it was.
 
@@ -87,7 +102,7 @@ The scripts that go, and why. All of them are still in the git history.
 | `seed_evaluation_cases` | 5 個案例指向已經刪掉的文件 / Its 5 cases point at documents that are gone |
 | `query_company_graph_context` | 自己抄了一份查圖的邏輯，上下游也標錯；公司頁面看得到一樣的東西 / Its own copy of the graph lookup, with the same mistake in direction; the company page shows the same |
 | `search_document_chunks` | 只做向量那一半，卻說是產品的搜尋 / Only the vector half, though it says it is what the product runs |
-| `backfill_signal_graph_mapping` | 另一套較弱的比對規則，不看別名；`resolve_signal_companies` 做得更好 / A second, weaker matching rule that ignores aliases; `resolve_signal_companies` does it better |
+| `backfill_signal_graph_mapping`（和它的 `signal_graph_backfill_service` / and its service） | 另一套較弱的比對規則，不看別名；`resolve_signal_companies` 做得更好 / A second, weaker matching rule that ignores aliases; `resolve_signal_companies` does it better |
 
 圖的頁面原本說有 89 條「舊的關係值」會顯示成 unknown。其實那 89 條的種類都正確，只是沒有附來源文件，所以改成照實說。
 
@@ -100,6 +115,12 @@ Thesis 頁面也多了一句話：這些判斷是模型做的，而且它太容�
 The thesis page gains a line as well: a model made these judgments, it gives a
 direction too easily, and they are leads to check. Until now the result of that check
 was only in the documents, where someone reading the page would not see it.
+
+另外補了一個一直缺的測試：用向量搜尋的那段 SQL。其他測試都跑在 SQLite 上，而 SQLite 沒有向量，所以這段寫錯了也不會有人發現。現在 CI 會在真的 Postgres 上跑它。
+
+One missing test was added too: the SQL that searches by vectors. Every other test
+runs on SQLite, which has no vectors, so a mistake there would have gone unnoticed.
+CI now runs it on a real Postgres.
 
 ## 圖有沒有幫到檢索 / Does the graph help retrieval?
 
@@ -134,12 +155,12 @@ semantic search (the 30 closest summaries) nor name matching found them.
 The limit is US$1.08 across all branches. Embeddings run on Voyage and are
 not priced here.
 
-| 項目 / Item | 上限 / Limit |
-| --- | --- |
-| Ask：實際問幾題 / Ask: a few real questions | $0.10 |
-| 新增文件：真的分段和抽取 / Add a document: real segmentation and extraction | $0.45 |
-| Thesis 內部 / Thesis internals | $0 |
-| 最後整合檢查 / Final check together | $0.30 |
+| 項目 / Item | 上限 / Limit | 花掉 / Spent |
+| --- | --- | --- |
+| Ask：實際問幾題 / Ask: a few real questions | $0.10 | |
+| 新增文件：真的分段和抽取 / Add a document: real segmentation and extraction | $0.45 | $0.125 |
+| Thesis 內部 / Thesis internals | $0 | $0 |
+| 最後整合檢查 / Final check together | $0.30 | |
 
 ## 檔案搬到哪 / Where the files moved
 
@@ -151,11 +172,11 @@ Older notes keep their paths; use this table. All of these are under
 | 套件 / Package | 檔案 / Files |
 | --- | --- |
 | `common/` | `read_service_helpers`, `run_trace`, `current_signals` (new) |
-| `graph/` | `entity_resolution`, `graph_mapping`, `graph_read_service`, `graph_visualization_service`, `company_context` (new), `edge_warnings` (new) |
+| `graph/` | `entity_resolution`, `graph_mapping`, `graph_read_service`, `graph_visualization_service`, `company_context` (new), `edge_warnings` (new), `graph_distance` (from `thesis_service`) |
 | `documents/` | `source_document_service`, `document_segmentation_service`, `source_index_service`, `batch_index_service`, `batch_source_selection_service` |
-| `signals/` | `extraction_service`, `extraction_run_service`, `batch_extraction_service`, `dedupe`, `grounding`, `signal_graph_backfill_service` |
+| `signals/` | `extraction_service`, `extraction_run_service`, `batch_extraction_service`, `dedupe`, `grounding` |
 | `ask/` | `ask_service` |
-| `theses/` | `thesis_service`, `thesis_read_service`, `thesis_workflow_service`, `thesis_decomposition_service`, `candidate_generation`, `evidence_mapping_service`, `mapping_run_read_service`, `agent_runtime`, `agent_stage`, `agent_tools` |
+| `theses/` | `judge` and `evidence_state` (both from `thesis_service`), `run_ledger` (new), `thesis_read_service`, `thesis_workflow_service`, `thesis_decomposition_service`, `candidate_generation`, `evidence_mapping_service`, `mapping_run_read_service`, `agent_runtime`, `agent_stage`, `agent_tools` |
 | `evaluation/` | `evaluation_service`, `evaluation_read_service` |
 | `reports/` | `weekly_report_service`, `dashboard_service` |
 

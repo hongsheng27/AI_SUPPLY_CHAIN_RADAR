@@ -60,12 +60,15 @@ not guarded.
 | --- | --- |
 | **In** | The title and the whole text |
 | **Out** | For each part: the words it begins with, and the company it is about |
-| **Checked** | Those words are in the text exactly, the parts are in order, and the first one is at the very start |
-| **When it fails** | Nothing is stored, and the document is not extracted |
+| **Checked** | Those words are in the text, one after another; the parts are in order; and the first one is at the very start |
+| **When it fails** | The model is asked once more. If that answer fails too, nothing is stored and the document is not extracted |
 | **Code** | `segment_document.py`, `resolve_segments` |
 
-The model points and code cuts, so a segment's text is always the document's own. A
-partly usable answer is refused as a whole, because the missing part would never be
+The model points and code cuts, so a segment's text is always the document's own. Only
+the words are compared. A line break written as a space, or a different quotation
+mark, does not change where a part begins.
+
+A partly usable answer is refused as a whole, because the missing part would never be
 read and nobody would notice.
 
 The first version split at headings with a text rule. It fitted one layout and failed
@@ -73,7 +76,8 @@ silently on the others.
 
 The parts carry a label of their own, `segmentation_version`, which is not the
 prompt's version. A new way of cutting is stored beside the old one, because the
-labelled cases point at the old one.
+labelled cases point at the old one. The mock makes one segment of the whole document
+and labels it `mock`, so a real model never reuses that split.
 
 ## 2. Extract signals
 
@@ -85,7 +89,13 @@ labelled cases point at the old one.
 | **When it fails** | A segment is tried twice. If it fails twice, the run is marked failed, none of its signals are stored, and the page keeps showing the previous run |
 | **Code** | `extract_signal.py`, `run_source_extraction` |
 
-- **Quote.** No exact quote, no signal. 5 of 1,365 signals were dropped here.
+- **Eight segments at once.** The answers are put back in the document's order before
+  they are merged, so the result is the same as reading one after another. After a
+  failure no new segment is sent. The calls already on their way are waited for, and
+  their tokens are counted.
+- **Quote.** No exact quote, no signal. 5 of 1,365 signals were dropped here. A pasted
+  article is stored with plain line breaks: a browser sends each one as two
+  characters, and a quote across two lines would never match.
 - **Missing labels.** A label the model left out becomes "unknown" instead of failing
   the whole document. The type and the summary are required.
 - **Duplicates.** Signals with the same company, node and type are one signal. The one
@@ -186,7 +196,9 @@ for.
 ## Changing a prompt
 
 1. Edit the text, and give it a new label. The label is the constant above the text.
-   `test_prompt_labels.py` fails if only one of the two has changed.
+   Then add the text's digest to `LABELLED_TEXTS` in `test_prompt_labels.py`, which
+   fails until it is there and shows the digest it expects. Older lines never change,
+   because finished runs name the label to say which text they used.
 2. Record it: `.venv/bin/python -m backend.scripts.register_prompt_version --all`.
    A run looks up its prompt by the exact text and refuses to start without a match.
 3. For extraction, run the 37 labelled cases before extracting the documents again.
