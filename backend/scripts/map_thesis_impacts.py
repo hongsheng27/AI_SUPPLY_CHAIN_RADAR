@@ -8,7 +8,7 @@ from backend.app.models.thesis import (
     InvestmentThesis,
     ThesisAssumption,
 )
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.thesis_service import (
     create_thesis_impact,
     existing_impact_ids,
 )

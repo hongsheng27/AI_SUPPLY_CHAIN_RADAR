@@ -38,11 +38,10 @@ from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.evaluation_service import (
+from backend.app.services.evaluation.evaluation_service import (
     EVALUATED_FIELDS,
     GroupEvaluation,
     MappedActualSignal,
@@ -50,8 +49,11 @@ from backend.app.services.evaluation_service import (
     evaluate_case_group,
     group_evaluation_cases,
 )
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.graph_mapping import find_node_exact
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.graph.graph_mapping import find_node_exact
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
 from backend.scripts.extract_labelled_segments import load_recorded
 
 CASE_SET = "week11_real_corpus"

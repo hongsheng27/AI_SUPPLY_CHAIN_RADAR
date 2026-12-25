@@ -10,7 +10,7 @@ from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     ExtractionRunFailedError,
     build_source_metadata,
     get_latest_successful_run_ids_by_source,
@@ -138,7 +138,7 @@ def test_a_field_the_model_could_not_determine_is_stored_as_null() -> None:
     called unknown in the graph and on screen.
     """
 
-    from backend.app.services.extraction_run_service import stored_name
+    from backend.app.services.signals.extraction_run_service import stored_name
 
     assert stored_name("unknown") is None
     assert stored_name(" Unknown ") is None

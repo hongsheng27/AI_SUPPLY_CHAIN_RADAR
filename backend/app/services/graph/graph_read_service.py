@@ -20,10 +20,12 @@ from backend.app.schemas.workspace import (
     NodeListResponse,
     NodeRelationRead,
 )
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.read_service_helpers import (
+from backend.app.services.common.read_service_helpers import (
     list_traceable_signals,
     normalize_relation_type,
+)
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
 )
 
 LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."

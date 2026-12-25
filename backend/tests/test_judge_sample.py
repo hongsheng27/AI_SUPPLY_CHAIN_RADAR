@@ -21,8 +21,8 @@ from sqlalchemy.pool import StaticPool
 from backend.app.core.database import Base
 from backend.app.models import ExtractedSignal, InvestmentThesis, ThesisAssumption
 from backend.app.schemas.thesis import ThesisImpactMappingResult
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.thesis_service import build_signal_context
+from backend.app.services.theses.candidate_generation import load_signal_pool
+from backend.app.services.theses.thesis_service import build_signal_context
 from backend.scripts.build_oracle import (
     REGISTRATION,
     OracleSettings,

@@ -30,7 +30,7 @@ from backend.app.models.thesis import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.thesis_service import (
     build_assumption_context,
     existing_impact_ids,
     map_signal_to_assumption,

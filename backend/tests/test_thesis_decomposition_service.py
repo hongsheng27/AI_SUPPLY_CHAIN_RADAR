@@ -20,7 +20,7 @@ from backend.app.models.thesis import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.thesis_decomposition_service import (
+from backend.app.services.theses.thesis_decomposition_service import (
     DecompositionOutputError,
     DecompositionRefusedError,
     decompose_thesis,

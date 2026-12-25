@@ -41,7 +41,7 @@ from backend.app.schemas.ask import (
     AskResponse,
     WhyThisAnswerTrace,
 )
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     ExtractionRunFailedError,
 )
 from backend.scripts.seed_supply_chain_graph import RELATIONS

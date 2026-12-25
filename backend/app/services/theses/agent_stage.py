@@ -47,7 +47,8 @@ from backend.app.schemas.thesis import (
     ImpactWeight,
     ThesisImpactType,
 )
-from backend.app.services.agent_runtime import (
+from backend.app.services.common.run_trace import RunTrace
+from backend.app.services.theses.agent_runtime import (
     AGENT_MODES,
     DEFAULT_BUDGET,
     AgentBudget,
@@ -55,14 +56,14 @@ from backend.app.services.agent_runtime import (
     AgentTask,
     run_agent,
 )
-from backend.app.services.agent_tools import (
+from backend.app.services.theses.agent_tools import (
     SUMMARY_CHARS,
     CheckedSubmission,
     PassageSearch,
     ThesisAgentTools,
     clip,
 )
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses.evidence_mapping_service import (
     STEP_TIME_BUDGET_SECONDS,
     StepRefusedError,
     check_run_can_continue,
@@ -74,9 +75,8 @@ from backend.app.services.evidence_mapping_service import (
     stored_path,
     thesis_assumptions,
 )
-from backend.app.services.mapping_run_read_service import thesis_mapping_runs
-from backend.app.services.run_trace import RunTrace
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.mapping_run_read_service import thesis_mapping_runs
+from backend.app.services.theses.thesis_service import (
     counts_toward_evidence_state,
     current_impacts_by_assumption,
     derive_assumption_evidence_state,

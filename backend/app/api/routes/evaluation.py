@@ -8,7 +8,7 @@ from backend.app.schemas.workspace import (
     EvaluationRunDetailResponse,
     EvaluationRunListResponse,
 )
-from backend.app.services.evaluation_read_service import (
+from backend.app.services.evaluation.evaluation_read_service import (
     get_evaluation_run_detail,
     list_evaluation_runs,
 )

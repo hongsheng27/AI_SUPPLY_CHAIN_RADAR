@@ -60,7 +60,7 @@ from backend.app.rag.retrieval import (
     search_chunk_variant_by_embedding,
     search_document_chunks_by_embedding,
 )
-from backend.app.services.ask_service import (
+from backend.app.services.ask.ask_service import (
     build_graph_guided_retrieval_query,
     detect_company_from_question,
     expand_graph_context,

@@ -56,7 +56,7 @@ from backend.app.rag.context_builder import (
 )
 from backend.app.rag.embeddings import build_embedding_provider
 from backend.app.schemas.ask import AnswerWithCitationsResult
-from backend.app.services.ask_service import retrieve_graph_guided_chunks
+from backend.app.services.ask.ask_service import retrieve_graph_guided_chunks
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT_DIR / "outputs" / "probes"

@@ -9,10 +9,10 @@ from backend.app.schemas.source_batch import (
     BatchIndexSourcesResponse,
     BatchOperationStatus,
 )
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_source_selection_service import (
     select_batch_source_documents,
 )
-from backend.app.services.source_index_service import index_source_document
+from backend.app.services.documents.source_index_service import index_source_document
 
 
 def get_index_counts_by_source(

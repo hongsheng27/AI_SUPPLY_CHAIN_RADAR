@@ -31,12 +31,12 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.core.database import Base
 from backend.app.models import InvestmentThesis, ThesisAssumption
-from backend.app.services.candidate_generation import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     SignalEmbeddingCache,
     load_signal_pool,
 )
-from backend.app.services.entity_resolution import CompanyResolver
 from backend.scripts import compare_retrieval_v1
 from backend.scripts.build_oracle import OracleSettings
 from backend.scripts.compare_retrieval_v1 import (

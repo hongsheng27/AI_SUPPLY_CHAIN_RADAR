@@ -45,7 +45,8 @@ from sqlalchemy.orm import Session
 from backend.app.core.database import SessionLocal
 from backend.app.models import ThesisAssumption
 from backend.app.rag.embeddings import EmbeddingProvider, build_embedding_provider
-from backend.app.services.candidate_generation import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.theses.candidate_generation import (
     CANDIDATE_CAP,
     CHANNEL_RANK,
     RETRIEVAL_V1,
@@ -62,8 +63,7 @@ from backend.app.services.candidate_generation import (
     semantic_scores,
     top_k_signal_ids,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.evidence_mapping_service import repo_path
+from backend.app.services.theses.evidence_mapping_service import repo_path
 from backend.scripts.build_oracle import (
     EVAL_DIR,
     OracleRefusedError,

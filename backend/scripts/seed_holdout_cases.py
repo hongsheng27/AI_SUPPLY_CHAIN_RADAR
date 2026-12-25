@@ -29,11 +29,11 @@ from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.extracted_signal import SignalType
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.graph_mapping import find_node_exact
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.graph.graph_mapping import find_node_exact
 
 WORKSHEET = Path("outputs/review/holdout-worksheet.md")
 CASE_SET = "week11_holdout"

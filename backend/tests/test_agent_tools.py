@@ -38,9 +38,10 @@ from backend.app.models import (
 )
 from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.extracted_signal import SignalType
-from backend.app.services import agent_tools
-from backend.app.services.agent_runtime import SUBMIT_TOOL, AgentTask, run_agent
-from backend.app.services.agent_tools import (
+from backend.app.services.common.run_trace import RunTrace
+from backend.app.services.theses import agent_tools
+from backend.app.services.theses.agent_runtime import SUBMIT_TOOL, AgentTask, run_agent
+from backend.app.services.theses.agent_tools import (
     DROP_REASONS,
     EXCERPT_CHARS,
     SEARCHED_CHARS,
@@ -51,7 +52,6 @@ from backend.app.services.agent_tools import (
     ThesisAgentTools,
     ToolInputError,
 )
-from backend.app.services.run_trace import RunTrace
 
 TABLES = [
     Company.__table__,

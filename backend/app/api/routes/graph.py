@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.dependencies import get_db
 from backend.app.schemas.workspace import GraphVisualizationResponse
-from backend.app.services.graph_visualization_service import (
+from backend.app.services.graph.graph_visualization_service import (
     get_graph_visualization,
 )
 

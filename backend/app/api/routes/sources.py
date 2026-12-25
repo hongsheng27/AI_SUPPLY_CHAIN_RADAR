@@ -38,24 +38,24 @@ from backend.app.schemas.source_document import (
     SourceListResponse,
 )
 from backend.app.schemas.workspace import ExtractSourceResponse
-from backend.app.services.batch_extraction_service import (
-    run_batch_source_extraction,
-)
-from backend.app.services.batch_index_service import run_batch_source_indexing
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_index_service import run_batch_source_indexing
+from backend.app.services.documents.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
 )
-from backend.app.services.extraction_run_service import (
-    run_source_extraction,
-)
-from backend.app.services.source_document_service import (
+from backend.app.services.documents.source_document_service import (
     backfill_missing_source_metadata,
     get_or_create_source_document,
     get_source_detail,
     list_source_documents,
 )
-from backend.app.services.source_index_service import (
+from backend.app.services.documents.source_index_service import (
     index_source_document,
+)
+from backend.app.services.signals.batch_extraction_service import (
+    run_batch_source_extraction,
+)
+from backend.app.services.signals.extraction_run_service import (
+    run_source_extraction,
 )
 
 router = APIRouter(

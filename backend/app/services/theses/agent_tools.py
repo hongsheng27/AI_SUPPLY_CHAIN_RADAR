@@ -41,12 +41,14 @@ from backend.app.rag.hybrid import search_document_chunks_hybrid
 from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.ask import GraphContextKind
 from backend.app.schemas.extracted_signal import SignalType
-from backend.app.services.agent_runtime import DEFAULT_BUDGET, SUBMIT_TOOL
-from backend.app.services.ask_service import expand_graph_context
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.graph_mapping import find_node_exact
-from backend.app.services.thesis_service import existing_impact_ids
+from backend.app.services.ask.ask_service import expand_graph_context
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.graph.graph_mapping import find_node_exact
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
+from backend.app.services.theses.agent_runtime import DEFAULT_BUDGET, SUBMIT_TOOL
+from backend.app.services.theses.thesis_service import existing_impact_ids
 
 SEARCH_PASSAGES = "search_passages"
 FIND_SIGNALS = "find_signals"

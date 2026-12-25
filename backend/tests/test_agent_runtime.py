@@ -24,19 +24,19 @@ from backend.app.ai.providers.turns import (
     ToolResult,
     ToolResults,
 )
-from backend.app.services.agent_runtime import (
+from backend.app.services.common.run_trace import (
+    AGENT_STOP_REASONS,
+    TOOL_ARGS_CHARS,
+    USAGE_KEYS,
+    RunTrace,
+)
+from backend.app.services.theses.agent_runtime import (
     CLOSING_NOTE,
     NOT_RUN,
     AgentBudget,
     AgentOutcome,
     AgentTask,
     run_agent,
-)
-from backend.app.services.run_trace import (
-    AGENT_STOP_REASONS,
-    TOOL_ARGS_CHARS,
-    USAGE_KEYS,
-    RunTrace,
 )
 
 

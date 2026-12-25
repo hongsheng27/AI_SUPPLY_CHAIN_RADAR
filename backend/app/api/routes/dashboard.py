@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.dependencies import get_db
 from backend.app.schemas.workspace import DashboardSummaryResponse
-from backend.app.services.dashboard_service import get_dashboard_summary
+from backend.app.services.reports.dashboard_service import get_dashboard_summary
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 

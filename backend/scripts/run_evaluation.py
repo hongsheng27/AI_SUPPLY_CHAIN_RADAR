@@ -12,7 +12,7 @@ from backend.app.models.evaluation import EvaluationCase, EvaluationRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.evaluation import EvaluationRunCreate
-from backend.app.services.evaluation_service import (
+from backend.app.services.evaluation.evaluation_service import (
     calculate_evaluation_metrics,
     collect_false_positive_signals,
     evaluate_group_with_provider,

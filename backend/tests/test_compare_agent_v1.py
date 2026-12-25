@@ -48,12 +48,16 @@ from backend.app.models import (
 )
 from backend.app.rag import embeddings
 from backend.app.rag.retrieval import RetrievedChunk
-from backend.app.services import agent_tools
-from backend.app.services.agent_runtime import AgentBudget, AgentOutcome
-from backend.app.services.agent_stage import AgentSettings, Assignment, build_task
-from backend.app.services.agent_tools import CheckedSubmission
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.run_trace import RunTrace
+from backend.app.services.common.run_trace import RunTrace
+from backend.app.services.theses import agent_tools
+from backend.app.services.theses.agent_runtime import AgentBudget, AgentOutcome
+from backend.app.services.theses.agent_stage import (
+    AgentSettings,
+    Assignment,
+    build_task,
+)
+from backend.app.services.theses.agent_tools import CheckedSubmission
+from backend.app.services.theses.candidate_generation import load_signal_pool
 from backend.scripts import compare_agent_v1 as compare
 from backend.tests.test_candidate_generation import (
     add_document,

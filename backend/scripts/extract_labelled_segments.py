@@ -35,10 +35,10 @@ from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     extract_from_segment,
     read_segment_text,
 )

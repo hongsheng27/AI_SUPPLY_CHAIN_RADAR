@@ -5,7 +5,7 @@ leading words of the full name -- so a name the translation got wrong cannot be
 seeded as ground truth. These run without a database.
 """
 
-from backend.app.services.entity_resolution import normalize_company_text
+from backend.app.services.graph.entity_resolution import normalize_company_text
 from backend.scripts.seed_company_aliases import (
     ALIASES,
     LISTED_ENGLISH,

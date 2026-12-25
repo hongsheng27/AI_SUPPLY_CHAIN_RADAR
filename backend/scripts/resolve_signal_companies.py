@@ -23,8 +23,10 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.extraction_run_service import current_extraction_run_ids
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
 
 
 @dataclass(frozen=True)

@@ -32,8 +32,8 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services import evidence_mapping_service
-from backend.app.services.evidence_mapping_service import changed_assumptions
+from backend.app.services.theses import evidence_mapping_service
+from backend.app.services.theses.evidence_mapping_service import changed_assumptions
 from backend.tests.test_evidence_mapping_judging import (
     FailingJudge,
     map_evidence,

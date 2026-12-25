@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from backend.app.models.company import Company
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
-from backend.app.services.entity_resolution import CompanyResolver
+from backend.app.services.graph.entity_resolution import CompanyResolver
 
 
 def find_company_exact(

@@ -18,8 +18,8 @@ from backend.app.models import (
     PromptVersion,
     SourceDocument,
 )
-from backend.app.services.read_service_helpers import list_traceable_signals
-from backend.app.services.source_document_service import get_source_detail
+from backend.app.services.common.read_service_helpers import list_traceable_signals
+from backend.app.services.documents.source_document_service import get_source_detail
 from backend.tests.test_candidate_generation import (
     TABLES,
     add_company,

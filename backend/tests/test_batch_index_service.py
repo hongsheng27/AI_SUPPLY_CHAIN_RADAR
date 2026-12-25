@@ -4,10 +4,10 @@ from sqlalchemy.orm import Session
 from backend.app.core.database import Base
 from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.batch_index_service import (
+from backend.app.services.documents.batch_index_service import (
     run_batch_source_indexing,
 )
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
 )
 

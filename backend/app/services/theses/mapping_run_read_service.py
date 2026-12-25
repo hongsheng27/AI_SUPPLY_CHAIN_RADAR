@@ -22,7 +22,7 @@ from backend.app.schemas.evidence_mapping import (
 )
 from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import AssumptionEvidenceState
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses.evidence_mapping_service import (
     RUN_TYPE,
     changed_assumptions,
 )

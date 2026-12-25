@@ -12,8 +12,8 @@ from backend.app.schemas.workspace import (
     GraphVisualizationResponse,
     GraphVisualizationStats,
 )
-from backend.app.services.graph_read_service import list_companies, list_nodes
-from backend.app.services.read_service_helpers import normalize_relation_type
+from backend.app.services.common.read_service_helpers import normalize_relation_type
+from backend.app.services.graph.graph_read_service import list_companies, list_nodes
 
 LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."
 

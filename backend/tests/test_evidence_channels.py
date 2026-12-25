@@ -15,9 +15,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from backend.app.models import InvestmentThesis, PipelineRun
-from backend.app.services.agent_stage import AGENT_STRATEGY
-from backend.app.services.evidence_mapping_service import RUN_TYPE
-from backend.app.services.mapping_run_read_service import AGENT_PLAN, pair_channels
+from backend.app.services.theses.agent_stage import AGENT_STRATEGY
+from backend.app.services.theses.evidence_mapping_service import RUN_TYPE
+from backend.app.services.theses.mapping_run_read_service import (
+    AGENT_PLAN,
+    pair_channels,
+)
 from backend.tests import test_evidence_mapping_agent as agent_world
 from backend.tests.test_evidence_mapping_agent import (
     AgentJudge,

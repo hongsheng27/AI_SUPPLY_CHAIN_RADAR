@@ -16,10 +16,12 @@ from backend.app.schemas.source_document import (
     SourceListResponse,
     SourceRegion,
 )
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.read_service_helpers import SIGNAL_LIST_ORDER
-from backend.app.services.source_index_service import (
+from backend.app.services.common.read_service_helpers import SIGNAL_LIST_ORDER
+from backend.app.services.documents.source_index_service import (
     get_source_index_status,
+)
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
 )
 
 

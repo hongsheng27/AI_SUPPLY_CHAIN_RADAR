@@ -8,11 +8,13 @@ from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal as ExtractedSignalRow
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.schemas.source_document import SourceDocumentCreate
-from backend.app.services.dedupe import dedupe_signals
-from backend.app.services.extraction_service import extract_signals_from_source
-from backend.app.services.graph_mapping import map_signal_to_graph
-from backend.app.services.grounding import filter_grounded_signals
-from backend.app.services.source_document_service import get_or_create_source_document
+from backend.app.services.documents.source_document_service import (
+    get_or_create_source_document,
+)
+from backend.app.services.graph.graph_mapping import map_signal_to_graph
+from backend.app.services.signals.dedupe import dedupe_signals
+from backend.app.services.signals.extraction_service import extract_signals_from_source
+from backend.app.services.signals.grounding import filter_grounded_signals
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env")

@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from backend.app.ai.providers.factory import build_llm_provider
-from backend.app.services.extraction_service import extract_signal_from_source
+from backend.app.services.signals.extraction_service import extract_signal_from_source
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env")

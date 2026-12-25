@@ -62,14 +62,14 @@ from backend.app.models import (
     PromptVersion,
     ThesisAssumption,
 )
-from backend.app.services.evidence_mapping_service import repo_path
-from backend.app.services.run_trace import (
+from backend.app.services.common.run_trace import (
     TRACE_DIR,
     USAGE_KEYS,
     RunTrace,
     trace_folder,
 )
-from backend.app.services.thesis_service import build_assumption_context
+from backend.app.services.theses.evidence_mapping_service import repo_path
+from backend.app.services.theses.thesis_service import build_assumption_context
 from backend.scripts.build_oracle import (
     EVAL_DIR,
     REGISTRATION,

@@ -8,7 +8,7 @@ from backend.app.ai.providers.base import LLMProvider
 from backend.app.rag.context_builder import build_cited_context_chunks
 from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.ask import AnswerCitation, AnswerWithCitationsResult
-from backend.app.services.ask_service import (
+from backend.app.services.ask.ask_service import (
     build_ask_response,
     generate_answer_with_citations,
     resolve_cited_chunk,
@@ -100,7 +100,7 @@ def test_sub_numbered_citations_reach_the_response_with_their_own_excerpts():
 
 
 def test_an_unmatched_citation_is_logged_rather_than_dropped_silently(caplog):
-    with caplog.at_level(logging.WARNING, logger="backend.app.services.ask_service"):
+    with caplog.at_level(logging.WARNING, logger="backend.app.services.ask.ask_service"):
         citations = response(answer("S2", "S9")).citations
 
     assert [c.chunk_id for c in citations] == [179]

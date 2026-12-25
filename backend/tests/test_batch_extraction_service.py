@@ -10,11 +10,11 @@ from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.batch_extraction_service import (
-    run_batch_source_extraction,
-)
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
+)
+from backend.app.services.signals.batch_extraction_service import (
+    run_batch_source_extraction,
 )
 from backend.tests.helpers import (
     add_whole_document_segments,

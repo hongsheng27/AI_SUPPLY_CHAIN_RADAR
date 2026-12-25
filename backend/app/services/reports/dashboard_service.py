@@ -14,17 +14,19 @@ from backend.app.schemas.workspace import (
     DashboardSourceItem,
     DashboardSummaryResponse,
 )
-from backend.app.services.evaluation_read_service import (
-    list_evaluation_runs,
-)
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.read_service_helpers import (
+from backend.app.services.common.read_service_helpers import (
     list_traceable_signals,
 )
-from backend.app.services.source_document_service import (
+from backend.app.services.documents.source_document_service import (
     list_source_documents,
 )
-from backend.app.services.thesis_service import (
+from backend.app.services.evaluation.evaluation_read_service import (
+    list_evaluation_runs,
+)
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
+from backend.app.services.theses.thesis_service import (
     current_impacts_by_assumption,
     find_missing_assumptions,
 )

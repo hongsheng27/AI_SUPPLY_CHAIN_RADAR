@@ -28,7 +28,9 @@ from backend.app.schemas.thesis import (
     ThesisImpactMappingResult,
     ThesisImpactType,
 )
-from backend.app.services.extraction_run_service import current_extraction_run_ids
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
 
 
 def build_assumption_context(

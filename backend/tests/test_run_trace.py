@@ -16,7 +16,7 @@ import pytest
 from backend.app.ai.pricing import MODEL_PRICES, estimate_cost_usd
 from backend.app.ai.providers.base import LLMProvider
 from backend.app.core.database import ROOT_DIR
-from backend.app.services.run_trace import (
+from backend.app.services.common.run_trace import (
     ERROR_CHARS,
     TRACE_DIR,
     RunTrace,

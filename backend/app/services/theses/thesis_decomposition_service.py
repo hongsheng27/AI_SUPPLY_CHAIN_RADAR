@@ -40,7 +40,7 @@ from backend.app.schemas.thesis import (
     ThesisDecompositionResult,
     ThesisStatus,
 )
-from backend.app.services.graph_mapping import find_node_exact
+from backend.app.services.graph.graph_mapping import find_node_exact
 
 
 class DecompositionRefusedError(RuntimeError):

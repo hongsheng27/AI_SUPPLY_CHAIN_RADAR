@@ -1,7 +1,7 @@
 import argparse
 
 from backend.app.core.database import SessionLocal
-from backend.app.services.signal_graph_backfill_service import (
+from backend.app.services.signals.signal_graph_backfill_service import (
     SignalGraphBackfillOutcome,
     backfill_latest_signal_graph_mapping,
 )

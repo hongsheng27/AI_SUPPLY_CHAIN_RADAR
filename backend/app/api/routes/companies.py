@@ -8,7 +8,7 @@ from backend.app.schemas.workspace import (
     CompanyDetailResponse,
     CompanyListResponse,
 )
-from backend.app.services.graph_read_service import (
+from backend.app.services.graph.graph_read_service import (
     get_company_detail,
     list_companies,
 )

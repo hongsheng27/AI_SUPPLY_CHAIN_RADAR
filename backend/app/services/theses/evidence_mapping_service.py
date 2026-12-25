@@ -39,12 +39,12 @@ from backend.app.models import (
 from backend.app.schemas.evidence_mapping import ChangedAssumption
 from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import ThesisImpactMappingResult, ThesisStatus
-from backend.app.services.candidate_generation import (
+from backend.app.services.common.run_trace import TRACE_DIR, RunTrace, describe_error
+from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
 )
-from backend.app.services.run_trace import TRACE_DIR, RunTrace, describe_error
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.thesis_service import (
     JudgeRequest,
     ask_judge,
     current_impacts_by_assumption,

@@ -10,7 +10,7 @@ from backend.app.models import (
     SourceDocument,
     SupplyChainNode,
 )
-from backend.app.services.signal_graph_backfill_service import (
+from backend.app.services.signals.signal_graph_backfill_service import (
     backfill_latest_signal_graph_mapping,
 )
 

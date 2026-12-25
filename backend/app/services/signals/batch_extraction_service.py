@@ -7,10 +7,10 @@ from backend.app.schemas.source_batch import (
     BatchExtractSourcesResponse,
     BatchOperationStatus,
 )
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_source_selection_service import (
     select_batch_source_documents,
 )
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     ExtractionRunFailedError,
     get_latest_successful_run_ids_by_source,
     run_source_extraction,

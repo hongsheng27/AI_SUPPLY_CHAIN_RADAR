@@ -36,7 +36,7 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.thesis_workflow_service import placeholder_title
+from backend.app.services.theses.thesis_workflow_service import placeholder_title
 
 NARRATIVE = (
     "AI capex keeps CoWoS capacity tight through 2026, and HBM supply has to "

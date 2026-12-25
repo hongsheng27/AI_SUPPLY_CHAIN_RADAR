@@ -12,7 +12,7 @@ from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     get_latest_successful_run_ids_by_source,
 )
 

@@ -30,18 +30,18 @@ from backend.app.schemas.workspace import (
     ThesisDetailResponse,
     ThesisListResponse,
 )
-from backend.app.services.agent_stage import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.theses.agent_stage import (
     AgentSettings,
     advance_mapping_run,
     enable_agent_phase,
 )
-from backend.app.services.agent_tools import hybrid_search
-from backend.app.services.candidate_generation import (
+from backend.app.services.theses.agent_tools import hybrid_search
+from backend.app.services.theses.candidate_generation import (
     RetrievalV2Strategy,
     SignalEmbeddingCache,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses.evidence_mapping_service import (
     JudgeUnavailableError,
     MappingRefusedError,
     RunNotFoundError,
@@ -49,20 +49,20 @@ from backend.app.services.evidence_mapping_service import (
     changed_assumptions,
     open_mapping_run,
 )
-from backend.app.services.mapping_run_read_service import (
+from backend.app.services.theses.mapping_run_read_service import (
     agent_progress,
     list_mapping_runs,
 )
-from backend.app.services.thesis_decomposition_service import (
+from backend.app.services.theses.thesis_decomposition_service import (
     DecompositionOutputError,
     DecompositionRefusedError,
     decompose_thesis,
 )
-from backend.app.services.thesis_read_service import (
+from backend.app.services.theses.thesis_read_service import (
     get_thesis_detail,
     list_theses,
 )
-from backend.app.services.thesis_workflow_service import (
+from backend.app.services.theses.thesis_workflow_service import (
     ThesisTransitionError,
     archive_thesis,
     confirm_thesis,

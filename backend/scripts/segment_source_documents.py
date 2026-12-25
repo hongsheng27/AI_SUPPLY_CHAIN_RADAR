@@ -22,7 +22,7 @@ from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
     SegmentationError,
     read_segment_text,

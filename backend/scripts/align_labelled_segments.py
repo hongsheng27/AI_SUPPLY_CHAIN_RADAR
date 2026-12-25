@@ -41,7 +41,7 @@ from backend.app.core.database import SessionLocal
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
 from backend.scripts.seed_golden_cases import GOLDEN_GROUPS, resolve_paragraph

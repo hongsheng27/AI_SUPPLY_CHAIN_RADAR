@@ -13,17 +13,17 @@ from backend.app.models import (
     SourceDocument,
 )
 from backend.app.schemas.source_detail import RunStatus
-from backend.app.services.dedupe import build_dedupe_key, signal_priority
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
     read_segment_text,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.extraction_service import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.graph.graph_mapping import map_signal_to_graph
+from backend.app.services.signals.dedupe import build_dedupe_key, signal_priority
+from backend.app.services.signals.extraction_service import (
     extract_signals_from_source,
 )
-from backend.app.services.graph_mapping import map_signal_to_graph
-from backend.app.services.grounding import filter_grounded_signals
+from backend.app.services.signals.grounding import filter_grounded_signals
 
 
 @dataclass(frozen=True)

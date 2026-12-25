@@ -16,7 +16,7 @@ from backend.app.ai.prompts.extract_signal import EXTRACT_SIGNAL_PROMPT_TEMPLATE
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
 

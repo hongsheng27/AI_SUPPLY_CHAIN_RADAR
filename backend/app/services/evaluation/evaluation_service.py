@@ -11,10 +11,10 @@ from backend.app.schemas.evaluation import (
     EvaluationResultStatus,
 )
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
-from backend.app.services.dedupe import dedupe_signals
-from backend.app.services.extraction_service import extract_signals_from_source
-from backend.app.services.graph_mapping import map_signal_to_graph
-from backend.app.services.grounding import filter_grounded_signals
+from backend.app.services.graph.graph_mapping import map_signal_to_graph
+from backend.app.services.signals.dedupe import dedupe_signals
+from backend.app.services.signals.extraction_service import extract_signals_from_source
+from backend.app.services.signals.grounding import filter_grounded_signals
 
 CaseGroupKey = tuple[int | None, str]
 

@@ -26,7 +26,7 @@ from backend.app.ai.providers.turns import (
     ToolResults,
     UserMessage,
 )
-from backend.app.services.run_trace import USAGE_KEYS, RunTrace, describe_error
+from backend.app.services.common.run_trace import USAGE_KEYS, RunTrace, describe_error
 
 SUBMIT_TOOL = "submit_candidates"
 # The usage keys that count as reading: every input token, cached or not.

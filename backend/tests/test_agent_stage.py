@@ -24,8 +24,8 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.agent_runtime import AgentBudget, AgentOutcome
-from backend.app.services.agent_stage import (
+from backend.app.services.theses.agent_runtime import AgentBudget, AgentOutcome
+from backend.app.services.theses.agent_stage import (
     AGENT_STRATEGY,
     AgentSettings,
     Assignment,
@@ -39,8 +39,8 @@ from backend.app.services.agent_stage import (
     look_key,
     plan_agents,
 )
-from backend.app.services.agent_tools import CheckedSubmission, DroppedId
-from backend.app.services.evidence_mapping_service import RUN_TYPE
+from backend.app.services.theses.agent_tools import CheckedSubmission, DroppedId
+from backend.app.services.theses.evidence_mapping_service import RUN_TYPE
 from backend.tests.test_candidate_generation import (
     add_document,
     add_node,

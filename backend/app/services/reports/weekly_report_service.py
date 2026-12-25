@@ -12,10 +12,10 @@ from backend.app.schemas.workspace import (
     WeeklyReportListResponse,
     WeeklyReportRead,
 )
-from backend.app.services.read_service_helpers import (
+from backend.app.services.common.read_service_helpers import (
     list_traceable_signals,
 )
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.thesis_service import (
     current_impacts_by_assumption,
     find_missing_assumptions,
 )

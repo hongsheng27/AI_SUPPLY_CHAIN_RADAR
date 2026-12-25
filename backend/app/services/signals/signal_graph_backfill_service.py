@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Company, ExtractedSignal, SupplyChainNode
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     get_latest_successful_run_ids_by_source,
 )
 

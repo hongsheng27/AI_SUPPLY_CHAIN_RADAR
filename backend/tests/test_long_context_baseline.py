@@ -30,9 +30,9 @@ from backend.app.models import (
     PromptVersion,
     ThesisAssumption,
 )
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.evidence_mapping_service import stored_path
-from backend.app.services.thesis_service import build_assumption_context
+from backend.app.services.theses.candidate_generation import load_signal_pool
+from backend.app.services.theses.evidence_mapping_service import stored_path
+from backend.app.services.theses.thesis_service import build_assumption_context
 from backend.scripts import long_context_baseline, register_prompt_version
 from backend.scripts.long_context_baseline import (
     BaselineRefusedError,

@@ -37,8 +37,8 @@ from backend.app.models import (
     PromptVersion,
     ThesisImpact,
 )
-from backend.app.services import evidence_mapping_service
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses import evidence_mapping_service
+from backend.app.services.theses.evidence_mapping_service import (
     JudgeUnavailableError,
     RunNotFoundError,
     StepRefusedError,
@@ -47,7 +47,7 @@ from backend.app.services.evidence_mapping_service import (
     repo_path,
     stored_path,
 )
-from backend.app.services.thesis_service import store_thesis_impact
+from backend.app.services.theses.thesis_service import store_thesis_impact
 from backend.tests.test_evidence_mapping_open import (
     CONFIRM_PROVIDER_ACTION,
     TABLES,

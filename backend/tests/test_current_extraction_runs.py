@@ -13,7 +13,9 @@ from backend.app.core.database import Base
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.extraction_run_service import current_extraction_run_ids
+from backend.app.services.signals.extraction_run_service import (
+    current_extraction_run_ids,
+)
 
 
 def make_session() -> Session:

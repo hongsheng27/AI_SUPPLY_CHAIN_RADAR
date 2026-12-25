@@ -7,7 +7,7 @@ signals rather than never being shown the text.
 
 import pytest
 
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     SegmentationError,
     resolve_segments,
 )

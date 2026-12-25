@@ -38,9 +38,9 @@ from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.extraction_run_service import build_source_metadata
-from backend.app.services.extraction_service import extract_signals_from_source
-from backend.app.services.grounding import filter_grounded_signals
+from backend.app.services.signals.extraction_run_service import build_source_metadata
+from backend.app.services.signals.extraction_service import extract_signals_from_source
+from backend.app.services.signals.grounding import filter_grounded_signals
 
 # Blocks shorter than this are headings, table fragments and one-line labels.
 # Sending them would measure the cost of asking about text nobody would ask about.

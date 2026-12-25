@@ -21,7 +21,7 @@ from backend.app.ai.providers.base import LLMProvider
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.entity_resolution import CompanyResolver
+from backend.app.services.graph.entity_resolution import CompanyResolver
 
 DEFAULT_SEGMENTATION_VERSION = "v2"
 

@@ -12,8 +12,8 @@ from backend.app.ai.prompts.thesis_agent import (
     render_agent_prompt,
     split_agent_template,
 )
-from backend.app.services.agent_runtime import AGENT_MODES
-from backend.app.services.agent_tools import SPECS
+from backend.app.services.theses.agent_runtime import AGENT_MODES
+from backend.app.services.theses.agent_tools import SPECS
 from backend.scripts.register_prompt_version import TEMPLATES
 
 VALUES = {
