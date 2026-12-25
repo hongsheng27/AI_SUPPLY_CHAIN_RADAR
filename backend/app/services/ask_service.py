@@ -1,3 +1,6 @@
+import logging
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,6 +33,8 @@ from backend.app.schemas.ask import (
 from backend.app.schemas.ask import (
     RetrievedChunk as RetrievedChunkSchema,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_text(text: str) -> str:
@@ -241,10 +246,43 @@ def generate_answer_with_citations(
             graph_context=graph_context,
             rag_context=rag_context,
         ),
-        tool=build_answer_with_citations_tool(),
+        tool=build_answer_with_citations_tool(
+            [cited_chunk.citation_id for cited_chunk in cited_chunks]
+        ),
         tool_name=ANSWER_WITH_CITATIONS_TOOL_NAME,
     )
     return AnswerWithCitationsResult.model_validate(raw_result)
+
+
+# A source quoted more than once comes back labelled per excerpt: S3-1, S3-2 on
+# one call and S3-die-size, S1-osat on the next (DeepSeek Flash, R8). The label
+# varies, so the rule keys on the shape: a source id, then a separator, then
+# anything. Without a separator nothing is stripped, so S31 never becomes S3.
+LABELLED_EXCERPT = re.compile(r"^(S\d+)[-._:/ ].+$")
+
+
+def resolve_cited_chunk(
+    citation_id: str,
+    cited_chunk_by_id: dict[str, CitedContextChunk],
+) -> CitedContextChunk | None:
+    """The context chunk a citation names, or None if it names none.
+
+    Matching only the exact id dropped every citation of an answer that quoted
+    each source several times -- silently, so the answer reached the user
+    citing [S1]..[S5] with no sources attached.
+    """
+
+    exact = cited_chunk_by_id.get(citation_id)
+
+    if exact is not None:
+        return exact
+
+    labelled = LABELLED_EXCERPT.match(citation_id)
+
+    if labelled is None:
+        return None
+
+    return cited_chunk_by_id.get(labelled.group(1))
 
 
 def build_ask_response(
@@ -261,9 +299,16 @@ def build_ask_response(
 
     citations: list[Citation] = []
     for answer_citation in answer_result.citations:
-        cited_chunk = cited_chunk_by_id.get(answer_citation.citation_id)
+        cited_chunk = resolve_cited_chunk(
+            answer_citation.citation_id, cited_chunk_by_id
+        )
 
         if cited_chunk is None:
+            logger.warning(
+                "Dropped citation %r: it names none of the sources given (%s).",
+                answer_citation.citation_id,
+                ", ".join(cited_chunk_by_id),
+            )
             continue
 
         chunk = cited_chunk.chunk
@@ -317,7 +362,7 @@ def answer_question(
     llm_provider: LLMProvider,
     top_k: int = 5,
 ) -> AskResponse:
-    company, graph_context, retrieval_query, chunks = retrieve_graph_guided_chunks(
+    company, graph_context, _retrieval_query, chunks = retrieve_graph_guided_chunks(
         db=db,
         question=question,
         provider=embedding_provider,

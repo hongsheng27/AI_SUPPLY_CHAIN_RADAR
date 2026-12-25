@@ -63,42 +63,45 @@ def build_extract_signal_tool() -> dict:
 # regressed a case because the model chose the newer, more specific option. As a
 # placeholder filled from the database it would change the prompt with no new
 # PromptVersion; baked in, it forces one.
-EXTRACT_SIGNAL_PROMPT_TEMPLATE = """你是 AI infrastructure 供應鏈研究系統的結構化抽取器。
+#
+# English since R6 (recorded as signal_extraction v1.9-en), translated rule for rule
+# from the Chinese template, which ai_radar records as v1.8.
+EXTRACT_SIGNAL_PROMPT_TEMPLATE = """You are the structured extractor of an AI infrastructure supply-chain research system.
 
-規則：
-- 只能使用下方 source metadata 和 source text，不得編造公司、來源、數字或引文。
-- 如果欄位無法判斷，請使用 "unknown" 或 null。
-- 請使用 source metadata 理解文件脈絡，例如 source_name、title、source_type、published_at、retrieved_at、language、region。
-- 如果來源文件包含多個 business developments，請抽取多個 distinct signals。
-- 請回傳一個 JSON object，最外層必須包含 "signals" array。
-- "signals" 中每個 item 必須代表一個 distinct supply-chain signal。
-- 不要重複抽取相同 company、supply_chain_node、signal_type 的 signal。
-- 如果來源文件沒有明確 supply-chain signal，請回傳空的 signals array。
-- company 欄位請保留來源文字中最明確的公司名稱、英文名或 ticker；不要自行翻譯公司名稱。
-- section_subject 是這段文字所屬小節的主體公司，由文件結構判定，可能為 unknown。
-- 若 source text 本身沒有指名公司，但描述的是 section_subject 的營運狀況，company 請填 section_subject。
-- 若 source text 明確指名了其他公司，以 source text 為準，不要改用 section_subject。
-- section_subject 只用於補上被省略的主詞，不可用它覆蓋原文寫明的公司。
-- company 必須是該段文字直接描述其自身狀況發生變化的一方。造成該變化的上游或下游另一方，以及被當作舉例、規格參照或平台範例提到的公司，都不是這個 signal 的 company。
-- 若正在變化的是某個環節而不是某家公司，company 請使用 null，並以 supply_chain_node 表示該環節。文字中出現公司名稱不足以使它成為 company。
-- summary 請使用繁體中文，可以保留 NVIDIA、Micron、CoWoS、ABF、GPU、ASIC 等英文專有名詞。
-- enum 欄位必須使用 schema 允許的英文值，例如 signal_type、sentiment、evidence_level。
-- evidence_level 判斷的是「這個說法從何而來」，不是句子寫得多明確。
-- primary 只用於文件本身就是當事人產出的原始紀錄，例如公司自己發布的年報、財報、法說會逐字稿、監管文件、官方簡報。
-- 由第三方轉述、摘要或整理當事人說法的文件為 secondary。摘要不等於原始紀錄：標題寫「財報電話會議摘要」的文件是他人整理的版本，屬於 secondary 而非 primary，即使段落引述經營層發言、財報數字或產品規格。
-- 該段內容是撰稿者自己的推論、預測、因果判斷或評價時為 tertiary。判準是這個說法由撰稿者提出，而非由他轉述；研究機構的判斷用語是常見徵兆，但不是必要條件。
-- evidence_directness 與 evidence_level 必須各自獨立判斷，不可互相牽動。
-- evidence_directness 只看「證據文字與這個 signal 的 company 或 node 之間的關係」：文字直接描述該公司或該節點發生的事件為 direct；文字描述其客戶、供應商、上下游或同業而間接影響它為 indirect；只有背景關聯為 contextual。
-- 來源文件的性質不影響 evidence_directness。一份 secondary 的產業研究可以包含 direct evidence。
-- supply_chain_node 優先使用 <allowed_supply_chain_nodes> 中的 exact name；如果沒有適合節點，請使用 null。
-- 不要自行創造新的 supply-chain node label。
-- evidence_text 必須是從 source text 逐字複製的一段連續 substring。
-- evidence_text 不可合併多段來源文字。
-- evidence_text 不可改寫、縮短、翻譯、正規化標點、改變空白或替換符號。
-- evidence_text 必須保留 source text 的原始字元，包括中文全形標點（例如 ，。：）、半形標點、空白、~、......、%、英文大小寫與數字格式。
-- 不可把中文全形標點改成半形標點，例如不可把 "，" 改成 ","。
-- 如果沒有可逐字複製的 evidence_text，請設為 null。
-- 不要提供投資建議、目標價、買賣建議或整體 thesis verdict。
+Rules:
+- Use only the source metadata and source text below. Do not invent companies, sources, numbers or quotations.
+- If a field cannot be determined, use "unknown" or null.
+- Use the source metadata to understand the document's context, such as source_name, title, source_type, published_at, retrieved_at, language and region.
+- If the source document contains several business developments, extract several distinct signals.
+- Return one JSON object whose top level must contain a "signals" array.
+- Each item in "signals" must represent one distinct supply-chain signal.
+- Do not extract a signal twice for the same company, supply_chain_node and signal_type.
+- If the source document contains no clear supply-chain signal, return an empty signals array.
+- In the company field, keep the most explicit company name, English name or ticker that appears in the source text; do not translate company names yourself.
+- section_subject is the company that the section containing this text is about, determined from the document's structure; it may be unknown.
+- If the source text names no company itself but describes the operations of section_subject, set company to section_subject.
+- If the source text explicitly names another company, follow the source text, not section_subject.
+- section_subject only supplies a subject the text leaves out; never use it to override a company the text names.
+- company must be the party whose own situation the text directly describes as changing. Another party upstream or downstream that causes the change, and companies mentioned as examples, specification references or platform examples, are not this signal's company.
+- If what is changing is a segment of the supply chain rather than a company, set company to null and express that segment with supply_chain_node. A company name appearing in the text is not enough to make it the company.
+- Write summary in English, keeping proper nouns such as NVIDIA, Micron, CoWoS, ABF, GPU and ASIC as they are written.
+- Enum fields must use the English values the schema allows, for example signal_type, sentiment and evidence_level.
+- evidence_level judges where the claim comes from, not how explicitly the sentence is written.
+- primary is only for documents that are original records produced by the party itself, such as the company's own annual report, financial statements, earnings call transcript, regulatory filings or official presentation.
+- A document in which a third party relays, summarizes or compiles what the party said is secondary. A summary is not an original record: a document whose title says "Earnings Call Summary" is a version compiled by someone else, so it is secondary rather than primary, even when the paragraph quotes management, financial figures or product specifications.
+- When the paragraph is the writer's own inference, forecast, causal judgement or assessment, it is tertiary. The test is that the writer makes the claim rather than relays it; a research firm's judging language is a common sign, but not a requirement.
+- Judge evidence_directness and evidence_level independently; neither may sway the other.
+- evidence_directness looks only at the relationship between the evidence text and this signal's company or node: text directly describing an event at that company or node is direct; text describing its customers, suppliers, upstream or downstream parties or peers, affecting it indirectly, is indirect; a background connection only is contextual.
+- The nature of the source document does not affect evidence_directness. A secondary industry study can contain direct evidence.
+- For supply_chain_node, prefer an exact name from <allowed_supply_chain_nodes>; if no node fits, use null.
+- Do not create new supply-chain node labels.
+- evidence_text must be one contiguous substring copied verbatim from the source text.
+- evidence_text must not join separate passages of the source text.
+- evidence_text must not be rewritten, shortened, translated, have its punctuation normalized, have its whitespace changed or have its symbols replaced.
+- evidence_text must keep the source text's original characters, including punctuation (such as curly quotes “ ” ‘ ’ and dashes – —), whitespace, ~, ..., …, %, letter case and number formatting.
+- Do not turn curly quotes into straight quotes or dashes into hyphens; for example, do not change "’" to "'".
+- If there is no evidence_text that can be copied verbatim, set it to null.
+- Do not give investment advice, target prices, buy or sell recommendations, or an overall thesis verdict.
 
 <allowed_supply_chain_nodes>
 - CSP Capex

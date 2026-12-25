@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict
+from collections import Counter
 
 from sqlalchemy import select
 
@@ -6,10 +6,10 @@ from backend.app.core.database import SessionLocal
 from backend.app.models.thesis import (
     InvestmentThesis,
     ThesisAssumption,
-    ThesisImpact,
 )
 from backend.app.schemas.thesis import ThesisImpactType
 from backend.app.services.thesis_service import (
+    current_impacts_by_assumption,
     derive_assumption_evidence_state,
 )
 from backend.scripts.seed_sample_thesis import THESIS_TITLE
@@ -34,25 +34,14 @@ def main() -> None:
             )
         )
 
-        impacts = list(
-            db.scalars(
-                select(ThesisImpact)
-                .where(ThesisImpact.thesis_id == thesis.id)
-                .order_by(ThesisImpact.id)
-            )
-        )
-
-        impacts_by_assumption: dict[int, list[ThesisImpact]] = defaultdict(list)
-
-        for impact in impacts:
-            if impact.assumption_id is not None:
-                impacts_by_assumption[impact.assumption_id].append(impact)
+        # The rule the thesis page uses, so the two cannot disagree.
+        impacts_by_assumption = current_impacts_by_assumption(db, thesis_id=thesis.id)
 
         print(f"Thesis: {thesis.title}")
         print("Per-assumption evidence:")
 
         for assumption in assumptions:
-            assumption_impacts = impacts_by_assumption[assumption.id]
+            assumption_impacts = impacts_by_assumption.get(assumption.id, [])
             evidence_state = derive_assumption_evidence_state(assumption_impacts)
 
             print()

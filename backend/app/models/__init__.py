@@ -11,7 +11,9 @@ from backend.app.models.evaluation import (
 )
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
+from backend.app.models.pipeline_run import PipelineRun
 from backend.app.models.prompt_version import PromptVersion
+from backend.app.models.signal_embedding import SignalEmbedding
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
@@ -35,7 +37,9 @@ __all__ = [
     "ExtractedSignal",
     "ExtractionRun",
     "InvestmentThesis",
+    "PipelineRun",
     "PromptVersion",
+    "SignalEmbedding",
     "SourceDocument",
     "SupplyChainNode",
     "SupplyChainNodeRelation",

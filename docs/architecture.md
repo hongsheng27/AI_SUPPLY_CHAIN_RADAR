@@ -11,32 +11,31 @@ price, or buy/sell recommendation.
 
 ```mermaid
 flowchart LR
-    UI[Next.js App Router] -->|typed server fetch| API[FastAPI routes]
-    UI -->|explicit Server Actions only| API
+    UI[Next.js App Router] -->|page loads: read only| API[FastAPI routes]
+    UI -->|button presses: Server Actions| API
     API --> Services[Application services]
 
-    Services --> PG[(PostgreSQL)]
-    PG --> Vector[(pgvector chunks)]
+    subgraph Work[What the services do]
+        Extraction[Extraction<br/>segment, extract, check quotes, dedupe]
+        Mapping[Thesis mapping<br/>decompose, confirm, find candidates, judge]
+        Agent[Evidence-search agent<br/>off by default, read-only tools]
+        Ask[Ask<br/>graph context, hybrid retrieval, citations]
+        Mapping -.-> Agent
+        Agent -.->|nominations| Mapping
+    end
+    Services --> Work
 
-    Services --> Provider[LLMProvider abstraction]
-    Provider --> Mock[MockProvider]
-    Provider --> Claude[ClaudeProvider]
+    Work --> PG[(PostgreSQL + pgvector)]
+    PG --- Tables[SourceDocument, ExtractedSignal, DocumentChunk<br/>Company and node graph<br/>InvestmentThesis, ThesisAssumption, ThesisImpact<br/>PipelineRun, SignalEmbedding]
 
-    Services --> Embedding[EmbeddingProvider abstraction]
-    Embedding --> MockEmbedding[Mock embedding]
-    Embedding --> Voyage[Voyage embedding]
+    Work --> LLM[LLMProvider]
+    LLM --> Mock[MockProvider]
+    LLM --> DeepInfra[DeepInfraProvider]
+    LLM --> Claude[ClaudeProvider]
 
-    PG --> Source[SourceDocument]
-    Source --> Signal[ExtractedSignal]
-    Source --> Chunk[DocumentChunk]
-    Signal --> Impact[ThesisImpact]
-    Impact --> Assumption[ThesisAssumption]
-
-    Chunk --> Ask[Graph-guided Ask]
-    Ask --> Citation[Citations + system trace]
-
-    PG --> Evaluation[EvaluationRun + EvaluationResult]
-    PG --> Report[Deterministic WeeklyReport]
+    Work --> Embedding[EmbeddingProvider]
+    Embedding --> MockEmbedding[Mock]
+    Embedding --> Voyage[Voyage]
 ```
 
 ## Request boundaries
@@ -106,12 +105,12 @@ does not mean the assumption is weakened. Thesis workflow status
 | Area | Read endpoints | Explicit writes |
 | --- | --- | --- |
 | System | `/health`, `/capabilities` | none |
-| Sources | `/sources`, `/sources/{id}` | `POST /sources`, `POST /sources/{id}/extract`, `POST /sources/{id}/index` |
+| Sources | `/sources`, `/sources/{id}` | `POST /sources`, `POST /sources/{id}/extract`, `POST /sources/{id}/index`, `POST /sources/extract-all`, `POST /sources/index-all` |
 | Graph | `/companies`, `/companies/{id}`, `/nodes`, `/nodes/{id}` | none |
 | 3D explorer | `/graph` | none |
 | Ask | none on page load | `POST /ask` |
 | Evaluation | `/evaluation`, `/evaluation/{run_id}` | none |
-| Thesis | `/theses`, `/theses/{id}` | none |
+| Thesis | `/theses`, `/theses/{id}`, `/theses/{id}/runs` | `POST /theses`, then `POST /theses/{id}/decompose`, `/confirm`, `/archive`, `/map-evidence` |
 | Dashboard | `/dashboard` | none |
 | Reports | `/reports`, `/reports/{id}` | `POST /reports` (deterministic, no AI) |
 
@@ -127,23 +126,27 @@ validated structured payload rather than prose. A response is accepted only
 when `stop_reason == "tool_use"`. `max_tokens` and every other stop reason are
 treated as failed runs, even if partial tool input can be parsed.
 
-The runtime default is `ANTHROPIC_MAX_TOKENS=4096`. Provider usage and the stop
+The runtime default is `ANTHROPIC_MAX_TOKENS=16384`. Provider usage and the stop
 error are persisted on the failed `ExtractionRun`, so truncation cannot appear
 as a successful extraction. This rule protects completion integrity; Pydantic
 validation, evidence grounding, and deduplication still run as separate checks.
 
 ## Stored evaluation interpretation
 
-Runs 7 and 8 use five manually labeled cases. Their end-to-end metrics include
-exact company and node resolution behavior. They are useful regression
-baselines, not statistically meaningful model-quality claims.
+This section is history. Current results are at the top of
+[evaluation.md](evaluation.md).
+
+Runs 7 and 8, from the earlier Chinese-language system, use five manually
+labeled cases. Their end-to-end metrics include exact company and node
+resolution behavior. They are useful regression baselines, not statistically
+meaningful model-quality claims.
 
 ## Known schema debt
 
 - The authoritative v0.4 data model uses UUID IDs; the learning implementation
   still uses integer IDs.
-- The current `CompanyNodeExposure` and `SupplyChainNodeRelation` ORM tables do
-  not yet contain the SSOT `source_document_id`.
+- Both graph tables have a `source_document_id` column, but the seeded graph
+  leaves it empty.
 - Legacy seed edges include relation strings outside the v0.4 enum. Read models
   return enum value `unknown` and a warning with the stored legacy value rather
   than silently inventing a mapping.
@@ -151,8 +154,7 @@ baselines, not statistically meaningful model-quality claims.
   lacks `created_at`; deterministic weekly reports therefore describe a
   current-corpus snapshot rather than claiming which sources were ingested
   during the selected date window.
-- CompanyAlias-backed entity resolution and bounded multi-hop traversal remain
-  post-Week 8 work.
+- Following graph links over more than one step remains future work.
 - Ask is closed-corpus. It does not browse the web or silently supplement
   unavailable live facts.
 - One Ask submission currently creates one query embedding and one top-k

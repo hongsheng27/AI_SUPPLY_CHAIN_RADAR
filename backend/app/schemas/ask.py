@@ -59,7 +59,16 @@ class AskResponse(BaseModel):
 
 
 class AnswerCitation(BaseModel):
-    citation_id: str
+    # The model fills this in through the tool's schema, which carries the
+    # description. With none, the field read as each citation's own id, and Flash
+    # numbered its excerpts (S3-1, S3-die-size) instead of naming the source (R8).
+    citation_id: str = Field(
+        description=(
+            "The id of the source the excerpt comes from, exactly as the retrieved "
+            "context shows it, such as S1 or S2. Excerpts from the same source "
+            "repeat that source's id."
+        )
+    )
     source_document_id: int
     chunk_id: int
     excerpt: str = Field(min_length=1)

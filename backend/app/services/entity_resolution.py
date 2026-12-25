@@ -19,6 +19,7 @@ heading-matching rule produced earlier, labelling 環宇's business as 全新's.
 """
 
 import re
+from functools import lru_cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -114,3 +115,71 @@ def resolve_company(db: Session, text: str | None) -> Company | None:
     """Convenience for a single lookup. Prefer CompanyResolver in a loop."""
 
     return CompanyResolver(db).resolve(text)
+
+
+def is_word_character(character: str) -> bool:
+    return character.isascii() and character.isalnum()
+
+
+@lru_cache(maxsize=4096)
+def form_in_text_pattern(form: str) -> re.Pattern[str]:
+    """A normalized form as it can appear in running text.
+
+    Normalizing removed the whitespace, so it may come back between characters.
+    Where the form starts or ends with a Latin letter or a digit, that end has to
+    sit on a word boundary, so Micron's ticker MU is not found inside "Murata"
+    and Micron itself not inside "Unimicron". Chinese has no spaces to stand on,
+    so a Chinese end is matched as it is.
+    """
+
+    body = r"\s*".join(re.escape(character) for character in form)
+    start = r"(?<![0-9a-z])" if is_word_character(form[0]) else ""
+    end = r"(?![0-9a-z])" if is_word_character(form[-1]) else ""
+
+    return re.compile(start + body + end, re.IGNORECASE)
+
+
+def detect_companies_in_text(
+    resolver: CompanyResolver,
+    text: str | None,
+) -> list[Company]:
+    """Every company the text names, in the order they first appear.
+
+    For a thesis assumption, which can name several companies at once, where
+    Ask's detector stops at the first and ignores aliases. Still exact, as the
+    rest of this module: a name, English name, ticker or alias has to appear
+    whole, never a part of one.
+
+    Where two names overlap, the longer wins, as the more specific one: 南電
+    inside 深南電路, Samsung inside Samsung Electro-Mechanics, and Taiwan
+    Semiconductor inside Taiwan Semiconductor Manufacturing Company are each a
+    different company from the longer name around them.
+    """
+
+    if not text:
+        return []
+
+    spans: list[tuple[int, int, Company]] = []
+
+    for form, company in resolver.by_form.items():
+        for match in form_in_text_pattern(form).finditer(text):
+            spans.append((match.start(), match.end(), company))
+
+    kept: list[tuple[int, int, Company]] = []
+
+    for start, end, company in sorted(
+        spans, key=lambda span: (span[0] - span[1], span[0])
+    ):
+        if all(
+            end <= other_start or start >= other_end
+            for other_start, other_end, _ in kept
+        ):
+            kept.append((start, end, company))
+
+    companies: list[Company] = []
+
+    for _, _, company in sorted(kept, key=lambda span: span[0]):
+        if all(company.id != found.id for found in companies):
+            companies.append(company)
+
+    return companies

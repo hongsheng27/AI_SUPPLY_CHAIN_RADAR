@@ -143,3 +143,96 @@ def test_a_prefix_that_does_not_match_sends_the_prompt_whole() -> None:
     assert user_content("the prompt", "something else") == "the prompt"
     assert user_content("the prompt", None) == "the prompt"
     assert user_content("the prompt", "") == "the prompt"
+
+
+def test_claude_sends_only_the_shared_request_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """request_options() is empty for Claude, and the tool is forced by name.
+
+    Both are where a subclass adapts the request to its own service. Claude's
+    requests stay exactly as before, so they still match the runs already
+    measured.
+    """
+
+    provider = build_provider(monkeypatch)
+    sent: dict[str, object] = {}
+    response = SimpleNamespace(
+        usage=SimpleNamespace(
+            input_tokens=100,
+            output_tokens=25,
+        ),
+        stop_reason="tool_use",
+        content=[
+            SimpleNamespace(
+                type="tool_use",
+                name=TOOL_NAME,
+                input={"signals": []},
+            )
+        ],
+    )
+
+    def create(**kwargs: object) -> SimpleNamespace:
+        sent.update(kwargs)
+        return response
+
+    provider.client = SimpleNamespace(
+        messages=SimpleNamespace(
+            create=create,
+        )
+    )
+
+    provider.generate_tool_input(
+        prompt="Test prompt",
+        tool=TOOL,
+        tool_name=TOOL_NAME,
+    )
+
+    assert set(sent) == {"model", "max_tokens", "tools", "tool_choice", "messages"}
+    assert sent["tool_choice"] == {"type": "tool", "name": TOOL_NAME}
+
+
+def test_an_answer_without_the_tool_call_is_described_but_not_quoted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """end_turn means the model answered without calling the tool.
+
+    The error says what came back instead, by block type and size, so a log can
+    tell an answer written as prose from an empty one. The text itself stays out:
+    it can quote the corpus, and errors end up in logs.
+    """
+
+    provider = build_provider(monkeypatch)
+    thought = "Checking the sources first."
+    answer = "Here is the answer in prose."
+    response = SimpleNamespace(
+        usage=SimpleNamespace(
+            input_tokens=100,
+            output_tokens=25,
+        ),
+        stop_reason="end_turn",
+        content=[
+            SimpleNamespace(type="thinking", thinking=thought),
+            SimpleNamespace(type="text", text=answer),
+        ],
+    )
+    provider.client = SimpleNamespace(
+        messages=SimpleNamespace(
+            create=lambda **_kwargs: response,
+        )
+    )
+
+    with pytest.raises(RuntimeError) as raised:
+        provider.generate_tool_input(
+            prompt="Test prompt",
+            tool=TOOL,
+            tool_name=TOOL_NAME,
+        )
+
+    message = str(raised.value)
+    assert message.startswith("Claude stopped with stop_reason='end_turn'")
+    assert message.endswith(
+        f"it returned thinking {len(thought)} chars, text {len(answer)} chars."
+    )
+    assert thought not in message
+    assert answer not in message

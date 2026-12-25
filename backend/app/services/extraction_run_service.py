@@ -349,6 +349,10 @@ def run_source_extraction(
         run.raw_output = {
             "segmentation_version": segmentation_version,
             "segment_count": len(segments),
+            # model_name alone cannot say whether the model reasoned first, and
+            # with reasoning on or off the same model scored differently in R4.
+            # None for a provider without the setting.
+            "thinking_budget": getattr(provider, "thinking_budget", None),
             "segments": per_segment,
         }
         db.commit()

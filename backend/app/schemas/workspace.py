@@ -10,6 +10,7 @@ from backend.app.core.config import (
 )
 from backend.app.schemas.ask import AskResponse
 from backend.app.schemas.evaluation import EvaluationResultStatus
+from backend.app.schemas.evidence_mapping import EvidenceGap
 from backend.app.schemas.extracted_signal import (
     ConfidenceLevel,
     EvidenceDirectness,
@@ -318,6 +319,10 @@ class ThesisImpactRead(BaseModel):
     reason: str | None = None
     confidence_level: ConfidenceLevel | None = None
     signal: TraceableSignalRead
+    # The strategy that proposed this pair, read back from the runs' ledgers
+    # (week-10.md §2.6): agent_v1 when an agent nominated it. None when no
+    # run's plan lists it, as for a pair mapped before runs existed.
+    found_by: str | None = None
 
 
 class ThesisAssumptionRead(BaseModel):
@@ -328,6 +333,12 @@ class ThesisAssumptionRead(BaseModel):
     importance: ImpactWeight
     evidence_state: AssumptionEvidenceState
     impacts: list[ThesisImpactRead]
+    # Judgments whose signal a later extraction replaced: kept, but left out of
+    # evidence_state and impacts.
+    superseded_impact_count: int
+    # How the latest closed mapping run looked for evidence, when the state has
+    # none that points a way (missing or inconclusive) and a run covered it.
+    evidence_gap: EvidenceGap | None = None
 
 
 class ThesisDetailResponse(BaseModel):

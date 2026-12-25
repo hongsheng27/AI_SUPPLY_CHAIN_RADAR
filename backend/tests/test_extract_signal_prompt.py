@@ -35,7 +35,7 @@ def test_section_subject_reaches_the_prompt() -> None:
     )
 
     assert "section_subject: 全新" in prompt
-    assert "section_subject 只用於補上被省略的主詞" in prompt
+    assert "section_subject only supplies a subject the text leaves out" in prompt
 
 
 def test_a_segment_with_no_subject_says_unknown() -> None:

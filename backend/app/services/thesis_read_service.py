@@ -1,6 +1,6 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
@@ -20,8 +20,16 @@ from backend.app.schemas.workspace import (
     ThesisListResponse,
     TraceableSignalRead,
 )
+from backend.app.services.mapping_run_read_service import (
+    GAP_STATES,
+    evidence_gaps,
+    pair_channels,
+)
 from backend.app.services.thesis_service import (
+    counts_toward_evidence_state,
+    current_impacts_by_assumption,
     derive_assumption_evidence_state,
+    find_missing_assumptions,
 )
 
 BOUNDARY_NOTE = (
@@ -41,18 +49,9 @@ def list_theses(db: Session) -> ThesisListResponse:
             .where(ThesisAssumption.thesis_id == thesis.id)
             .order_by(ThesisAssumption.id)
         ).all()
-        impact_counts = dict(
-            db.execute(
-                select(
-                    ThesisImpact.assumption_id,
-                    func.count(ThesisImpact.id),
-                )
-                .where(
-                    ThesisImpact.thesis_id == thesis.id,
-                    ThesisImpact.assumption_id.is_not(None),
-                )
-                .group_by(ThesisImpact.assumption_id)
-            ).all()
+        missing = find_missing_assumptions(
+            assumptions,
+            current_impacts_by_assumption(db, thesis_id=thesis.id),
         )
         items.append(
             ThesisListItem(
@@ -60,10 +59,7 @@ def list_theses(db: Session) -> ThesisListResponse:
                 title=thesis.title,
                 status=thesis.status,
                 assumption_count=len(assumptions),
-                missing_evidence_count=sum(
-                    impact_counts.get(assumption.id, 0) == 0
-                    for assumption in assumptions
-                ),
+                missing_evidence_count=len(missing),
             )
         )
     return ThesisListResponse(items=items, total=len(items))
@@ -75,6 +71,7 @@ def _impact_read(
     source: SourceDocument,
     company_name: str | None,
     node_name: str | None,
+    found_by: str | None = None,
 ) -> ThesisImpactRead:
     return ThesisImpactRead(
         id=impact.id,
@@ -104,6 +101,7 @@ def _impact_read(
             time_horizon=signal.time_horizon,
             evidence_text=signal.evidence_text,
         ),
+        found_by=found_by,
     )
 
 
@@ -140,6 +138,7 @@ def get_thesis_detail(
             SourceDocument,
             Company.name,
             SupplyChainNode.name,
+            counts_toward_evidence_state().label("counted"),
         )
         .join(
             ExtractedSignal,
@@ -160,20 +159,45 @@ def get_thesis_detail(
 
     orm_impacts_by_assumption: dict[int, list[ThesisImpact]] = defaultdict(list)
     read_impacts_by_assumption: dict[int, list[ThesisImpactRead]] = defaultdict(list)
+    superseded_counts: Counter[int] = Counter()
     unassigned_impacts = []
-    for impact, signal, source, company_name, node_name in impact_rows:
+    channels = pair_channels(db, thesis_id)
+    for impact, signal, source, company_name, node_name, counted in impact_rows:
+        if impact.assumption_id is not None and not counted:
+            # Kept, not counted, not listed: its signal was replaced by a later
+            # extraction. Only the number is shown.
+            superseded_counts[impact.assumption_id] += 1
+            continue
+
         impact_read = _impact_read(
             impact,
             signal,
             source,
             company_name,
             node_name,
+            found_by=channels.get((impact.assumption_id, impact.signal_id)),
         )
         if impact.assumption_id is None:
             unassigned_impacts.append(impact_read)
         else:
             orm_impacts_by_assumption[impact.assumption_id].append(impact)
             read_impacts_by_assumption[impact.assumption_id].append(impact_read)
+
+    states = {
+        assumption.id: derive_assumption_evidence_state(
+            orm_impacts_by_assumption[assumption.id],
+        )
+        for assumption, _ in assumption_rows
+    }
+    gaps = evidence_gaps(
+        db,
+        thesis_id,
+        [
+            assumption_id
+            for assumption_id, state in states.items()
+            if state in GAP_STATES
+        ],
+    )
 
     assumptions = [
         ThesisAssumptionRead(
@@ -182,10 +206,10 @@ def get_thesis_detail(
             related_node_id=assumption.related_node_id,
             related_node_name=assumption_node_name,
             importance=assumption.importance,
-            evidence_state=derive_assumption_evidence_state(
-                orm_impacts_by_assumption[assumption.id],
-            ),
+            evidence_state=states[assumption.id],
             impacts=read_impacts_by_assumption[assumption.id],
+            superseded_impact_count=superseded_counts[assumption.id],
+            evidence_gap=gaps.get(assumption.id),
         )
         for assumption, assumption_node_name in assumption_rows
     ]

@@ -29,6 +29,9 @@ from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.extracted_signal import SignalType
+from backend.app.services.document_segmentation_service import (
+    DEFAULT_SEGMENTATION_VERSION,
+)
 from backend.app.services.entity_resolution import CompanyResolver
 from backend.app.services.graph_mapping import find_node_exact
 
@@ -179,20 +182,93 @@ def resolve(db, rows: list[dict]) -> list[dict]:
     return resolved
 
 
-def segment_texts(db, version: str = "v1") -> dict[tuple[int, int], str]:
+def parse_segment_texts(text: str) -> dict[str, tuple[int, int, str]]:
+    """Each worksheet segment's quoted text, by label: (document, 9.x index, text).
+
+    The worksheet was drawn from Week 9's segmentation, which was lost with the
+    database. Its segment numbers mean nothing to a re-segmentation, but it quotes
+    every segment verbatim inside a fenced block, so the text is what locates them.
+    """
+
+    texts: dict[str, tuple[int, int, str]] = {}
+    current: tuple[str, int, int] | None = None
+    block: list[str] | None = None
+
+    for line in text.splitlines():
+        heading = HEADING.match(line)
+
+        if heading:
+            current = (heading.group(1), int(heading.group(2)), int(heading.group(3)))
+            continue
+
+        if not line.startswith("```") or current is None:
+            if block is not None:
+                block.append(line)
+            continue
+
+        if block is None:
+            block = []
+            continue
+
+        label, document_id, old_index = current
+        texts[label] = (document_id, old_index, "\n".join(block))
+        current, block = None, None
+
+    return texts
+
+
+def collapse_identical(rows: list[dict]) -> list[dict]:
+    """One case per segment and resolved label, keeping every name it was written as.
+
+    Two worksheet rows can name different companies that resolve to the same one:
+    S17 labels both 日月光 and its subsidiary 矽品, and an alias now sends both to
+    ASE. Extraction keeps one signal per company, node and type in a segment, so
+    the second of two identical cases could never be matched and would count as a
+    miss every time.
+    """
+
+    kept: dict[tuple, dict] = {}
+
+    for row in rows:
+        key = (row["label"], row["company_id"], row["node_id"], row["signal_type"])
+
+        if key in kept:
+            kept[key]["written_as"].append(row["company"])
+        else:
+            kept[key] = {**row, "written_as": [row["company"]]}
+
+    return list(kept.values())
+
+
+def segment_texts(
+    db,
+    quoted: dict[str, tuple[int, int, str]],
+    version: str = DEFAULT_SEGMENTATION_VERSION,
+) -> dict[str, str]:
+    """Each label's segment under `version`, verbatim, found by its quoted text.
+
+    Matching ignores only surrounding whitespace. A segment that holds the quoted
+    text plus more is not a match: align_labelled_segments has to make it one first.
+    """
+
     raw = {
         document.id: document.raw_text or ""
         for document in db.scalars(select(SourceDocument)).all()
     }
+    by_stripped_text: dict[tuple[int, str], str] = {}
+
+    for segment in db.scalars(
+        select(DocumentSegment).where(DocumentSegment.segmentation_version == version)
+    ).all():
+        text = raw[segment.source_document_id][
+            segment.start_offset : segment.end_offset
+        ]
+        by_stripped_text[(segment.source_document_id, text.strip())] = text
+
     return {
-        (segment.source_document_id, segment.segment_index): raw[
-            segment.source_document_id
-        ][segment.start_offset : segment.end_offset]
-        for segment in db.scalars(
-            select(DocumentSegment).where(
-                DocumentSegment.segmentation_version == version
-            )
-        ).all()
+        label: by_stripped_text[(document_id, text.strip())]
+        for label, (document_id, _old_index, text) in quoted.items()
+        if (document_id, text.strip()) in by_stripped_text
     }
 
 
@@ -208,19 +284,19 @@ def main() -> None:
     if not WORKSHEET.exists():
         raise WorksheetError(f"{WORKSHEET} is missing.")
 
-    rows, empty = parse(WORKSHEET.read_text(encoding="utf-8"))
+    worksheet = WORKSHEET.read_text(encoding="utf-8")
+    rows, empty = parse(worksheet)
 
     with SessionLocal() as db:
-        resolved = resolve(db, rows)
-        texts = segment_texts(db)
+        resolved = collapse_identical(resolve(db, rows))
+        texts = segment_texts(db, parse_segment_texts(worksheet))
 
         for row in resolved:
-            key = row["document_id"], row["segment_index"]
-
-            if key not in texts:
+            if row["label"] not in texts:
                 raise WorksheetError(
-                    f"{row['label']}: d{key[0]} segment {key[1]} does not exist "
-                    "under segmentation v1"
+                    f"{row['label']}: its quoted text is not exactly one segment "
+                    f"under segmentation {DEFAULT_SEGMENTATION_VERSION!r}. Run "
+                    "align_labelled_segments first."
                 )
 
         print(f"{len(resolved)} case(s) across {len({(r['document_id'], r['segment_index']) for r in resolved})} segment(s)")
@@ -246,15 +322,20 @@ def main() -> None:
                     # The whole segment, verbatim. The scorer finds the segment by
                     # matching this against the corpus, so a trimmed or tidied text
                     # would silently fail to match.
-                    input_text=texts[(row["document_id"], row["segment_index"])],
+                    input_text=texts[row["label"]],
                     expected_company_id=row["company_id"],
                     expected_node_id=row["node_id"],
                     expected_signal_type=row["signal_type"],
                     notes=(
-                        f"{row['label']} (d{row['document_id']} segment "
+                        f"{row['label']} (d{row['document_id']} 9.x segment "
                         f"{row['segment_index']}), labelled by hand from the source "
-                        f"text: {row['company']} | {row['node']} | "
+                        f"text: {' / '.join(row['written_as'])} | {row['node']} | "
                         f"{row['signal_type']}"
+                        + (
+                            "; written as two names that resolve to one company"
+                            if len(row["written_as"]) > 1
+                            else ""
+                        )
                     ),
                 )
             )

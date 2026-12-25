@@ -7,9 +7,11 @@ from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.thesis import (
     InvestmentThesis,
     ThesisAssumption,
-    ThesisImpact,
 )
-from backend.app.services.thesis_service import create_thesis_impact
+from backend.app.services.thesis_service import (
+    create_thesis_impact,
+    existing_impact_ids,
+)
 from backend.scripts.seed_sample_thesis import THESIS_TITLE
 
 ASSUMPTION_DESCRIPTION = "TSMC continues expanding advanced packaging capacity."
@@ -71,16 +73,12 @@ def main() -> None:
         assumption = get_assumption(db, thesis)
         signal = get_signal(db)
 
-        existing_impact = db.scalar(
-            select(ThesisImpact).where(
-                ThesisImpact.thesis_id == thesis.id,
-                ThesisImpact.assumption_id == assumption.id,
-                ThesisImpact.signal_id == signal.id,
-            )
+        existing_impact_id = existing_impact_ids(db, thesis.id).get(
+            (assumption.id, signal.id)
         )
 
-        if existing_impact is not None:
-            print(f"Skipped existing ThesisImpact id={existing_impact.id}")
+        if existing_impact_id is not None:
+            print(f"Skipped existing ThesisImpact id={existing_impact_id}")
             return
 
         thesis_impact = create_thesis_impact(

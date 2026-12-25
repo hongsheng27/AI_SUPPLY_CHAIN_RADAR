@@ -1,7 +1,13 @@
+from typing import TYPE_CHECKING
+
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.core.database import Base
+
+if TYPE_CHECKING:
+    from backend.app.models.extraction_run import ExtractionRun
+    from backend.app.models.source_document import SourceDocument
 
 
 class ExtractedSignal(Base):

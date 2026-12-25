@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator
 from datetime import UTC, datetime
 
@@ -7,7 +8,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.app.api.dependencies import get_db, get_llm_provider
+from backend.app.api.dependencies import (
+    get_db,
+    get_llm_provider,
+    get_read_only_llm_provider,
+)
 from backend.app.core.database import Base
 from backend.app.main import app
 from backend.app.models import (
@@ -20,6 +25,7 @@ from backend.app.models import (
     ExtractedSignal,
     ExtractionRun,
     InvestmentThesis,
+    PipelineRun,
     PromptVersion,
     SourceDocument,
     SupplyChainNode,
@@ -63,6 +69,7 @@ TEST_TABLES = [
     ThesisAssumption.__table__,
     ThesisImpact.__table__,
     WeeklyReport.__table__,
+    PipelineRun.__table__,
 ]
 
 
@@ -385,7 +392,7 @@ def test_capabilities_are_read_only_and_explicit(
     response = workspace_client.get("/capabilities")
 
     assert response.status_code == 200
-    assert response.json()["llm_provider"] in {"mock", "claude"}
+    assert response.json()["llm_provider"] in {"mock", "claude", "deepinfra"}
     assert response.json()["embedding_provider"] in {"mock", "voyage"}
     assert isinstance(response.json()["real_llm_enabled"], bool)
     assert isinstance(response.json()["real_embedding_enabled"], bool)
@@ -454,6 +461,98 @@ def test_extraction_requires_explicit_post(
     assert response.json()["persisted_signal_count"] == 1
 
 
+MISSING_EVIDENCE_VIEWS = ("thesis page", "thesis list", "dashboard", "weekly report")
+
+
+def missing_evidence_by_view(client: TestClient) -> dict[str, int]:
+    """How many assumptions each view reports as missing evidence."""
+
+    detail = client.get("/theses/1").json()
+    listed = client.get("/theses").json()["items"][0]
+    dashboard = client.get("/dashboard").json()
+    report = client.post(
+        "/reports",
+        json={"start_date": "2026-07-20", "end_date": "2026-07-26"},
+    ).json()
+    reported = re.search(r"Assumptions missing evidence: (\d+)", report["content"])
+
+    return {
+        "thesis page": sum(
+            assumption["evidence_state"] == "missing_evidence"
+            for assumption in detail["assumptions"]
+        ),
+        "thesis list": listed["missing_evidence_count"],
+        "dashboard": dashboard["missing_assumption_count"],
+        "weekly report": int(reported.group(1)),
+    }
+
+
+def test_a_replaced_signal_moves_its_assumption_to_missing_in_every_view(
+    workspace_client: TestClient,
+) -> None:
+    """The seeded judgment supports assumption 1 through signal 1.
+
+    Re-extracting source 1 replaces signal 1, so the judgment stops counting. All
+    four views have to say so together: each used to count missing assumptions
+    its own way, and none of them knew about generations.
+    """
+
+    before = missing_evidence_by_view(workspace_client)
+
+    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    try:
+        extraction = workspace_client.post(
+            "/sources/1/extract",
+            headers={"X-Confirm-Provider-Action": "true"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    after = missing_evidence_by_view(workspace_client)
+    first = workspace_client.get("/theses/1").json()["assumptions"][0]
+
+    assert extraction.status_code == 200
+    assert before == dict.fromkeys(MISSING_EVIDENCE_VIEWS, 1)
+    assert after == dict.fromkeys(MISSING_EVIDENCE_VIEWS, 2)
+    assert first["impacts"] == []
+    assert first["superseded_impact_count"] == 1
+
+
+def test_a_replaced_signal_leaves_every_signal_list(
+    workspace_client: TestClient,
+) -> None:
+    """Re-extracting source 1 replaces signal 1 with a new signal of the same text.
+
+    The source page already showed only the new one. The dashboard count, the
+    company and node pages and the weekly report have to agree with it.
+    """
+
+    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    try:
+        extraction = workspace_client.post(
+            "/sources/1/extract",
+            headers={"X-Confirm-Provider-Action": "true"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_llm_provider, None)
+
+    dashboard = workspace_client.get("/dashboard").json()
+    company = workspace_client.get("/companies/1").json()
+    node = workspace_client.get("/nodes/1").json()
+    report = workspace_client.post(
+        "/reports",
+        json={"start_date": "2026-07-20", "end_date": "2026-07-26"},
+    ).json()
+    listed = {
+        signal["id"] for signal in company["recent_signals"] + node["recent_signals"]
+    }
+
+    assert extraction.status_code == 200
+    assert dashboard["signal_count"] == 1
+    assert 1 not in listed
+    assert report["content"].count("TSMC expands advanced packaging.") == 1
+
+
 def test_truncated_extraction_persists_failed_run_usage(
     workspace_client: TestClient,
 ) -> None:
@@ -506,7 +605,9 @@ def test_ask_has_no_page_load_get_and_validates_post(
         "backend.app.api.routes.ask.answer_question",
         fake_answer_question,
     )
-    app.dependency_overrides[get_llm_provider] = lambda: GroundedExtractionProvider()
+    app.dependency_overrides[get_read_only_llm_provider] = lambda: (
+        GroundedExtractionProvider()
+    )
     try:
         assert workspace_client.get("/ask").status_code == 405
         invalid = workspace_client.post(
@@ -524,7 +625,7 @@ def test_ask_has_no_page_load_get_and_validates_post(
             headers={"X-Confirm-Provider-Action": "true"},
         )
     finally:
-        app.dependency_overrides.pop(get_llm_provider, None)
+        app.dependency_overrides.pop(get_read_only_llm_provider, None)
 
     assert invalid.status_code == 422
     assert unconfirmed.status_code == 428

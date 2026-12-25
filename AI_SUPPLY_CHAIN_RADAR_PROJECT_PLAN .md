@@ -1921,9 +1921,11 @@ in Chinese through Ask with citations that link back to source detail.
 
 Status: **not implemented.** The project is paused at the Week 9 baseline. A full
 design review on 2026-08-05 settled every open decision and revised two items in
-the plan below; `docs/learning/week-10.md` is the authoritative task book and
-carries the decisions plus their reasoning. The candidate-generation argument
-lives in `docs/future-iterations.md` §14.
+the plan below. A second review on 2026-12-08 (Week 10 v2) added the four items
+under "v2 revisions" below. `docs/learning/week-10.md` is the authoritative task
+book and carries the decisions plus their reasoning; its §8 is the v2 decision log
+and its §7 gives the completion criteria for each stage. The candidate-generation
+argument lives in `docs/future-iterations.md` §14.
 
 Two revisions to the Build list below:
 
@@ -1936,6 +1938,37 @@ Two revisions to the Build list below:
 2. Per-assumption display uses the five read-time states already implemented in
    thesis_service.derive_assumption_evidence_state, not four. `missing` means
    zero ThesisImpact rows; neutral/unclear-only is `inconclusive_evidence`.
+```
+
+v2 revisions (2026-12-08). The work runs in three stages, and stage 3 is
+conditional. The Build list below is kept as the original record; where it
+conflicts with these items, these items win.
+
+```text
+1. Run ledger and trace (stage 1). Each batch mapping writes one PipelineRun,
+   implemented as SSOT §8.2 already defines it: a new table with an integer
+   primary key like the existing tables, with no change to the SSOT or to any
+   existing table. Every LLM and tool call writes a JSONL trace (git-ignored).
+   This replaces the Build item "run provenance stays deferred": provenance
+   now reaches the run ledger and the trace, although ThesisImpact still has no
+   run foreign key. map-evidence becomes resumable steps called by the
+   frontend.
+2. Measurement of the mapping layer (stage 2). An exhaustive oracle over three
+   evaluation assumptions, registered before anything runs, measures candidate
+   recall; a 40-60 item human sample checks the judge. This measures Week 10's
+   own candidate step. It is not the deferred evaluation track: 20+ golden
+   cases, citation coverage, and Prompt v1 -> v2 stay deferred as "Boundaries
+   Kept" says.
+3. Bounded evidence-search agent (stage 3, conditional). Built only if a
+   threshold registered before the oracle runs is met. It runs only on
+   assumptions with no evidence or with evidence in one direction, searches
+   only the uploaded corpus, and can only nominate signal ids; the same pairwise
+   judge stays the only writer.
+4. Division of labor. All code, prompts and core logic included, is AI-written
+   with its design reasons and counts as final only after the user has read and
+   agreed to it. This replaces "user-typed" in the Build list. The user still
+   makes the human judgments: choosing the evaluation assumptions and the gate
+   threshold, labeling the judge sample, and approving every billed run.
 ```
 
 Goal:
@@ -1980,6 +2013,11 @@ No evaluation expansion in these two weeks (resumes after Week 10:
   20+ golden cases, citation coverage, Prompt v1 -> v2 comparison,
   then the resume XX% numbers and the LinkedIn post)
 ```
+
+The 2026-12-08 v2 revisions stay inside these boundaries: PipelineRun is a table
+the SSOT already defines (revision 1), the mapping-layer measurement is not the
+deferred evaluation track (revision 2), and the agent searches only the uploaded
+corpus and writes nothing (revision 3).
 
 ### Deferred P1 Decisions Discovered During Week 9 (2026-08-03)
 

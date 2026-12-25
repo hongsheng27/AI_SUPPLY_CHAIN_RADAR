@@ -43,7 +43,7 @@ def main() -> None:
     args = parser.parse_args()
 
     embedding_provider = build_embedding_provider(args.embedding_provider)
-    llm_provider = build_llm_provider()
+    llm_provider = build_llm_provider(read_only=True)
 
     db = SessionLocal()
     try:

@@ -225,7 +225,7 @@ export type AskActionResponse = {
 };
 
 export type ProviderCapabilities = {
-  llm_provider: "mock" | "claude";
+  llm_provider: "mock" | "claude" | "deepinfra";
   embedding_provider: "mock" | "voyage";
   real_llm_enabled: boolean;
   real_embedding_enabled: boolean;
@@ -340,6 +340,28 @@ export type ThesisImpact = {
   reason: string | null;
   confidence_level: ConfidenceLevel | null;
   signal: TraceableSignal;
+  // The strategy that proposed the pair, read back from the runs' ledgers:
+  // "agent_v1" when an agent nominated it. Null when no run's plan lists it.
+  found_by: string | null;
+};
+
+// What one strategy looked at for one assumption in a mapping run.
+export type StrategyScan = {
+  strategy: string;
+  // Hits per channel, before the channels are joined and capped.
+  channel_counts: Record<string, number>;
+  candidates: number;
+  dropped: number;
+  judged: number;
+  skipped_existing: number;
+  failed: number;
+};
+
+// How the latest mapping run that closed as a success looked for evidence.
+export type EvidenceGap = {
+  run_id: number;
+  ended_at: string | null;
+  scans: StrategyScan[];
 };
 
 export type ThesisAssumption = {
@@ -350,6 +372,10 @@ export type ThesisAssumption = {
   importance: ImpactWeight;
   evidence_state: EvidenceState;
   impacts: ThesisImpact[];
+  // Judgments of signals a later extraction replaced: not in impacts.
+  superseded_impact_count: number;
+  // Only for missing or inconclusive, once a closed run covered it.
+  evidence_gap: EvidenceGap | null;
 };
 
 export type ThesisDetailResponse = {
@@ -403,6 +429,92 @@ export type ReportFormState = {
 export type ExtractionFormState = {
   status: "idle" | "error";
   message: string;
+};
+
+// The thesis narrative form (week-10.md §2.4). The bounds repeat the API's, so
+// the form can say what is wrong before anything is sent.
+export const THESIS_NARRATIVE_MIN_LENGTH = 20;
+export const THESIS_NARRATIVE_MAX_LENGTH = 5000;
+
+export type ThesisDecomposeResponse = {
+  thesis: ThesisDetailResponse;
+  unmatched_node_names: string[];
+};
+
+export type ThesisNarrativeFormState = {
+  status: "idle" | "error" | "decompose_failed";
+  message: string;
+  // Set when the thesis was created but its decomposition failed: the draft
+  // exists, narrative included, so nothing has to be typed again.
+  thesisId?: number;
+};
+
+// Batch evidence mapping (week-10.md §2.5): one route serves every step of a
+// run. Without a run id it opens one; with one it judges the next pairs, and
+// the step that judges the last pair closes the run.
+export type MapEvidencePhase = "judging" | "agent" | "done";
+
+export type ChangedAssumption = {
+  assumption_id: number;
+  description: string;
+  before: EvidenceState;
+  after: EvidenceState;
+};
+
+// Round two of a run with the agent phase: planned once round one is judged;
+// ran counts the agents that have run, queued the ones still to run.
+export type AgentProgress = {
+  planned: boolean;
+  ran: number;
+  queued: number;
+};
+
+export type MapEvidenceResponse = {
+  run_id: number;
+  phase: MapEvidencePhase;
+  // Pairs judged so far, out of total; failed pairs count in both.
+  done: number;
+  total: number;
+  failed: number;
+  // Null until the run closes; empty when nothing changed.
+  changed_assumptions: ChangedAssumption[] | null;
+  // Null when the run has no agent phase.
+  agent: AgentProgress | null;
+};
+
+export type MappingRunStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "failed"
+  | "cancelled";
+
+export type MappingRunSummary = {
+  id: number;
+  status: MappingRunStatus;
+  started_at: string | null;
+  ended_at: string | null;
+  error_message: string | null;
+  model: string;
+  strategies: Record<string, Record<string, number>>;
+  prompt_version_ids: Record<string, number | null>;
+  totals: {
+    planned: number;
+    judged: number;
+    skipped_existing: number;
+    failed: number;
+  };
+  changed_count: number | null;
+};
+
+export type MappingRunListResponse = {
+  items: MappingRunSummary[];
+  total: number;
+};
+
+export type MapEvidenceStepResult = {
+  response: MapEvidenceResponse | null;
+  error_message: string | null;
 };
 
 export type { SourceType };

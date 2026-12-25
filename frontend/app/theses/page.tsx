@@ -16,17 +16,22 @@ export default async function ThesesPage() {
         title="Thesis evidence"
         description="Workflow status and per-assumption evidence states derived at read time. No overall thesis verdict."
         meta={
-          <span className="semantic-chip semantic-chip--missing">
-            Evidence gaps visible
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="semantic-chip semantic-chip--missing">
+              Evidence gaps visible
+            </span>
+            <Link
+              href="/theses/new"
+              className="inline-flex min-h-10 items-center rounded-xl bg-ink px-4 text-xs font-semibold text-panel transition hover:bg-support focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              New thesis
+            </Link>
+          </div>
         }
       />
       <div className="mt-6 rounded-2xl border border-source/25 bg-source/8 p-4 text-xs leading-6 text-source">
-        Design sample: the theses below are hand-seeded rows, and any persisted
-        impact was produced by a mock provider fixture. The narrative →
-        decomposition → batch evidence-mapping loop is fully designed
-        (docs/learning/week-10.md) but not implemented; the project is paused at
-        the Week 9 baseline.
+        New thesis: paste a narrative, review the draft assumptions, then
+        confirm them. A confirmed thesis maps its evidence from its own page.
       </div>
       <section className="mt-8">
         {theses.items.length ? (

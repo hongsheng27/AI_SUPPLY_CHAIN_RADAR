@@ -67,6 +67,58 @@ class ThesisImpactMappingResult(BaseModel):
     confidence_level: ConfidenceLevel
 
 
+# The decomposition's output (week-10.md §2.2). One model is the tool schema the
+# model fills in, the check before anything is written, and the boundary: there
+# is no field for a verdict on the thesis, so the model has nowhere to put one.
+# extra="forbid" turns an invented verdict or recommendation field into a
+# validation error instead of a silently dropped key.
+
+
+class DecomposedAssumption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(
+        min_length=1,
+        description=(
+            "One testable assumption from the narrative, as a single sentence "
+            "that evidence could support or weaken."
+        ),
+    )
+    # Required but nullable: the model must say "no node" outright, because a
+    # missing node leaves candidates to the companies the assumption names and
+    # to semantic similarity.
+    # A name, not an id: the service matches it exactly and leaves a name it
+    # cannot match null, so one stray name never fails the whole decomposition.
+    related_node_name: str | None = Field(
+        description=(
+            "The supply-chain node the assumption is about, written exactly as "
+            "listed, or null if none fits."
+        ),
+    )
+    importance: ImpactWeight = Field(
+        description=(
+            "How much the narrative depends on this assumption: high if the "
+            "thesis falls without it."
+        ),
+    )
+
+
+class ThesisDecompositionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(
+        min_length=1,
+        description="A short title for the thesis, close to the user's own wording.",
+    )
+    # At most six so the user reads every one before confirming; at least one,
+    # not three, so a thin narrative is not padded with invented assumptions.
+    assumptions: list[DecomposedAssumption] = Field(
+        min_length=1,
+        max_length=6,
+        description="The testable assumptions the narrative rests on, one per item.",
+    )
+
+
 class AssumptionEvidenceState(StrEnum):
     MISSING = "missing_evidence"
     SUPPORTED = "supported_by_current_evidence"

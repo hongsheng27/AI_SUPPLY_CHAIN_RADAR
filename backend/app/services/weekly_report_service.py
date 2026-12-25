@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from backend.app.models import (
     SourceDocument,
     ThesisAssumption,
-    ThesisImpact,
     WeeklyReport,
 )
 from backend.app.schemas.workspace import (
@@ -15,6 +14,10 @@ from backend.app.schemas.workspace import (
 )
 from backend.app.services.read_service_helpers import (
     list_traceable_signals,
+)
+from backend.app.services.thesis_service import (
+    current_impacts_by_assumption,
+    find_missing_assumptions,
 )
 
 
@@ -74,17 +77,8 @@ def generate_weekly_report(
     assumptions = db.scalars(
         select(ThesisAssumption).order_by(ThesisAssumption.id)
     ).all()
-    impacts = db.scalars(select(ThesisImpact).order_by(ThesisImpact.id)).all()
-    impacts_by_assumption: dict[int, list[ThesisImpact]] = {}
-    for impact in impacts:
-        if impact.assumption_id is None:
-            continue
-        impacts_by_assumption.setdefault(impact.assumption_id, []).append(impact)
-    missing_assumptions = [
-        assumption
-        for assumption in assumptions
-        if not impacts_by_assumption.get(assumption.id)
-    ]
+    impacts_by_assumption = current_impacts_by_assumption(db)
+    missing_assumptions = find_missing_assumptions(assumptions, impacts_by_assumption)
 
     lines = [
         f"# Evidence snapshot: {start_date.isoformat()} to {end_date.isoformat()}",

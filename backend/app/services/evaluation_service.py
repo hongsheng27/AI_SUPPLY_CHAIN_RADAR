@@ -396,8 +396,7 @@ def calculate_evaluation_metrics(
 ) -> dict[str, int | float]:
     evaluations = []
     for group in groups:
-        for evaluation in group.case_evaluations:
-            evaluations.append(evaluation)
+        evaluations.extend(group.case_evaluations)
     total_cases = len(evaluations)
 
     metrics: dict[str, int | float] = {
