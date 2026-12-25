@@ -17,6 +17,7 @@ import {
   type UploadFileResult,
 } from "@/lib/api/source-contract";
 import { createManualSource } from "@/lib/api/sources";
+import { describeApiRequestError } from "@/lib/api/workspace";
 
 const MAX_RAW_TEXT_LENGTH = 200_000;
 const MAX_BATCH_FILES = 50;
@@ -205,11 +206,10 @@ export async function createManualSourceAction(
       url,
       raw_text: rawText,
     });
-  } catch {
+  } catch (error) {
     return {
       status: "error",
-      message:
-        "The source could not be saved. Confirm the API is running and try again.",
+      message: `The source could not be saved: ${describeApiRequestError(error)}`,
     };
   }
 
@@ -370,11 +370,11 @@ export async function createBatchSourcesAction(
         sourceId: response.source.id,
         error: null,
       });
-    } catch {
+    } catch (error) {
       results.push(
         failedUploadResult(
           entry.name,
-          "The source could not be saved. Confirm the API is running and retry.",
+          `The source could not be saved: ${describeApiRequestError(error)}`,
         ),
       );
     }

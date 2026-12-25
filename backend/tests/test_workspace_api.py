@@ -42,9 +42,6 @@ from backend.app.schemas.ask import (
     AskResponse,
     WhyThisAnswerTrace,
 )
-from backend.app.services.signals.extraction_run_service import (
-    ExtractionRunFailedError,
-)
 from backend.scripts.seed_supply_chain_graph import RELATIONS
 from backend.tests.helpers import (
     add_whole_document_segments,
@@ -558,23 +555,20 @@ def test_truncated_extraction_persists_failed_run_usage(
     app.dependency_overrides[get_llm_provider] = lambda: provider
 
     try:
-        with pytest.raises(
-            ExtractionRunFailedError,
-            match="Claude response was truncated",
-        ) as exc_info:
-            workspace_client.post(
-                "/sources/1/extract",
-                headers={
-                    "X-Confirm-Provider-Action": "true",
-                },
-            )
+        response = workspace_client.post(
+            "/sources/1/extract",
+            headers={
+                "X-Confirm-Provider-Action": "true",
+            },
+        )
     finally:
         app.dependency_overrides.pop(get_llm_provider, None)
 
     detail = workspace_client.get("/sources/1").json()
     run = detail["extraction_runs"][0]
 
-    assert exc_info.value.run_id == run["id"]
+    assert response.status_code == 502
+    assert response.json()["detail"] == run["error_message"]
     assert run["status"] == "failed"
     # Both attempts: the retry was paid for too.
     assert run["input_token_count"] == 200

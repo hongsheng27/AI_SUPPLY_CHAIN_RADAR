@@ -5,6 +5,7 @@ from collections.abc import Generator
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -12,7 +13,9 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.ai.prompts.segment_document import SEGMENT_DOCUMENT_TOOL_NAME
 from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
+from backend.app.api.dependencies import get_db, get_llm_provider
 from backend.app.core.database import Base
+from backend.app.main import app
 from backend.app.models import (
     DocumentSegment,
     ExtractedSignal,
@@ -293,3 +296,54 @@ def test_a_model_service_that_is_down_is_not_a_bad_segmentation(db: Session) -> 
         run_source_extraction(db=db, source=source, provider=Down())
 
     assert stored_segments(db, source) == []
+
+
+@pytest.fixture
+def client(db: Session) -> Generator[TestClient]:
+    app.dependency_overrides[get_db] = lambda: db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def extract(client: TestClient, source_id: int, model: LLMProvider) -> Any:
+    app.dependency_overrides[get_llm_provider] = lambda: model
+
+    return client.post(
+        f"/sources/{source_id}/extract",
+        headers={"X-Confirm-Provider-Action": "true"},
+    )
+
+
+def test_a_document_goes_from_the_form_to_signals_over_http(
+    client: TestClient,
+) -> None:
+    added = client.post(
+        "/sources",
+        json={"title": "Added", "source_type": "industry_report", "raw_text": TEXT},
+    )
+    source_id = added.json()["source"]["id"]
+
+    extracted = extract(client, source_id, FakeModel())
+
+    assert extracted.status_code == 200
+    assert extracted.json()["persisted_signal_count"] == 3
+    assert len(client.get(f"/sources/{source_id}").json()["signals"]) == 3
+
+
+def test_a_refusal_is_409_and_a_failed_run_is_502_each_with_its_reason(
+    client: TestClient, db: Session
+) -> None:
+    source_id = add_document(db).id
+
+    refused = extract(client, source_id, FakeModel(anchors=["Not in the text"]))
+
+    assert refused.status_code == 409
+    assert "is not in the document" in refused.json()["detail"]
+    assert client.get(f"/sources/{source_id}").json()["extraction_runs"] == []
+
+    failed = extract(client, source_id, FailingModel())
+
+    assert failed.status_code == 502
+    assert "The answer was cut off." in failed.json()["detail"]
+    runs = client.get(f"/sources/{source_id}").json()["extraction_runs"]
+    assert [run["status"] for run in runs] == ["failed"]

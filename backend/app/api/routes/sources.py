@@ -55,6 +55,7 @@ from backend.app.services.signals.batch_extraction_service import (
     run_batch_source_extraction,
 )
 from backend.app.services.signals.extraction_run_service import (
+    ExtractionRunFailedError,
     run_source_extraction,
 )
 
@@ -238,11 +239,23 @@ def extract_source(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Source document not found.",
         )
-    outcome = run_source_extraction(
-        db=db,
-        source=source,
-        provider=provider,
-    )
+    try:
+        outcome = run_source_extraction(
+            db=db,
+            source=source,
+            provider=provider,
+        )
+    except ExtractionRunFailedError as error:
+        # Refused before a run existed, or a run that started and failed.
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+                if error.run_id is None
+                else status.HTTP_502_BAD_GATEWAY
+            ),
+            detail=str(error),
+        ) from error
+
     return ExtractSourceResponse(
         source_id=source.id,
         extraction_run_id=outcome.run.id,
