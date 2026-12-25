@@ -32,8 +32,8 @@ time and do not touch the same files.
 
 - **動哪些檔案 / Files**：`services/ask/`、`rag/hybrid.py`、`schemas/ask.py`、Ask 的畫面元件、`scripts/run_retrieval_eval.py`。
   `services/ask/`, `rag/hybrid.py`, `schemas/ask.py`, the Ask component, `scripts/run_retrieval_eval.py`.
-- **加什麼 / Added**：原問題查一次，每家公司再各查一次（加上它在圖上的鄰居），結果一起融合。
-  One search with the plain question and one more per company with its graph neighbours, all fused together.
+- **加什麼 / Added**：原問題查一次，每家公司再各查一次（加上它所在的節點和上下游節點的名稱），結果一起融合。
+  One search with the plain question and one more per company, adding the names of its supply-chain nodes and the ones next to them, all fused together.
 - **動不動既有行 / Existing lines**：會，換掉舊的公司辨識。
   Yes: the old company detection is replaced.
 
@@ -56,25 +56,27 @@ time and do not touch the same files.
 
 ## 圖有沒有幫到檢索 / Does the graph help retrieval?
 
-以前沒量過。做法在 68 題中文開發題上選，再用 30 題英文保留題確認。數字是 recall@5：前 5 段裡找到了幾成該找到的文件。
+以前沒量過，這週量了。**對 Ask 的檢索，幾乎沒有差別**：同一個想法換幾種寫法，30 題保留題的 recall@5 在 0.66 到 0.73 之間跳動，不用圖是 0.66。30 題太少，分不出誰比較好。
 
-This had never been measured. The design was chosen on the 68 Chinese development
-questions and confirmed on the 30 English held-out ones. The figures are recall@5:
-the share of the expected documents found in the first five passages.
+It had never been measured, so this week it was. **For Ask's retrieval it makes
+almost no difference.** Written several ways, the same idea scores between 0.66
+and 0.73 recall@5 on the 30 held-out questions, against 0.66 with no graph.
+Thirty questions are too few to tell those apart.
 
-| 做法 / Design | 開發題 / Development (68) | 保留題 / Held-out (30) |
-| --- | --- | --- |
-| 不用圖 / No graph | 0.858 | 0.664 |
-| 原本的 Ask / Ask before this week | 0.868 (3 better, 2 worse) | 0.712 (5 better, 1 worse) |
-| 公司名都加進同一個查詢 / All companies in one query | 0.853 (3 better, 4 worse) | 0.693 (4 better, 2 worse) |
-| **每家公司各查一次，再融合 / One search per company, then fused** | **0.870** (3 better, 1 worse) | **0.705** (5 better, 0 worse) |
+所以做法不是挑分數最高的，而是挑說得通、而且兩組題目都不會變差的：原問題永遠自己查一次，圖只是多給幾票；加節點名，不加同業公司名。換掉原本的做法，是因為它會認錯公司（30 題裡 6 題認錯、6 題漏掉）。
 
-圖有小幅幫助，而且新做法在保留題上沒有讓任何一題變差。30 題太少，不能說它比原本的好；換掉原本的做法，是因為它會認錯公司（30 題裡 6 題認錯、6 題漏掉）。
+So the design was not picked for the highest score. It was picked because it makes
+sense and does no harm on either question set: the plain question is always
+searched by itself, and the graph only adds votes; node names are added,
+competitors' names are not. The old design is replaced because it named the wrong
+company in 6 of the 30 questions and missed one in 6 more.
 
-The graph helps a little, and with the new design no held-out question got worse.
-Thirty questions are too few to call it better than the old one. The old one is
-replaced because it named the wrong company in 6 of the 30 questions and missed
-one in 6 more.
+**圖真正有用的地方是找 thesis 的證據。** 三個假設和 1,052 筆 signal 全部比對過一次，其中 312 筆真的有方向。只有「往上下游多走一步」這條路找得到的有 31 筆，語意搜尋和名稱比對都沒找到。
+
+**Where the graph does help is finding evidence for a thesis.** Three assumptions
+were judged against all 1,052 signals, and 312 pairs pointed one way or the other.
+Thirty-one of those were found only by going one step up or down the graph. Neither
+semantic search nor name matching found them.
 
 ## API 預算 / API budget
 
@@ -107,3 +109,25 @@ Older notes keep their paths; use this table. All of these are under
 | `theses/` | `thesis_service`, `thesis_read_service`, `thesis_workflow_service`, `thesis_decomposition_service`, `candidate_generation`, `evidence_mapping_service`, `mapping_run_read_service`, `agent_runtime`, `agent_stage`, `agent_tools` |
 | `evaluation/` | `evaluation_service`, `evaluation_read_service` |
 | `reports/` | `weekly_report_service`, `dashboard_service` |
+
+## 參考：檢索的每一種做法 / Reference: every retrieval design tried
+
+數字是 recall@5：前 5 段裡找到了幾成該找到的文件。括號是和「不用圖」相比，變好和變差的題數。「開發題」是 68 題中文題和當時的 20 篇中文文件；「保留題」是 30 題英文題和現在的 26 篇英文文件。
+
+Recall@5 is the share of the expected documents found in the first five passages.
+The brackets count the questions that got better and worse than with no graph.
+"Development" is 68 Chinese questions over the 20 Chinese documents of that time;
+"held-out" is 30 English questions over today's 26 English documents.
+
+| 做法 / Design | 開發題 / Development | 保留題 / Held-out |
+| --- | --- | --- |
+| 不用圖 / No graph | 0.858 | 0.664 |
+| 原本的 Ask：一家公司，同一個查詢 / Ask before this week: one company, same query | 0.868 (3, 2) | 0.712 (5, 1) |
+| 正確辨識，只用第一家 / Right company, first one only | 0.853 (3, 4) | 0.734 (6, 2) |
+| 正確辨識，全部放進同一個查詢 / Right companies, all in one query | 0.853 (3, 4) | 0.693 (4, 2) |
+| 同上，只加自己的節點 / Same, own nodes only | – | 0.661 (2, 2) |
+| 同上，只加公司名稱 / Same, company names only | – | 0.718 (5, 1) |
+| 查兩次：有圖和沒圖 / Two searches, with and without the graph | 0.863 (3, 2) | 0.679 (2, 0) |
+| 每家公司各查一次，加全部鄰居 / One search per company, all neighbours | 0.870 (3, 1) | 0.705 (5, 0) |
+| 同上，公司名改英文 / Same, company names in English | – | 0.661 (1, 1) |
+| **每家公司各查一次，只加節點名（採用）/ One search per company, node names only (adopted)** | **0.873 (2, 0)** | **0.668 (2, 1)** |
