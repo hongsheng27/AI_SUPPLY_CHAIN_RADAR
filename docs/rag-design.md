@@ -1,259 +1,129 @@
-# RAG Design
-
-## Current Scope
-
-Week 5 built the retrieval layer. Week 6 adds the graph-guided Ask backend that
-uses this retrieval layer to generate source-grounded answers with citations.
-
-```text
-SourceDocument.raw_text
--> DocumentChunk rows
--> Voyage embeddings
--> PostgreSQL + pgvector storage
--> top-k chunk retrieval with source metadata
--> cited RAG context
--> structured answer with citations, confidence, missing information, and trace
-```
-
-The retrieval output is intentionally source-aware. Every returned chunk includes
-`source_document_id`, source title, URL when present, publication date when
-present, `chunk_index`, content, and score. This preserves the citation chain
-needed for Week 6 answer grounding.
-
-## Chunking
-
-The current chunking function is character-based:
-
-```text
-chunk_size = 800
-overlap = 100
-```
-
-This is a baseline strategy. It is simple, deterministic, and easy to debug. The
-overlap reduces the chance that important context is lost at chunk boundaries,
-but it does not understand sentence or paragraph boundaries.
-
-Future improvements can replace this with paragraph-aware or token-based
-chunking if retrieval failures show boundary problems.
-
-## Embedding Providers
-
-The project uses an embedding provider abstraction:
-
-```python
-provider.embed_text(text, input_type="query" | "document")
-```
-
-Implemented providers:
-
-```text
-MockEmbeddingProvider
-VoyageEmbeddingProvider
-```
-
-`MockEmbeddingProvider` exists only for local plumbing tests. It produces
-deterministic fake vectors and should not be used to judge retrieval quality.
-
-`VoyageEmbeddingProvider` is the real retrieval provider. Document chunks are
-embedded with:
-
-```text
-input_type = document
-```
-
-Queries are embedded with:
-
-```text
-input_type = query
-```
-
-This matches Voyage's retrieval-oriented embedding API behavior.
-
-## Storage
-
-PostgreSQL + pgvector is the official runtime path from Week 5B onward.
-
-```text
-document_chunks.embedding vector(1024)
-```
-
-SQLite JSON embeddings were used only for the Week 5A learning path and are no
-longer the runtime target.
-
-The current pgvector index is:
-
-```sql
-CREATE INDEX IF NOT EXISTS document_chunks_embedding_hnsw_idx
-ON document_chunks
-USING hnsw (embedding vector_cosine_ops);
-```
-
-The index supports cosine-distance nearest-neighbor search.
-
-## Retrieval
-
-The production retrieval path uses pgvector SQL:
-
-```sql
-ORDER BY embedding <=> query_embedding
-LIMIT top_k
-```
-
-`<=>` is cosine distance, so lower values are closer. The application reports:
-
-```text
-score = 1 - distance
-```
-
-so higher scores remain easier to read in terminal output.
-
-The script interface is:
-
-```bash
-.venv/bin/python -m backend.scripts.search_document_chunks \
-  "TSMC advanced packaging capacity" \
-  --provider voyage \
-  --backend pgvector \
-  --top-k 3
-```
-
-The local Python similarity path remains as a baseline:
-
-```bash
-.venv/bin/python -m backend.scripts.search_document_chunks \
-  "TSMC advanced packaging capacity" \
-  --provider voyage \
-  --backend local \
-  --top-k 3
-```
-
-The local backend is not the production retrieval path.
-
-## Graph-Guided Ask
-
-The Week 6 Ask flow is:
-
-```text
-user question
--> exact-match company/entity detection
--> supply-chain graph expansion
--> graph-guided retrieval query
--> pgvector retrieval
--> cited RAG context
--> Claude or mock structured answer
--> Pydantic validation
--> AskResponse
-```
-
-Company detection currently matches:
-
-```text
-Company.name
-Company.name_en
-Company.ticker
-```
-
-Graph expansion currently includes:
-
-```text
-detected company
-company exposed nodes
-upstream nodes
-downstream nodes
-peer companies sharing exposed nodes
-```
-
-The graph context is appended to the retrieval query. This widens retrieval
-beyond literal company mentions while still preserving the original user
-question.
-
-## Citation Grounding
-
-Retrieved chunks are converted into cited context before being sent to the LLM:
-
-```text
-[Source S1]
-source_document_id: ...
-chunk_id: ...
-title: ...
-score: ...
-content:
-...
-```
-
-The answer prompt requires the model to cite only source ids present in the
-provided context. The backend then maps `S1`, `S2`, etc. back to
-`SourceDocument` and `DocumentChunk` metadata for the final `AskResponse`.
-
-Important distinction:
-
-```text
-retrieved chunk != direct evidence
-```
-
-Retrieval may include both direct evidence and related supply-chain context. For
-company-specific questions, a source should only be treated as direct evidence
-for that company if it explicitly mentions the company. Otherwise it should be
-labeled as related context or omitted from the answer.
-
-The AI must not generate buy/sell recommendations, target prices, personalized
-investment advice, or an overall investment thesis verdict.
-
-## Ask Script
-
-Run the graph-guided Ask flow with mock LLM output:
-
-```bash
-LLM_PROVIDER=mock .venv/bin/python -m backend.scripts.ask_question \
-  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
-  --embedding-provider voyage \
-  --top-k 3
-```
-
-Run a Claude smoke test:
-
-```bash
-LLM_PROVIDER=claude .venv/bin/python -m backend.scripts.ask_question \
-  "What evidence suggests TSMC is expanding advanced packaging capacity?" \
-  --embedding-provider voyage \
-  --top-k 3
-```
-
-The expected response includes:
-
-```text
-answer
-citations
-confidence
-missing_information
-graph_context_used
-retrieved_chunks
-why_this_answer
-```
-
-`why_this_answer` is a system trace, not chain-of-thought. It records the
-detected entity, graph context used, retrieved sources, and chunk ids used.
-
-## Hardening TODO
-
-The current PostgreSQL schema was established during the Week 5 learning flow.
-Before deployment or broader collaboration, add Alembic migrations for:
-
-```text
-CREATE EXTENSION vector
-document_chunks.embedding vector(1024)
-document_chunks_embedding_hnsw_idx
-```
-
-Also revisit UUID primary key alignment with the authoritative data model.
-
-Additional Ask hardening:
-
-```text
-support multi-company / multi-entity questions
-use CompanyAlias-backed matching
-dedupe merged graph context
-handle comparison-style answers
-add score thresholds or source-type filters when retrieval returns weak context
-align seeded graph relation_type / exposure_type values with the authoritative enum
-```
+# How search works
+
+Two parts of the product look for text. Ask looks for passages to answer from. A
+mapping run looks for signals to judge. They share the vectors and the company
+names, and little else, because they need different things:
+
+| | Ask | A mapping run |
+| --- | --- | --- |
+| Looks through | 205 passages of the documents | 1,052 signals already extracted |
+| By meaning | The question against each passage | The assumption against each signal's summary |
+| By words | Keywords (BM25) | The companies it names, its node, and the nodes next to that |
+| Keeps | The best 5 | Up to 80 for each assumption |
+| Because | One prompt has to hold them, and one answer comes out | Each one gets its own judgment, so missing one costs more than one too many |
+
+This page is about the first. The second is in
+[architecture.md](architecture.md#choosing-candidates).
+
+## Preparing a document
+
+1. **Cut.** The text is cut into passages of 2,000 characters. Each one repeats the
+   last 250 characters of the one before, so that a sentence on the border is whole in
+   at least one of them. The cut counts characters and does not look for the end of a
+   sentence.
+2. **Add the title.** A paragraph from the middle of an article rarely says what the
+   article is about. So each passage is stored twice: `content` is the exact text, and
+   `indexed_text` is the title and then the text. Search reads `indexed_text`. Quotes
+   and prompts use `content`, so nothing is quoted that the source does not say.
+3. **Make a vector.** `indexed_text` becomes 1,024 numbers (Voyage, `voyage-4-lite`).
+   Passages are sent as "document" and questions as "query", because the service
+   treats the two differently.
+
+Pressing **Index for search** again only fills in what is missing.
+
+## One search
+
+**By meaning.** Postgres orders the passages by how close their vector is to the
+question's (cosine distance, with pgvector). There is an index for this (HNSW), but
+with 205 passages Postgres reads them all, which is exact and takes about 2 ms. The
+index starts to matter with a larger set.
+
+**By keywords.** BM25 gives a passage points for each word of the question it holds,
+more for a rare word than for a common one. It knows the exact names that vectors blur,
+such as `GB300` or `EMIB-T`.
+
+- English words are only made lower-case. "Substrate" does not find "substrates".
+- No list of English stop words is needed: a word that is in nearly every passage is
+  worth almost nothing.
+- Chinese text is split into words by jieba, which is taught the company names first,
+  so that it does not cut them in half.
+
+**Together.** Each side hands in its best 20. A passage gets 1 / (60 + its position)
+from each list it is on, and the five highest totals win (reciprocal rank fusion):
+
+| Passage | By meaning | By keywords | Total |
+| --- | --- | --- | --- |
+| A | 3rd | 8th | 1/63 + 1/68 = 0.031 |
+| B | 1st | not found | 1/61 = 0.016 |
+
+A wins, because both sides found it. Only positions count, since the two scores cannot
+be compared: one ends at 1, the other has no upper end.
+
+If no word of the question is in any passage, the order by meaning stands alone.
+
+## What Ask adds
+
+Take the question "Is TSMC expanding advanced packaging?"
+
+1. **Recognise the companies.** Every company it names, by name, English name, ticker
+   or alias, as a whole word. Here: TSMC.
+2. **Look around in the graph.** TSMC works in two nodes, Advanced Node and CoWoS /
+   Advanced Packaging. Four nodes are linked to those: AI Chip Demand, ABF Substrate,
+   packaging equipment, and packaging and testing.
+3. **Search twice.** Once with the question as it is, and once with those six names
+   added. A question about two companies is searched three times.
+4. **Merge all the lists** in one fusion, by the rule above. The plain question always
+   keeps its own votes, so the graph can add a passage but not push the question aside.
+
+The five passages are marked S1 to S5 and given to the model with the graph's facts.
+Competitors are among those facts, but they are not searched for: that would look for
+the competitors.
+
+All the texts of one question are sent to the embedding service in one request, so a
+second search does not mean a second wait.
+
+## How well it works
+
+Recall@5: the share of the documents that should be found that are in the first five
+passages. 30 questions, written before any search was run on them, over 26 English
+documents.
+
+| | Recall@5 | Questions with at least one right document |
+| --- | --- | --- |
+| Vectors only, without titles | 0.643 | 87% |
+| With titles and keywords (the product) | 0.664 | 90% |
+| The same, with the graph | 0.668 | |
+
+One question is worth 3.3 points, so none of these differences can be told from
+chance. On 30 questions over the earlier Chinese documents, titles and keywords went
+from 0.67 to 0.77. Every way of using the graph that was tried is listed in
+[week-11.md](learning/week-11.md).
+
+What the numbers do not say: they count documents, not whether the right paragraph of
+the document was found, and not whether the answer was right.
+
+## What it cannot do
+
+- **Broad questions.** Five passages cannot compare ten companies.
+- **Time.** An old article counts as much as a new one. There is no filter by date.
+- **Saying "nothing found".** Five passages always come back, even if none fits. The
+  model is asked to say what is missing.
+- **Small differences in wording.** Keywords match exactly. The vectors have to catch
+  the rest.
+
+## Where it is in the code
+
+| Step | Function |
+| --- | --- |
+| Cut and add the title | `chunk_text`, `build_indexed_text` in `rag/chunking.py` |
+| Index a document | `index_source_document` in `services/documents/` |
+| Search by meaning | `search_document_chunks_by_embedding` in `rag/retrieval.py` |
+| Search by keywords | `BM25Index` in `rag/lexical.py`, kept in memory by `rag/lexical_index.py` |
+| Merge | `reciprocal_rank_fusion`, called by `search_document_chunks_multi_query` in `rag/hybrid.py` |
+| Companies and their nodes | `detect_companies_in_text`, `expand_graph_context` in `services/graph/` |
+| Plan the searches | `plan_search` in `services/ask/` |
+| Measure | `backend/scripts/run_retrieval_eval.py` |
+
+The keyword index is built from the passages when it is first needed, in about half a
+second, and again when they have changed. Passages, vectors and the text itself are
+only in Postgres.

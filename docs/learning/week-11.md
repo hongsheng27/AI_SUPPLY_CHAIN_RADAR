@@ -7,17 +7,18 @@ review, so that what is read is the final shape.
 
 ## 改什麼 / What changes
 
-四個分支。第一個先做完，另外三個同時從它開始，彼此不碰同一個檔案。
+五個分支。第一個先做完，其他四個同時從它開始，盡量不碰同一個檔案。
 
-Four branches. The first one is done; the other three start from it at the same
-time and do not touch the same files.
+Five branches. The first one is done; the other four start from it at the same
+time and stay out of each other's files as far as possible.
 
 | 分支 / Branch | 問題 / Problem | 做法 / Change |
 | --- | --- | --- |
 | `week-11/foundation` | 32 個服務檔案平放在一個資料夾，低層還會反過來引用高層 / 32 service files sat in one folder, and lower layers imported higher ones | 分成 8 個套件、引用只能往下，並用測試守住 / Eight packages, imports only point down, and a test keeps it that way |
-| Ask | 問 Unimicron 會被當成 Micron，問到的公司也只認一家 / A question on Unimicron was read as one on Micron, and only one company was ever recognised | 改用全專案共用的公司辨識，支援多家公司 / Use the resolver the rest of the project uses, and support several companies |
+| Ask | 問 Unimicron 會被當成 Micron，問到的公司也只認一家；有些供應商被標成下游 / A question on Unimicron was read as one on Micron, and only one company was ever recognised; some suppliers were labelled downstream | 改用全專案共用的公司辨識，支援多家公司；上下游看關係的種類，不看箭頭 / Use the resolver the rest of the project uses, and support several companies; tell supplier from customer by the type of the link, not by its arrow |
 | 新增文件 / Add a document | 從網頁新增的文章不能抽取，畫面也不說原因 / An article added from the web page could not be extracted, and the page did not say why | 抽取前自動分段，prompt 版本跟著程式碼走，錯誤原因顯示在畫面上 / Segment before extracting, keep prompt versions with the code, show the reason on the page |
 | Thesis 內部 / Thesis internals | 執行紀錄是沒有型別的巢狀 JSON，三個檔案直接讀寫；評判、圖距離、證據狀態擠在同一個檔案 / The run ledger is untyped nested JSON that three files read and write; the judge, graph distance and evidence state share one file | 給紀錄一個型別，把三件事拆開，行為不變 / Give the ledger a type and split the three jobs, with no change in behaviour |
+| `week-11/docs` | 文件寫的是舊系統；有八支腳本照著跑會弄壞資料或得到錯的結果 / The documents describe an older system, and eight scripts would damage data or give wrong results if run | 重寫文件，刪掉那些腳本 / Rewrite the documents and delete those scripts |
 
 ### 地基 / Foundation
 
@@ -36,6 +37,11 @@ time and do not touch the same files.
   One search with the plain question and one more per company, adding the names of its supply-chain nodes and the ones next to them, all fused together.
 - **動不動既有行 / Existing lines**：會，換掉舊的公司辨識。
   Yes: the old company detection is replaced.
+- **做到一半發現的 / Found on the way**：圖上 9 條節點關係，有 4 條的方向標錯。例如 CoWoS 依賴 ABF 載板，載板卻被標成 CoWoS 的下游。原因是程式只看箭頭，但 `depends_on` 的箭頭是從客戶指向供應商。一起修，agent 用的工具也是。
+  Four of the 9 links between nodes were labelled the wrong way round. CoWoS depends
+  on ABF substrates, for example, yet the substrate was called downstream of CoWoS.
+  The code looked only at the arrow, and a `depends_on` arrow runs from the customer
+  to the supplier. Fixed here, and in the agent's tool as well.
 
 ### 新增文件 / Add a document
 
@@ -54,6 +60,41 @@ time and do not touch the same files.
 - **動不動既有行 / Existing lines**：會，但存進資料庫的 JSON 一個欄位都不變。
   Yes, but the JSON stored in the database keeps every field as it was.
 
+### 文件和腳本 / Documents and scripts
+
+- **動哪些檔案 / Files**：`docs/`、`README.md`、`backend/scripts/`；程式只動 `rag/retrieval.py`、`schemas/evaluation.py` 和圖的說明文字。
+  `docs/`, `README.md` and `backend/scripts/`. In the code only `rag/retrieval.py`,
+  `schemas/evaluation.py` and the messages about the graph.
+- **加什麼 / Added**：`docs/README.md`（從哪裡開始讀）、`docs/design-decisions.md`（每個選擇的理由和代價）、`docs/history/`（最早的計畫和資料模型）、`backend/scripts/README.md`（每支腳本做什麼、要不要錢）。
+  `docs/README.md` (where to start), `docs/design-decisions.md` (the reason for each
+  choice, and its cost), `docs/history/` (the first plan and data model) and
+  `backend/scripts/README.md` (what each script does, and whether it costs money).
+- **動不動既有行 / Existing lines**：會。架構、模型呼叫、搜尋和圖的四份文件重寫，八支腳本刪掉，三個沒人用的搜尋函式和兩個沒人用的型別也刪掉。
+  Yes. Four documents are rewritten: architecture, model calls, search and the graph.
+  Eight scripts go, and so do three search functions and two types that nothing
+  used.
+
+刪掉的腳本，和刪掉的理由。程式碼都還在 git 歷史裡。
+
+The scripts that go, and why. All of them are still in the git history.
+
+| 腳本 / Script | 為什麼刪 / Why it goes |
+| --- | --- |
+| `create_tables` | 繞過 migration 建表，之後 migration 就跑不動 / Makes the tables without the migrations, which then fail |
+| `chunk_source_documents` | 用舊的長度切段，而且不寫搜尋要用的欄位 / Cuts passages at the old length, and leaves out the column that search uses |
+| `embed_document_chunks` | 向量算在錯的欄位上，加 `--force` 會蓋掉全部 205 個向量 / Makes vectors from the wrong column; with `--force` it would overwrite all 205 |
+| `extract_case_folder` | 整篇一次抽取，也不記 prompt 版本 / Reads a document in one go, and records no prompt version |
+| `seed_evaluation_cases` | 5 個案例指向已經刪掉的文件 / Its 5 cases point at documents that are gone |
+| `query_company_graph_context` | 自己抄了一份查圖的邏輯，上下游也標錯；公司頁面看得到一樣的東西 / Its own copy of the graph lookup, with the same mistake in direction; the company page shows the same |
+| `search_document_chunks` | 只做向量那一半，卻說是產品的搜尋 / Only the vector half, though it says it is what the product runs |
+| `backfill_signal_graph_mapping` | 另一套較弱的比對規則，不看別名；`resolve_signal_companies` 做得更好 / A second, weaker matching rule that ignores aliases; `resolve_signal_companies` does it better |
+
+圖的頁面原本說有 89 條「舊的關係值」會顯示成 unknown。其實那 89 條的種類都正確，只是沒有附來源文件，所以改成照實說。
+
+The graph page said that 89 links were "legacy relation values" shown as unknown.
+Their types are all valid. What they lack is a source document, so the page now says
+that instead.
+
 ## 圖有沒有幫到檢索 / Does the graph help retrieval?
 
 以前沒量過，這週量了。**對 Ask 的檢索，幾乎沒有差別**：同一個想法換幾種寫法，30 題保留題的 recall@5 在 0.66 到 0.73 之間跳動，不用圖是 0.66。30 題太少，分不出誰比較好。
@@ -71,18 +112,18 @@ searched by itself, and the graph only adds votes; node names are added,
 competitors' names are not. The old design is replaced because it named the wrong
 company in 6 of the 30 questions and missed one in 6 more.
 
-**圖真正有用的地方是找 thesis 的證據。** 三個假設和 1,052 筆 signal 全部比對過一次，其中 312 筆真的有方向。只有「往上下游多走一步」這條路找得到的有 31 筆，語意搜尋和名稱比對都沒找到。
+**圖真正有用的地方是找 thesis 的證據。** 三個假設和 1,052 筆 signal 全部比對過一次，其中 312 筆真的有方向。只有「往上下游多走一步」這條路找得到的有 31 筆，語意搜尋（最接近的 30 筆）和名稱比對都沒找到。
 
 **Where the graph does help is finding evidence for a thesis.** Three assumptions
 were judged against all 1,052 signals, and 312 pairs pointed one way or the other.
 Thirty-one of those were found only by going one step up or down the graph. Neither
-semantic search nor name matching found them.
+semantic search (the 30 closest summaries) nor name matching found them.
 
 ## API 預算 / API budget
 
-上限 US$1.08，四個分支合計。Embedding 用 Voyage，不列金額。
+上限 US$1.08，全部分支合計。Embedding 用 Voyage，不列金額。
 
-The limit is US$1.08 across all four branches. Embeddings run on Voyage and are
+The limit is US$1.08 across all branches. Embeddings run on Voyage and are
 not priced here.
 
 | 項目 / Item | 上限 / Limit |
@@ -109,6 +150,17 @@ Older notes keep their paths; use this table. All of these are under
 | `theses/` | `thesis_service`, `thesis_read_service`, `thesis_workflow_service`, `thesis_decomposition_service`, `candidate_generation`, `evidence_mapping_service`, `mapping_run_read_service`, `agent_runtime`, `agent_stage`, `agent_tools` |
 | `evaluation/` | `evaluation_service`, `evaluation_read_service` |
 | `reports/` | `weekly_report_service`, `dashboard_service` |
+
+文件也搬了四份。
+
+Four documents moved too.
+
+| 現在 / Now | 以前 / Before |
+| --- | --- |
+| `docs/history/project-plan.md` | `AI_SUPPLY_CHAIN_RADAR_PROJECT_PLAN .md` |
+| `docs/history/data-model.md` | `AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md` |
+| `docs/history/frontend-regeneration-prompt.md` | `docs/frontend-ui-regeneration-prompt.md` |
+| `docs/history/week-09-graph-evidence.md` | `docs/week-09-graph-evidence-notes.md` |
 
 ## 參考：檢索的每一種做法 / Reference: every retrieval design tried
 
