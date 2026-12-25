@@ -18,28 +18,6 @@ class EvaluationResultStatus(StrEnum):
     NOT_EVALUATED = "not_evaluated"
 
 
-class EvaluationSplit(StrEnum):
-    DEV = "dev"
-    TEST = "test"
-
-
-class EvaluationCaseCreate(BaseModel):
-    case_set: str = Field(default="legacy", min_length=1)
-    split: EvaluationSplit = EvaluationSplit.DEV
-    source_document_id: int | None = None
-    input_text: str = Field(min_length=1)
-
-    expected_company_id: int | None = None
-    expected_node_id: int | None = None
-    expected_signal_type: SignalType | None = None
-    expected_sentiment: Sentiment | None = None
-    expected_evidence_level: EvidenceLevel | None = None
-    expected_evidence_directness: EvidenceDirectness | None = None
-    expected_salience: Salience | None = None
-
-    notes: str | None = None
-
-
 class EvaluationRunCreate(BaseModel):
     prompt_version_id: int | None = None
     model_provider: str = Field(min_length=1)
