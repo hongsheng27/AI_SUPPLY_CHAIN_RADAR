@@ -3,9 +3,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import Company, ExtractedSignal, SourceDocument, SupplyChainNode
 from backend.app.schemas.workspace import RelationType, TraceableSignalRead
-from backend.app.services.signals.extraction_run_service import (
-    current_extraction_run_ids,
-)
+from backend.app.services.common.current_signals import current_extraction_run_ids
 
 # Newest first, but a signal with neither a company nor a node after all the
 # rest: most are macro passages off the AI supply chain (49 in R7's run), which

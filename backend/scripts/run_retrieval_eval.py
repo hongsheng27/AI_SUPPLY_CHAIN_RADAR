@@ -63,8 +63,8 @@ from backend.app.rag.retrieval import (
 from backend.app.services.ask.ask_service import (
     build_graph_guided_retrieval_query,
     detect_company_from_question,
-    expand_graph_context,
 )
+from backend.app.services.graph.company_context import expand_graph_context
 from backend.scripts.retrieval_eval_set import RETRIEVAL_CASES, RetrievalCase
 from backend.scripts.retrieval_eval_set_en import HOLDOUT_CASES_EN
 

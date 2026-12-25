@@ -32,12 +32,10 @@ from backend.app.models import (
     ThesisAssumption,
 )
 from backend.app.rag.embeddings import EmbeddingProvider
+from backend.app.services.common.current_signals import current_extraction_run_ids
 from backend.app.services.graph.entity_resolution import (
     CompanyResolver,
     detect_companies_in_text,
-)
-from backend.app.services.signals.extraction_run_service import (
-    current_extraction_run_ids,
 )
 
 NODE = "node"

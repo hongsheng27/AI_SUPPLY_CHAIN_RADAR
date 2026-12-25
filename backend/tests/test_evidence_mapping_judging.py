@@ -13,8 +13,6 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
-import anthropic
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -23,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.app.ai.prompts.map_thesis_impact import THESIS_IMPACT_PROMPT_TEMPLATE
+from backend.app.ai.providers.base import ProviderUnavailableError
 from backend.app.api.dependencies import (
     get_db,
     get_embedding_provider,
@@ -74,14 +73,14 @@ class FailingJudge(CountingJudge):
         return reply
 
 
-REQUEST = httpx.Request("POST", "https://judge.invalid/v1/messages")
-
+# What a provider raises when its service gives no answer. Which SDK errors
+# become one is test_claude_provider's business.
 PROVIDER_ERRORS = {
-    "connection": anthropic.APIConnectionError(request=REQUEST),
-    "payment": anthropic.APIStatusError(
-        "Payment Required",
-        response=httpx.Response(402, request=REQUEST),
-        body=None,
+    "connection": ProviderUnavailableError(
+        "DeepInfra gave no answer (APIConnectionError: Connection error.)."
+    ),
+    "payment": ProviderUnavailableError(
+        "DeepInfra gave no answer (APIStatusError: Payment Required)."
     ),
 }
 
@@ -338,8 +337,9 @@ def test_a_provider_that_gives_no_answer_stops_the_step_and_owes_the_pair(
     register_judge_prompt(db)
     judge = UnreachableJudge(error, on_call=2)
 
-    with pytest.raises(JudgeUnavailableError, match=type(error).__name__):
+    with pytest.raises(JudgeUnavailableError) as raised:
         step(db, seeded, run_id, judge)
+    assert str(error) in str(raised.value)
 
     # The pair before it is saved; the step asked about no pair after it.
     run = db.get(PipelineRun, run_id)

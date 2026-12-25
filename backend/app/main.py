@@ -1,5 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 
+from backend.app.ai.providers.base import ProviderUnavailableError
 from backend.app.api.routes.ask import router as ask_router
 from backend.app.api.routes.capabilities import (
     router as capabilities_router,
@@ -19,6 +21,23 @@ app = FastAPI(
     version="0.8.0",
     description=("Evidence-first API for source-grounded AI supply-chain research."),
 )
+
+
+@app.exception_handler(ProviderUnavailableError)
+def answer_provider_unavailable(
+    _request: Request,
+    error: ProviderUnavailableError,
+) -> JSONResponse:
+    """A model service that is down reads the same from every route: 502, with
+    the reason. Routes with something to add, such as a mapping run that stays
+    open, still catch it first.
+    """
+
+    return JSONResponse(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        content={"detail": str(error)},
+    )
+
 
 app.include_router(health_router)
 app.include_router(capabilities_router)

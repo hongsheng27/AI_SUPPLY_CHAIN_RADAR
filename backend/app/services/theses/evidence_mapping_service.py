@@ -22,12 +22,11 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-import anthropic
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.ai.prompts.map_thesis_impact import THESIS_IMPACT_PROMPT_TEMPLATE
-from backend.app.ai.providers.base import LLMProvider
+from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
 from backend.app.core.database import ROOT_DIR
 from backend.app.models import (
     ExtractedSignal,
@@ -39,7 +38,7 @@ from backend.app.models import (
 from backend.app.schemas.evidence_mapping import ChangedAssumption
 from backend.app.schemas.source_detail import RunStatus
 from backend.app.schemas.thesis import ThesisImpactMappingResult, ThesisStatus
-from backend.app.services.common.run_trace import TRACE_DIR, RunTrace, describe_error
+from backend.app.services.common.run_trace import TRACE_DIR, RunTrace
 from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
@@ -291,12 +290,6 @@ class StepRefusedError(Exception):
 class JudgeUnavailableError(Exception):
     """The judge provider gave no answer; the pair it was asked about is owed."""
 
-
-# A connection error, or an error status from the provider's API: the provider
-# failed, not the pair. The SDK has already retried it twice. A bad answer is
-# not one of these and fails only its own pair. Both real providers speak the
-# Anthropic API, DeepInfra through its compatible endpoint.
-PROVIDER_FAILURES = (anthropic.APIConnectionError, anthropic.APIStatusError)
 
 # A step takes no new pair after this many seconds, so its request ends well
 # before the page stops waiting: Node's fetch gives up after 300 s without an
@@ -598,7 +591,7 @@ def judge_next_pairs(
     def save(pair: tuple[int, str, int], answer: Future) -> None:
         error = answer.exception()
 
-        if isinstance(error, PROVIDER_FAILURES):
+        if isinstance(error, ProviderUnavailableError):
             # Nothing came back to judge, so nothing is counted: this pair
             # stays owed, and no further pair is sent.
             if tally.unavailable is None:
@@ -673,10 +666,8 @@ def judge_next_pairs(
 
     if tally.unavailable is not None:
         raise JudgeUnavailableError(
-            "The judge provider gave no answer "
-            f"({describe_error(tally.unavailable)}). Run {run_id} stays open "
-            "with the pairs it did not answer still owed; continue it once the "
-            "provider answers again."
+            f"{tally.unavailable} Run {run_id} stays open with the pairs it did "
+            "not answer still owed; continue it once the provider answers again."
         ) from tally.unavailable
 
     judged, failed = tally.judged, tally.failed

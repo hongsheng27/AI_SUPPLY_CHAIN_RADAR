@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.app.ai.providers.base import LLMProvider
+from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
 from backend.app.ai.providers.mock_provider import MockProvider
 from backend.app.api.dependencies import (
     get_db,
@@ -221,6 +221,26 @@ def test_decomposing_needs_the_explicit_confirmation_header(
     assert response.status_code == 428
     assert provider.calls == 0
     assert read(client, thesis_id)["assumptions"] == []
+
+
+def test_a_provider_that_gives_no_answer_is_a_502_with_the_reason(
+    client: TestClient,
+) -> None:
+    """The route does not catch it; the app answers for every route at once."""
+
+    class DownProvider(CountingProvider):
+        def generate_tool_input(self, **_kwargs: Any) -> dict[str, Any]:
+            raise ProviderUnavailableError("DeepInfra gave no answer (timeout).")
+
+    thesis_id = create(client)["id"]
+    before = read(client, thesis_id)
+    app.dependency_overrides[get_llm_provider] = DownProvider
+
+    response = decompose(client, thesis_id)
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "DeepInfra gave no answer (timeout)."
+    assert read(client, thesis_id) == before
 
 
 def test_decomposing_writes_the_assumptions_and_title(

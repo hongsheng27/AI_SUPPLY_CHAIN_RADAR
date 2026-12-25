@@ -20,26 +20,12 @@ from backend.app.schemas.workspace import (
     NodeListResponse,
     NodeRelationRead,
 )
+from backend.app.services.common.current_signals import current_extraction_run_ids
 from backend.app.services.common.read_service_helpers import (
     list_traceable_signals,
     normalize_relation_type,
 )
-from backend.app.services.signals.extraction_run_service import (
-    current_extraction_run_ids,
-)
-
-LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."
-
-
-def _edge_schema_warning(
-    relation_warning: str | None,
-    source_document_id: int | None,
-) -> str | None:
-    warnings = [relation_warning]
-    if source_document_id is None:
-        warnings.append(LEGACY_SOURCE_WARNING)
-    combined = " ".join(warning for warning in warnings if warning)
-    return combined or None
+from backend.app.services.graph.edge_warnings import edge_schema_warning
 
 
 def list_companies(db: Session) -> CompanyListResponse:
@@ -129,7 +115,7 @@ def get_company_detail(
                 confidence_level=exposure.confidence_level,
                 evidence_text=exposure.evidence_text,
                 source_document_id=exposure.source_document_id,
-                schema_warning=_edge_schema_warning(
+                schema_warning=edge_schema_warning(
                     warning,
                     exposure.source_document_id,
                 ),
@@ -260,7 +246,7 @@ def _relation_read(
         confidence_level=relation.confidence_level,
         evidence_text=relation.evidence_text,
         source_document_id=relation.source_document_id,
-        schema_warning=_edge_schema_warning(
+        schema_warning=edge_schema_warning(
             warning,
             relation.source_document_id,
         ),
@@ -344,7 +330,7 @@ def get_node_detail(
                 confidence_level=exposure.confidence_level,
                 evidence_text=exposure.evidence_text,
                 source_document_id=exposure.source_document_id,
-                schema_warning=_edge_schema_warning(
+                schema_warning=edge_schema_warning(
                     warning,
                     exposure.source_document_id,
                 ),

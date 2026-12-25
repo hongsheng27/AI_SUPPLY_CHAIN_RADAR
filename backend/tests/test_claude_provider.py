@@ -1,8 +1,13 @@
 from types import SimpleNamespace
+from typing import Any
 
+import anthropic
+import httpx
 import pytest
 
+from backend.app.ai.providers.base import ProviderUnavailableError
 from backend.app.ai.providers.claude_provider import ClaudeProvider
+from backend.app.ai.providers.turns import UserMessage
 
 TOOL_NAME = "extract_signals"
 TOOL = {
@@ -236,3 +241,48 @@ def test_an_answer_without_the_tool_call_is_described_but_not_quoted(
     )
     assert thought not in message
     assert answer not in message
+
+
+REQUEST = httpx.Request("POST", "https://model.invalid/v1/messages")
+SDK_ERRORS = {
+    "no connection": anthropic.APIConnectionError(request=REQUEST),
+    "error status": anthropic.APIStatusError(
+        "Payment Required",
+        response=httpx.Response(402, request=REQUEST),
+        body=None,
+    ),
+}
+
+
+@pytest.mark.parametrize("error", SDK_ERRORS.values(), ids=SDK_ERRORS)
+@pytest.mark.parametrize("method", ["generate_tool_input", "complete_turn"])
+def test_a_service_that_gives_no_answer_raises_the_neutral_error(
+    monkeypatch: pytest.MonkeyPatch, method: str, error: Exception
+) -> None:
+    provider = build_provider(monkeypatch)
+
+    def create(**_kwargs: Any) -> Any:
+        raise error
+
+    provider.client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    arguments = {
+        "generate_tool_input": {
+            "prompt": "Test prompt",
+            "tool": TOOL,
+            "tool_name": TOOL_NAME,
+        },
+        "complete_turn": {
+            "system": "Test system",
+            "conversation": [UserMessage("Test prompt")],
+            "tools": [TOOL],
+        },
+    }[method]
+
+    with pytest.raises(ProviderUnavailableError) as raised:
+        getattr(provider, method)(**arguments)
+
+    # The reader learns which service and why; the SDK's error is kept as the
+    # cause for whoever debugs it.
+    assert "Claude gave no answer" in str(raised.value)
+    assert type(error).__name__ in str(raised.value)
+    assert raised.value.__cause__ is error

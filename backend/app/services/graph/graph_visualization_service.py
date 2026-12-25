@@ -13,20 +13,8 @@ from backend.app.schemas.workspace import (
     GraphVisualizationStats,
 )
 from backend.app.services.common.read_service_helpers import normalize_relation_type
+from backend.app.services.graph.edge_warnings import edge_schema_warning
 from backend.app.services.graph.graph_read_service import list_companies, list_nodes
-
-LEGACY_SOURCE_WARNING = "This legacy edge has no source_document_id."
-
-
-def _schema_warning(
-    relation_warning: str | None,
-    source_document_id: int | None,
-) -> str | None:
-    warnings = [relation_warning]
-    if source_document_id is None:
-        warnings.append(LEGACY_SOURCE_WARNING)
-    combined = " ".join(warning for warning in warnings if warning)
-    return combined or None
 
 
 def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
@@ -60,7 +48,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
                 confidence_level=relation.confidence_level,
                 evidence_text=relation.evidence_text,
                 source_document_id=relation.source_document_id,
-                schema_warning=_schema_warning(
+                schema_warning=edge_schema_warning(
                     relation_warning,
                     relation.source_document_id,
                 ),
@@ -91,7 +79,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
                 confidence_level=exposure.confidence_level,
                 evidence_text=exposure.evidence_text,
                 source_document_id=exposure.source_document_id,
-                schema_warning=_schema_warning(
+                schema_warning=edge_schema_warning(
                     relation_warning,
                     exposure.source_document_id,
                 ),
