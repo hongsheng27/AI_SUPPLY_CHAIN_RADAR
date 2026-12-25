@@ -1,5 +1,64 @@
 # Extraction Evaluation Guide
 
+## Results (English system, 2026-12)
+
+These figures come from the current English system: 26 documents translated from
+Chinese, 1,052 extracted signals, 87 companies and 18 supply-chain nodes. The
+labelling guide below this section is in Chinese, and the figures quoted inside
+it come from the earlier Chinese-language system.
+
+The sets are small, so results are given as counts or ranges with their sample
+size. The detailed records, in Chinese, are in
+[week-10-r-stage.md](learning/week-10-r-stage.md) (rows R4, R7 and R8) and
+[week-10-versions.md](learning/week-10-versions.md) (the other rows).
+
+| What was measured | Result | Sample | Record |
+| --- | --- | --- | --- |
+| 1. Extraction model | DeepSeek V4.1 Flash with reasoning: recall 0.68–0.84, precision 0.39–0.46, $0.03 a pass. Claude Sonnet 5: recall 0.62–0.73, precision 0.40–0.46, $0.22 a pass | 37 labelled cases in 30 segments, 3 passes each | R4 |
+| 2. Quote check | 1,365 signals extracted, 5 rejected because their quote was not in the source, 1,052 stored after merging duplicates | 26 documents, 557 segments | R7 |
+| 3. Ask citation ids | Exact ids 121/171 before the fix, 199/199 after | 30 questions, one pass each | R8 |
+| 4. Ask retrieval | recall@5 0.664 on held-out questions | 30 questions | R8 |
+| 5. Thesis candidates | `retrieval_v1` found 39/108, 40/147 and 22/57 of the pairs that point either way | 3 assumptions × 1,052 signals = 3,156 pairs | 10.22, 10.23 |
+| 6. Judge against a human | Same direction on 9/20 support (95% interval 26–66%) and 3/14 weaken (8–48%); on 20 neutral or unclear rows the human gave no direction either (upper limit 16%) | 54 pairs, one labeller, judge's answers hidden | 10.25 |
+| 7. Cost and latency | 320 pairs for $0.096; median 3.2 s a call, 95th percentile 5.8 s | 1 run | 10.20 |
+| 8. Speed | Embedding step for 1,052 signals: 92.3 s, then 2.2 s once the vectors are stored (same day). Judging in parallel: 58 pairs in 17.3 s, 6.6 calls in flight on average | 1 measurement each | Wrap-up 1 and 3 (收尾 1, 收尾 3) |
+
+### What limits these results
+
+- **Extraction model.** The ranges overlap, so Flash is no worse than Sonnet 5
+  on this set; the set is too small to call it better. Flash was also slower:
+  a median of 5.9 s a segment against 4.3 s.
+- **Quote check.** It proves that a quote is in the source. It does not prove
+  that the signal's summary follows from the quote.
+- **Ask citations.** An exact id means the citation names a passage that was
+  given to the model. It does not mean the passage backs the sentence. The
+  excerpts are less exact: 118 of 199 matched their passage word for word, and
+  the rest were shortened or reworded, although the page shows them as quotes.
+- **Thesis candidates.** The reference answers come from the same model that
+  judges in the product, so this measures retrieval against the system's own
+  judge, not against the truth.
+- **Judge.** It gives a direction too easily: of the 34 pairs it called support
+  or weaken, the human saw no direction in 22. Treat its labels as leads to
+  check. The three groups were sampled at different rates, so they are not
+  combined into one accuracy figure.
+
+### Also measured
+
+- **Does retrieval miss evidence that matters?** By the rule registered before
+  the run, yes: both conditions held, and one of them was missing 3 or more
+  weaken pairs, where it missed 10 of 14. Checked afterwards, the human agreed
+  with none of those 10.
+- **`retrieval_v2`.** New mapping runs rank the semantic channel first. That
+  change was chosen after seeing row 5, so it was only checked for being no
+  worse (42/108, 49/147, 28/57) and is not claimed as a gain.
+- **Evidence-search agent.** Over 9 runs ($0.071) it added 2 new pairs, both
+  support, while looking for weakening evidence. It is off by default.
+- **Everything in one prompt.** Giving the model all signals at once (9 calls,
+  $0.043) found more than `retrieval_v1` in 8 of 9 calls, but the answers moved
+  between calls: 70, 50 and 59 of 108; 74, 81 and 136 of 147; 28, 15 and 42 of
+  57. The product still judges one pair at a time, so that every stored
+  judgment can be traced to one assumption and one signal.
+
 ## Purpose
 
 本文件定義人工建立 extraction golden cases 時使用的標註準則。

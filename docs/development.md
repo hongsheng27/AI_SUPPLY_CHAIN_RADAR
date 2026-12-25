@@ -160,3 +160,60 @@ Basic CLI argument parsing
 Simple docs updates
 CRUD scaffolding
 ```
+
+## Graph Maintenance
+
+To seed or synchronize the human-maintained canonical supply-chain graph:
+
+```bash
+.venv/bin/python -m backend.scripts.seed_supply_chain_graph
+```
+
+This is the only graph-seed entrypoint. It synchronizes the reviewed companies,
+nodes, exposures, and node relations without reading `ExtractedSignal` or
+requiring local corpus text. Re-running it is idempotent. Week 9 representative
+sources and the deferred database-evidence decision are recorded in
+`docs/week-09-graph-evidence-notes.md`.
+
+Canonical graph changes do not automatically rewrite foreign keys on previously
+persisted `ExtractedSignal` rows. After adding or correcting reviewed companies
+or nodes, preview the deterministic reconciliation:
+
+```bash
+.venv/bin/python -m backend.scripts.backfill_signal_graph_mapping
+```
+
+The default is a read-only dry run. It inspects only the latest successful run
+per `SourceDocument` for `ClaudeProvider`, fills only currently null
+`company_id` / `node_id` values by unambiguous exact `name`, `name_en`, ticker,
+or node-name matches, and reports what would remain unresolved. It does not call
+Claude or Voyage and does not alter the persisted AI text fields.
+
+After reviewing the counts, apply the same deterministic changes explicitly:
+
+```bash
+.venv/bin/python -m backend.scripts.backfill_signal_graph_mapping --apply
+```
+
+Use `--provider <ProviderClassName>` when reconciling another production
+provider. This is an event-triggered maintenance command for canonical graph or
+resolver changes, legacy imports, and approved alias migrations. Do not run it
+automatically after every upload, and do not use it as a fuzzy-matching shortcut.
+Repeated `--apply` runs are idempotent.
+
+After reconciliation, regenerate the read-only unmapped-entity audit:
+
+```bash
+.venv/bin/python -m backend.scripts.report_unmapped_graph_entities
+```
+
+The current operational report is written to
+`outputs/graph/unmapped-entities.md`. It contains local corpus evidence previews,
+is intentionally git-ignored, and may be overwritten after each canonical graph
+or resolver change. Use `--output <path>` for a separate provider-specific or
+historical snapshot. One-time human review artifacts belong under
+`outputs/reviews/<iteration>/`, not in tracked product documentation.
+
+```bash
+.venv/bin/python -m backend.scripts.query_company_graph_context TSMC
+```
