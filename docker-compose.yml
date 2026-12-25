@@ -47,6 +47,7 @@ services:
       - -c
       - >-
         alembic upgrade head
+        && python -m backend.scripts.register_prompt_version --all
         && python -m backend.scripts.seed_supply_chain_graph
         && python -m backend.scripts.seed_sample_thesis
     depends_on:

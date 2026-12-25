@@ -579,10 +579,9 @@ def test_a_listing_line_is_one_signal() -> None:
 
 
 def test_the_selection_prompt_can_be_recorded_as_a_version() -> None:
-    assert register_prompt_version.TEMPLATES["candidate_selection"] == (
-        "select_candidates",
-        SELECT_CANDIDATES_PROMPT_TEMPLATE,
-    )
+    recorded = register_prompt_version.TEMPLATES["candidate_selection"]
+
+    assert recorded.text == SELECT_CANDIDATES_PROMPT_TEMPLATE
 
 
 # --- refusals -------------------------------------------------------------------

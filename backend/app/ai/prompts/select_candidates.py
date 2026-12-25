@@ -83,6 +83,9 @@ def build_signal_listing(signals: Iterable[Mapping[str, object]]) -> str:
     return "\n".join(lines)
 
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+SELECT_CANDIDATES_PROMPT_VERSION = "v1-en"
+
 # The signals come first and the assumption last. Long material before the
 # question is the order long-context prompts are written in, and it puts
 # everything the calls share (rules, signals, title) in front of the one part

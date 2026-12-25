@@ -128,7 +128,8 @@ def prompt_version_label(db) -> str:
     if version is None:
         raise SystemExit(
             "The extraction template is not recorded in prompt_versions, so the "
-            "output could not say which prompt produced it. Register it first."
+            "output could not say which prompt produced it. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
     return version

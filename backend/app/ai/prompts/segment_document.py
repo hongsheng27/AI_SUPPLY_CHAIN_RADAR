@@ -14,6 +14,8 @@ controls, so the decision cannot rest on a format.
 
 SEGMENT_DOCUMENT_TOOL_NAME = "record_document_segments"
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+SEGMENT_DOCUMENT_PROMPT_VERSION = "v1"
 SEGMENT_DOCUMENT_PROMPT_TEMPLATE = """You are dividing a Chinese industry research \
 document into the units an extraction pipeline will read one at a time.
 

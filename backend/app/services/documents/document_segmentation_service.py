@@ -192,8 +192,8 @@ def segment_source_document(
     if prompt_version is None:
         raise SegmentationError(
             "The segmentation template is not recorded in prompt_versions, so these "
-            "segments could not say which prompt produced them. Run "
-            "backend.scripts.register_prompt_version first."
+            "segments could not say which prompt produced them. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
     raw = provider.generate_tool_input(

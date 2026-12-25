@@ -226,9 +226,8 @@ def run_source_extraction(
             run_id=None,
             message=(
                 "The extraction template is not recorded in prompt_versions, so this "
-                "run could not say which prompt produced it. Register it first: "
-                "backend.scripts.register_prompt_version --task signal_extraction "
-                "--version <label>."
+                "run could not say which prompt produced it. Record it: "
+                "python -m backend.scripts.register_prompt_version --all"
             ),
         )
 

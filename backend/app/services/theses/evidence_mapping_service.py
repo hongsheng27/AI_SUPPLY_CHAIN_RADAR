@@ -424,8 +424,7 @@ def check_run_can_continue(
         raise StepRefusedError(
             "The judge template in code is not recorded in prompt_versions, so "
             "this run could not say which prompt judged its pairs. Register it: "
-            "backend.scripts.register_prompt_version --task thesis_impact "
-            "--version <label>."
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
     recorded = ledger["prompt_version_ids"]["thesis_impact"]

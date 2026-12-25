@@ -103,10 +103,12 @@ _NARRATIVE = """
 
 Answer by calling the decompose_thesis tool."""
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+DECOMPOSE_THESIS_PROMPT_VERSION = "v1"
+
 # The node list is written into the template text, built from the same constant
 # the tool schema lists, so the two cannot disagree. Because it is part of the
-# recorded text, changing the list changes the template and the drift check in
-# register_prompt_version.py asks for a new version.
+# recorded text, changing the list changes the template, which needs a new label.
 DECOMPOSE_THESIS_PROMPT_TEMPLATE = (
     _INSTRUCTIONS
     + "\n<allowed_supply_chain_nodes>\n"
