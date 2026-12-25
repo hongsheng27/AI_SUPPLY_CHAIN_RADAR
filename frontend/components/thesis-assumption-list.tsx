@@ -397,6 +397,10 @@ export function ThesisAssumptionList({
           <p className="mt-2 text-sm text-muted">
             Open a row to read its judgments and their signals.
           </p>
+          <p className="mt-1 text-sm text-muted">
+            A model made these judgments, and it gives a direction too easily.
+            Treat them as leads to check.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {counts.map(({ state, count }) => (

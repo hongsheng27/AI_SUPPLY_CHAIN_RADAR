@@ -95,6 +95,12 @@ The graph page said that 89 links were "legacy relation values" shown as unknown
 Their types are all valid. What they lack is a source document, so the page now says
 that instead.
 
+Thesis 頁面也多了一句話：這些判斷是模型做的，而且它太容易給方向，要當成線索自己查。抽查的結果一直只寫在文件裡，看畫面的人不會知道。
+
+The thesis page gains a line as well: a model made these judgments, it gives a
+direction too easily, and they are leads to check. Until now the result of that check
+was only in the documents, where someone reading the page would not see it.
+
 ## 圖有沒有幫到檢索 / Does the graph help retrieval?
 
 以前沒量過，這週量了。**對 Ask 的檢索，幾乎沒有差別**：同一個想法換幾種寫法，30 題保留題的 recall@5 在 0.66 到 0.73 之間跳動，不用圖是 0.66。30 題太少，分不出誰比較好。

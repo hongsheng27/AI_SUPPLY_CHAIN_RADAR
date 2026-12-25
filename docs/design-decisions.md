@@ -95,7 +95,7 @@ rule for reading the result was written down before the run.
 **Turned down.** One accuracy figure. A model grading a model as the only measure.
 
 **What it showed.** The judge agrees with a person on 9 of 20 supports and 3 of 14
-weakens. That is why the pages call its answers leads to check.
+weakens. That is why the thesis page calls its answers leads to check.
 
 **Cost.** Many differences are too small to tell apart, and one labeller's habits
 are in every number.

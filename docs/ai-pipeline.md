@@ -150,8 +150,8 @@ Then the user reads the assumptions and confirms them. Nothing is judged before 
 | **Code** | `map_thesis_impact.py`, `judge_next_pairs` |
 
 The direction is the model's opinion, and no code can check it. Against a person it
-agreed on 9 of 20 supports and 3 of 14 weakens, so the pages call its answers leads
-to check.
+agreed on 9 of 20 supports and 3 of 14 weakens, so the thesis page calls its answers
+leads to check.
 
 The judge is not told how the signal was found, or what other signals say. What code
 already knows is not asked: which pair it is, and how far apart the two are on the
