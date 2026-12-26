@@ -1,139 +1,105 @@
 import Link from "next/link";
 
+import { AskForm } from "@/components/ask-form";
+import { PencilUnderline } from "@/components/pencil-canvas";
 import { ThesisOverview } from "@/components/thesis-overview";
 import { plural } from "@/components/workspace-ui";
-import { fetchDashboard } from "@/lib/api/workspace";
+import { fetchSources } from "@/lib/api/sources";
+import { fetchTheses } from "@/lib/api/workspace";
+import { withoutPeriod } from "@/lib/judgments";
+import { formatDate } from "@/lib/timeline";
 
-const workspaces = [
-  ["/sources", "SRC", "Source workspace"],
-  ["/companies", "CMP", "Company graph"],
-  ["/nodes", "NOD", "Supply-chain nodes"],
-  ["/graph", "3D", "Graph Explorer"],
-  ["/ask", "ASK", "Ask with evidence"],
-  ["/theses", "THS", "Thesis evidence"],
-];
+const LATEST = 5;
 
 export default async function Home() {
-  const dashboard = await fetchDashboard();
-  const stats = [
-    ["Sources", dashboard.source_count],
-    ["Signals", dashboard.signal_count],
-    ["Companies", dashboard.company_count],
-    ["Nodes", dashboard.node_count],
-    ["Theses", dashboard.thesis_count],
-    ["Evidence gaps", dashboard.missing_assumption_count],
-  ];
+  const [theses, sources] = await Promise.all([fetchTheses(), fetchSources()]);
+  const confirmed = theses.items.filter(({ status }) => status === "confirmed");
+  const drafts = theses.items.filter(({ status }) => status === "draft");
+  // Documents without a date come last, not first.
+  const latest = [...sources.items]
+    .sort((a, b) =>
+      (b.published_at ?? "").localeCompare(a.published_at ?? "") || b.id - a.id,
+    )
+    .slice(0, LATEST);
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <section className="radar-grid relative overflow-hidden rounded-[28px] border border-line bg-ink px-6 py-9 text-canvas shadow-[0_24px_80px_rgba(30,43,36,0.16)] sm:px-9 lg:px-12 lg:py-12">
-        <div className="absolute -right-20 -top-32 size-[420px] rounded-full border border-white/10" />
-        <div className="relative max-w-3xl">
-          <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-            Thesis evidence
+    <>
+      <section className="sheet wrap flex flex-wrap items-end gap-x-16 gap-y-7 border-b border-ink pb-11 pt-10">
+        <h1 className="flex-[1_1_22rem] max-w-[17ch] text-[clamp(2.1rem,4.4vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.025em]">
+          Which documents <mark>back the story</mark>, and{" "}
+          <span className="relative inline-block">
+            which don’t?
+            <PencilUnderline />
           </span>
-          <h1 className="mt-7 text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-5xl lg:text-6xl">
-            Evidence, connected end to end.
-          </h1>
-          <p className="mt-6 max-w-2xl text-base leading-7 text-white/68">
-            Real sources, structured signals, SQL graph context, cited answers,
-            and per-assumption evidence—without an investment verdict.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              href="/sources"
-              className="rounded-full bg-accent px-5 py-3 text-sm font-semibold text-ink"
-            >
-              Enter source workspace →
-            </Link>
-            <Link
-              href="/ask"
-              className="rounded-full border border-white/20 px-5 py-3 text-sm font-semibold text-white"
-            >
-              Ask with evidence
-            </Link>
-          </div>
+        </h1>
+        <div className="flex-[1_1_24rem]">
+          <AskForm
+            label={`Ask the ${plural(sources.total, "document")}`}
+            placeholder="What role does Unimicron play in ABF substrates?"
+          />
         </div>
       </section>
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {stats.map(([label, value]) => (
-          <article key={label} className="rounded-2xl border border-line bg-panel p-5">
-            <p className="eyebrow">{label}</p>
-            <p className="mt-3 text-3xl font-semibold">{value}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
-        <div className="space-y-6">
-          <ThesisOverview />
-
-          <div className="rounded-3xl border border-line bg-panel p-6">
-            <div className="flex items-end justify-between gap-4 border-b border-line pb-5">
-              <div>
-                <p className="eyebrow">Latest corpus</p>
-                <h2 className="mt-2 text-2xl font-semibold">Source documents</h2>
-              </div>
-              <Link href="/sources" className="text-xs font-semibold text-source">
-                View all →
-              </Link>
-            </div>
-            <div className="mt-3 divide-y divide-line">
-              {dashboard.latest_sources.map((source) => (
-                <Link
-                  key={source.id}
-                  href={`/sources/${source.id}`}
-                  className="flex items-center justify-between gap-4 py-4"
-                >
-                  <div>
-                    <p className="font-semibold">{source.title}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {plural(source.signal_count, "signal")} ·{" "}
-                      {plural(source.extraction_run_count, "run")}
-                    </p>
-                  </div>
-                  <span className="text-muted">→</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <aside className="space-y-5">
-          <div className="rounded-3xl border border-line bg-panel p-6">
-            <p className="eyebrow">Workspace map</p>
-            <div className="mt-4 space-y-2">
-              {workspaces.map(([href, code, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="flex items-center justify-between rounded-xl border border-line bg-canvas/55 px-4 py-3 text-sm font-semibold transition hover:bg-white"
-                >
-                  <span>
-                    <span className="mr-3 font-mono text-[9px] text-muted">
-                      {code}
-                    </span>
-                    {label}
-                  </span>
-                  <span>→</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-missing/20 bg-missing/7 p-6">
-            <p className="eyebrow">Product boundary</p>
-            <h2 className="mt-3 font-semibold">
-              {dashboard.missing_assumption_count} assumptions need evidence
-            </h2>
-            <p className="mt-2 text-xs leading-5 text-muted">
-              Missing evidence is not a weaken signal. The system does not
-              calculate an overall thesis score.
+      <div className="wrap grid gap-x-16 gap-y-12 pb-16 pt-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        {confirmed.length ? (
+          <ThesisOverview theses={confirmed} />
+        ) : (
+          <div>
+            <h2 className="heading">No thesis yet</h2>
+            <p className="mt-2 max-w-xl text-muted">
+              Write down what you expect to happen in the supply chain. The
+              documents are then read for and against each part of it.
             </p>
           </div>
+        )}
+
+        <aside className="space-y-10">
+          <section>
+            {drafts.length ? (
+              <>
+                <h2 className="heading">Drafts to confirm</h2>
+                <ul className="mb-4 mt-3 space-y-2.5">
+                  {drafts.map(({ id, title }) => (
+                    <li key={id} className="leading-snug">
+                      <Link href={`/theses/${id}`} className="link">
+                        {withoutPeriod(title)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <Link href="/theses/new" className="btn">
+              Start a thesis
+            </Link>
+          </section>
+
+          <section>
+            <h2 className="heading">Latest documents</h2>
+            <ul className="mb-4 mt-3 border-b border-line">
+              {latest.map((source) => (
+                <li key={source.id} className="border-t border-line">
+                  <Link
+                    href={`/sources/${source.id}`}
+                    className="block py-3 hover:bg-paper"
+                  >
+                    <span className="block font-semibold leading-snug">
+                      {source.title}
+                    </span>
+                    <span className="text-sm text-muted">
+                      {formatDate(source.published_at)},{" "}
+                      {plural(source.signal_count, "signal")}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link href="/sources/new" className="btn">
+              Add a document
+            </Link>
+          </section>
         </aside>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

@@ -6,40 +6,64 @@ export function formatEnum(value: string) {
   return value.replaceAll("_", " ");
 }
 
-export function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+// A stored value as the start of a line: "capacity_expansion" is
+// "Capacity expansion".
+export function sentenceCase(value: string) {
+  const words = formatEnum(value);
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function WorkspaceHeader({
-  code,
-  eyebrow,
-  title,
-  description,
-  meta,
+export function plural(count: number, word: string) {
+  return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+}
+
+const PROVIDER_NAME: Record<string, string> = {
+  claude: "Claude",
+  deepinfra: "DeepInfra",
+  voyage: "Voyage",
+  mock: "the built-in test model",
+};
+
+// Whom a button is about to call, as a person would write it.
+export function providerName(provider: string | null) {
+  return provider ? (PROVIDER_NAME[provider] ?? provider) : "the model";
+}
+
+export function BackLink({
+  href,
+  children,
 }: {
-  code: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  meta?: React.ReactNode;
+  href: string;
+  children: React.ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-5 border-b border-line pb-8 lg:flex-row lg:items-end lg:justify-between">
-      <div className="max-w-3xl">
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-xl border border-line bg-panel font-mono text-[10px] font-semibold tracking-[0.1em] text-muted">
-            {code}
-          </span>
-          <p className="eyebrow">{eyebrow}</p>
-        </div>
-        <h1 className="mt-5 text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-          {title}
-        </h1>
-        <p className="mt-4 max-w-2xl text-base leading-7 text-muted">
-          {description}
-        </p>
+    <Link href={href} className="link text-[0.9375rem] font-semibold">
+      {children}
+    </Link>
+  );
+}
+
+// The top of every page: a large title, what it is in a line, and at most one
+// or two actions beside it.
+export function PageHead({
+  above,
+  title,
+  action,
+  children,
+}: {
+  above?: React.ReactNode;
+  title: string;
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className="wrap flex flex-wrap items-end justify-between gap-x-12 gap-y-5 pb-7 pt-9">
+      <div className="flex min-w-0 max-w-[52rem] flex-[1_1_20rem] flex-col items-start gap-3">
+        {above}
+        <h1 className="title">{title}</h1>
+        {children}
       </div>
-      {meta}
+      {action ? <div className="flex flex-wrap gap-2.5">{action}</div> : null}
     </header>
   );
 }
@@ -47,89 +71,81 @@ export function WorkspaceHeader({
 export function EmptyState({
   title,
   body,
+  children,
 }: {
   title: string;
   body: string;
+  children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-line bg-panel/55 px-6 py-12 text-center">
-      <p className="eyebrow">No persisted records</p>
-      <h2 className="mt-3 text-xl font-semibold">{title}</h2>
-      <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted">
-        {body}
-      </p>
+    <div className="sheet border-y border-ink px-6 py-12">
+      <h2 className="heading">{title}</h2>
+      <p className="mt-2 max-w-xl text-muted">{body}</p>
+      {children ? <div className="mt-5">{children}</div> : null}
     </div>
   );
 }
 
-export function TraceableSignalCard({
-  signal,
-}: {
-  signal: TraceableSignal;
-}) {
+// One signal on a company's or a step's page: what the model took from the
+// document on the left, the document's own words on the right.
+export function SignalRow({ signal }: { signal: TraceableSignal }) {
   return (
-    <article className="rounded-2xl border border-line bg-panel p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="semantic-chip semantic-chip--source">
-          {formatEnum(signal.signal_type)}
-        </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-          {signal.sentiment} · {signal.salience}
-        </span>
+    <article className="grid gap-x-14 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+      <div>
+        <p className="text-sm text-muted">
+          {sentenceCase(signal.signal_type)}
+          {signal.node_id && signal.node_name ? (
+            <>
+              {", "}
+              <Link href={`/nodes/${signal.node_id}`} className="link">
+                {signal.node_name}
+              </Link>
+            </>
+          ) : null}
+        </p>
+        <p className="mt-1 text-[1.0625rem] font-semibold leading-snug">
+          {signal.summary}
+        </p>
+        {signal.company_id && signal.company_name ? (
+          <p className="mt-1 text-[0.9375rem]">
+            <Link href={`/companies/${signal.company_id}`} className="link">
+              {signal.company_name}
+            </Link>
+          </p>
+        ) : null}
       </div>
-      <p className="mt-4 text-sm font-semibold leading-6">
-        {signal.summary}
-      </p>
-      {signal.evidence_text ? (
-        <blockquote className="mt-4 border-l-2 border-source/30 pl-4 text-xs leading-6 text-muted">
-          {signal.evidence_text}
-        </blockquote>
-      ) : null}
-      <div className="mt-4 flex flex-wrap gap-3 border-t border-line pt-4 text-xs">
+      <div>
+        {signal.evidence_text ? (
+          <blockquote className="font-serif text-[1.1875rem] leading-normal">
+            “{signal.evidence_text}”
+          </blockquote>
+        ) : (
+          <p className="text-muted">No quote was kept for this signal.</p>
+        )}
         <Link
-          href={`/sources/${signal.source_document_id}`}
-          className="font-semibold text-source underline-offset-4 hover:underline"
+          href={signalHref(signal.source_document_id, signal.id)}
+          className="link mt-2 inline-block text-[0.9375rem] font-semibold"
         >
-          {signal.source_title} →
+          {signal.source_title}
         </Link>
-        {signal.company_id ? (
-          <Link
-            href={`/companies/${signal.company_id}`}
-            className="text-muted hover:text-ink"
-          >
-            {signal.company_name ?? `Company #${signal.company_id}`}
-          </Link>
-        ) : null}
-        {signal.node_id ? (
-          <Link
-            href={`/nodes/${signal.node_id}`}
-            className="text-muted hover:text-ink"
-          >
-            {signal.node_name ?? `Node #${signal.node_id}`}
-          </Link>
-        ) : null}
       </div>
     </article>
   );
 }
 
+// Opens the document at the signal's own sentence.
+export function signalHref(sourceId: number, signalId: number) {
+  return `/sources/${sourceId}?signal=${signalId}#signal-${signalId}`;
+}
+
 export function WorkspaceLoading({ label }: { label: string }) {
   return (
-    <div
-      role="status"
-      className="mx-auto w-full max-w-[1400px] animate-pulse px-5 py-8 sm:px-8 lg:px-10 lg:py-10"
-    >
-      <div className="h-9 w-9 rounded-xl bg-line" />
-      <div className="mt-5 h-12 w-2/3 rounded-2xl bg-line" />
-      <div className="mt-4 h-5 w-1/2 rounded-xl bg-line" />
-      <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div
-            key={index}
-            className="h-44 rounded-3xl border border-line bg-panel"
-          />
-        ))}
+    <div role="status">
+      <div className="wrap animate-pulse pb-7 pt-9">
+        <div className="h-11 w-3/5 bg-line" />
+        <div className="mt-4 h-5 w-2/5 bg-line" />
       </div>
+      <div className="sheet h-[26rem] border-y border-ink" />
       <span className="sr-only">Loading {label}…</span>
     </div>
   );

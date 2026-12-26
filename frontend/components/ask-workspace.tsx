@@ -1,197 +1,369 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 
-import { askAction } from "@/app/ask/actions";
-import { AnswerMarkdown } from "@/components/answer-markdown";
+import { askAction, type AskFormState } from "@/app/ask/actions";
+import { AnswerMarkdown, CitationContext } from "@/components/answer-markdown";
+import { AskForm, takeQuestionToAsk } from "@/components/ask-form";
+import { PencilArrow } from "@/components/pencil-canvas";
+import { PencilLink } from "@/components/pencil-link";
+import { PageHead, plural, providerName } from "@/components/workspace-ui";
+import type { ProviderCapabilities } from "@/lib/api/workspace-contract";
 import type {
-  AskFormState,
-  ProviderCapabilities,
-} from "@/lib/api/workspace-contract";
-import { formatEnum } from "@/components/workspace-ui";
+  AnswerSource,
+  AskAnswer,
+  ChainPlace,
+  ChainRow,
+} from "@/lib/ask-answer";
+import { formatDate } from "@/lib/timeline";
 
-const initialState: AskFormState = {
-  status: "idle",
-  message: "",
-};
+const EXAMPLES = [
+  "What role does Unimicron play in the ABF substrate supply chain?",
+  "What limits CoWoS capacity right now?",
+  "Which steps depend on high-bandwidth memory?",
+];
 
-export function AskWorkspace({
-  capabilities,
-}: {
-  capabilities: ProviderCapabilities;
-}) {
-  const [state, formAction, pending] = useActionState(
-    askAction,
-    initialState,
-  );
-  const result = state.response?.result;
-
+function Place({ place }: { place: ChainPlace }) {
+  if (!place.href) return <b>{place.name}</b>;
   return (
-    <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
-      <div className="space-y-6">
-        <form
-          action={formAction}
-          className="rounded-3xl border border-line bg-panel p-6 sm:p-8"
+    <Link href={place.href} className="link font-bold">
+      {place.name}
+    </Link>
+  );
+}
+
+function Chain({ rows }: { rows: ChainRow[] }) {
+  return (
+    <ul className="space-y-1.5 text-[1.0625rem]">
+      {rows.map(({ company, step, supplies }, index) => (
+        <li
+          key={`${company.name} ${step.name}`}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1"
         >
-          <label htmlFor="question" className="text-sm font-semibold">
-            Research question
-          </label>
-          <p className="mt-2 text-xs leading-5 text-muted">
-            Configured providers: embedding{" "}
-            <strong>{capabilities.embedding_provider}</strong>, LLM{" "}
-            <strong>{capabilities.llm_provider}</strong>. Opening this page
-            never calls either provider.
-          </p>
-          <textarea
-            id="question"
-            name="question"
-            required
-            maxLength={2_000}
-            rows={5}
-            defaultValue={result?.question}
-            placeholder="What evidence suggests TSMC is expanding advanced packaging capacity?"
-            className="mt-4 w-full resize-y rounded-2xl border border-line bg-canvas/55 px-4 py-3 text-sm leading-6 outline-none focus:border-source"
-          />
-          {state.status === "error" ? (
-            <p role="alert" className="mt-3 text-sm text-weaken">
-              {state.message}
-            </p>
+          <Place place={company} />
+          <span className="text-muted">works in</span>
+          <PencilArrow seed={index * 2 + 1} />
+          <Place place={step} />
+          {supplies ? (
+            <>
+              <span className="text-muted">which supplies</span>
+              <PencilArrow seed={index * 2 + 2} />
+              <Place place={supplies} />
+            </>
           ) : null}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-              Explicit provider action
-            </span>
-            <button
-              type="submit"
-              disabled={pending}
-              className="rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-panel disabled:cursor-wait disabled:opacity-60"
-            >
-              {pending
-                ? "Retrieving and answering…"
-                : `Ask with evidence · ${capabilities.llm_provider}`}
-            </button>
-          </div>
-        </form>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-        {result ? (
-          <section className="rounded-3xl border border-line bg-panel p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="semantic-chip semantic-chip--support">
-                Confidence · {result.confidence}
-              </span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-                {state.response?.provider_mode}
-              </span>
-            </div>
-            <h2 className="mt-5 text-2xl font-semibold">Answer</h2>
-            <AnswerMarkdown>{result.answer}</AnswerMarkdown>
-
-            <div className="mt-7 border-t border-line pt-6">
-              <h3 className="text-sm font-semibold">Citations</h3>
-              {result.citations.length ? (
-                <div className="mt-4 space-y-3">
-                  {result.citations.map((citation, index) => (
-                    <article
-                      // An answer can quote one passage twice, so the ids repeat.
-                      key={`${citation.source_document_id}-${citation.chunk_id}-${index}`}
-                      className="rounded-2xl border border-source/20 bg-source/5 p-4"
-                    >
-                      <Link
-                        href={`/sources/${citation.source_document_id}`}
-                        className="text-sm font-semibold text-source hover:underline"
-                      >
-                        {citation.title} →
-                      </Link>
-                      <p className="mt-2 text-xs leading-6 text-muted">
-                        {citation.excerpt}
-                      </p>
-                      <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
-                        Source #{citation.source_document_id} · Chunk #
-                        {citation.chunk_id}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-missing">
-                  No valid source citations were returned.
+function SourceItem({
+  source,
+  open,
+  onOpen,
+}: {
+  source: AnswerSource;
+  open: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <li className="border-t border-[#b9c8d6] py-3.5 first:border-t-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onOpen}
+        className="flex min-h-11 w-full items-center gap-4 text-left"
+      >
+        <b
+          data-source={source.number}
+          className="w-4 shrink-0 text-center font-extrabold"
+        >
+          {source.number}
+        </b>
+        <span
+          className={`flex-1 leading-snug ${open ? "font-extrabold" : "font-medium"}`}
+        >
+          {source.title}
+        </span>
+        <span className="shrink-0 text-sm text-[#4d5660]">
+          {source.published_at ? formatDate(source.published_at) : ""}
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-3 pb-1 pl-8 pt-1.5">
+          {source.passages.map(({ text, context }) => (
+            <div key={text}>
+              <p className="whitespace-pre-line font-serif text-[1.1875rem] leading-[1.6]">
+                {context ? (
+                  <>
+                    <span className="text-[#5f666f]">{context.before}</span>{" "}
+                    <mark>{text}</mark>{" "}
+                    <span className="text-[#5f666f]">{context.after}</span>
+                  </>
+                ) : (
+                  text
+                )}
+              </p>
+              {context ? null : (
+                <p className="mt-1 text-sm text-[#4d5660]">
+                  The document does not have these exact words.
                 </p>
               )}
             </div>
-          </section>
-        ) : (
-          <div className="rounded-3xl border border-dashed border-line bg-panel/55 p-10 text-center">
-            <p className="eyebrow">No answer generated</p>
-            <p className="mt-3 text-sm text-muted">
-              Submit a question to run the existing graph-guided RAG service.
-            </p>
-          </div>
-        )}
-      </div>
+          ))}
+          {source.passages.length ? null : (
+            <p>The answer names this document without quoting it.</p>
+          )}
+          <Link
+            href={`/sources/${source.documentId}`}
+            className="link inline-block text-[0.9375rem] font-semibold"
+          >
+            Open the document
+          </Link>
+        </div>
+      ) : null}
+    </li>
+  );
+}
 
-      <aside className="space-y-5">
-        <div className="rounded-3xl border border-line bg-panel p-6">
-          <p className="eyebrow">Missing information</p>
-          {result?.missing_information.length ? (
-            <ul className="mt-4 space-y-3 text-sm leading-6">
-              {result.missing_information.map((item) => (
-                <li key={item} className="flex gap-3">
-                  <span className="text-missing">○</span>
-                  <span>{item}</span>
-                </li>
+function Facts({ answer }: { answer: AskAnswer }) {
+  const { facts } = answer;
+  const rows = [
+    ["Models", [facts.models]],
+    ["Companies recognised", facts.companies],
+    ["Graph links used", facts.links],
+    ["Passages read", facts.passages],
+  ] as const;
+
+  return (
+    <details className="wrap py-5">
+      <summary className="text-[0.9375rem] text-muted">
+        Answered in {plural(answer.seconds, "second")} with {answer.confidence}{" "}
+        confidence. <span className="link">How it was found</span>
+      </summary>
+      <dl className="mt-4 grid max-w-4xl gap-x-8 gap-y-3 text-[0.9375rem] sm:grid-cols-[12rem_minmax(0,1fr)]">
+        {rows.map(([name, values]) => (
+          <div key={name} className="contents">
+            <dt className="font-bold">{name}</dt>
+            <dd>
+              {values.length
+                ? values.map((value, index) => (
+                    <p key={index}>{value.replaceAll("_", " ")}</p>
+                  ))
+                : "None"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+function Answer({
+  answer,
+  onAsk,
+}: {
+  answer: AskAnswer;
+  onAsk: (question: string) => void;
+}) {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [chosen, setChosen] = useState(() => {
+    const first = answer.sources.at(0);
+    return first ? { number: first.number, mark: first.firstMark } : null;
+  });
+
+  function follow(number: number, mark: number) {
+    setChosen({ number, mark });
+    const source = areaRef.current?.querySelector(`[data-source="${number}"]`);
+    const text = areaRef.current?.querySelector("[data-answer]");
+    // Below the text on a narrow screen, where the line cannot reach it.
+    if (
+      source &&
+      text &&
+      source.getBoundingClientRect().top > text.getBoundingClientRect().bottom
+    ) {
+      source.scrollIntoView({ block: "center" });
+    }
+  }
+
+  return (
+    <>
+      <PageHead title={answer.question}>
+        {answer.chain.length ? <Chain rows={answer.chain} /> : null}
+      </PageHead>
+
+      <div
+        ref={areaRef}
+        className="relative grid border-y border-ink lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+      >
+        <article
+          data-answer
+          className="flex flex-col gap-7 pb-9 pl-[max(clamp(1rem,4vw,3.5rem),calc((100vw-87.5rem)/2))] pr-4 pt-8 lg:pr-14"
+        >
+          <CitationContext
+            value={{ chosen: chosen?.mark ?? null, onChoose: follow }}
+          >
+            <AnswerMarkdown>{answer.text}</AnswerMarkdown>
+          </CitationContext>
+
+          {answer.missing.length ? (
+            <div className="border-t border-line pt-5">
+              <h2 className="heading">What the documents do not say</h2>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[1.0625rem] text-muted">
+                {answer.missing.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <AskForm
+            label="Ask something else"
+            placeholder={EXAMPLES[1]}
+            action={onAsk}
+          />
+        </article>
+
+        <aside
+          aria-label="Sources"
+          className="sheet pb-7 pl-4 pr-[max(clamp(1rem,4vw,3.5rem),calc((100vw-87.5rem)/2))] pt-4 max-lg:border-t max-lg:border-ink max-lg:pl-[clamp(1rem,4vw,3.5rem)] lg:pl-10"
+        >
+          {answer.sources.length ? (
+            <ol>
+              {answer.sources.map((source) => (
+                <SourceItem
+                  key={source.number}
+                  source={source}
+                  open={source.number === chosen?.number}
+                  onOpen={() =>
+                    setChosen({ number: source.number, mark: source.firstMark })
+                  }
+                />
               ))}
-            </ul>
+            </ol>
           ) : (
-            <p className="mt-4 text-sm leading-6 text-muted">
-              Missing information appears here after a response.
+            <p className="py-3">
+              No document was quoted, so there is nothing to check this answer
+              against.
             </p>
           )}
-        </div>
+        </aside>
 
-        <div className="rounded-3xl border border-line bg-[#e8eee7] p-6">
-          <p className="eyebrow">Why this answer</p>
-          <p className="mt-3 text-xs leading-5 text-muted">
-            System trace—not hidden chain-of-thought.
-          </p>
-          {result ? (
-            <dl className="mt-5 space-y-5 text-sm">
-              <div>
-                <dt className="text-xs text-muted">Detected companies</dt>
-                <dd className="mt-1 space-y-1 font-semibold">
-                  {result.why_this_answer.detected_companies.length
-                    ? result.why_this_answer.detected_companies.map(
-                        (company) => <p key={company}>{company}</p>,
-                      )
-                    : "None"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Graph context</dt>
-                <dd className="mt-2 space-y-2">
-                  {result.why_this_answer.graph_context_used.length
-                    ? result.why_this_answer.graph_context_used.map(
-                        (item) => (
-                          <p key={item}>{formatEnum(item)}</p>
-                        ),
-                      )
-                    : "No stored graph relationship used."}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Retrieved chunks</dt>
-                <dd className="mt-1 font-mono text-xs">
-                  {result.why_this_answer.chunks_used.length
-                    ? result.why_this_answer.chunks_used
-                        .map((id) => `#${id}`)
-                        .join(", ")
-                    : "None"}
-                </dd>
-              </div>
-            </dl>
-          ) : null}
+        {chosen && chosen.mark !== null ? (
+          <PencilLink
+            areaRef={areaRef}
+            from={`[data-mark="${chosen.mark}"]`}
+            to={`[data-source="${chosen.number}"]`}
+            rail="[data-answer]"
+            seed={chosen.mark}
+          />
+        ) : null}
+      </div>
+
+      <Facts answer={answer} />
+    </>
+  );
+}
+
+export function AskWorkspace({
+  capabilities,
+  initialQuestion,
+}: {
+  capabilities: ProviderCapabilities;
+  initialQuestion: string;
+}) {
+  const [state, submit, pending] = useActionState<AskFormState, FormData>(
+    askAction,
+    { status: "idle" },
+  );
+  const [question, setQuestion] = useState(initialQuestion);
+
+  function send(text: string) {
+    const formData = new FormData();
+    formData.set("question", text);
+    startTransition(() => submit(formData));
+  }
+
+  function ask(text: string) {
+    setQuestion(text);
+    send(text);
+    window.scrollTo({ top: 0 });
+  }
+
+  // The same question is already in the address, and so in `initialQuestion`.
+  const askOnArrival = useEffectEvent(() => {
+    const sent = takeQuestionToAsk();
+    if (sent) send(sent);
+  });
+  useEffect(() => askOnArrival(), []);
+
+  if (pending) {
+    return (
+      <>
+        <PageHead title={question} />
+        <div role="status" className="sheet wrap min-h-80 border-y border-ink py-9">
+          <p className="heading animate-pulse">Reading the documents…</p>
+          <p className="mt-2 text-muted">This usually takes about ten seconds.</p>
         </div>
-      </aside>
-    </div>
+      </>
+    );
+  }
+
+  if (state.status === "success") {
+    return <Answer answer={state.answer} onAsk={ask} />;
+  }
+
+  return (
+    <>
+      <PageHead title="Ask the documents">
+        <p className="text-lg text-muted">
+          The answer uses only what the stored documents say, and shows the
+          sentence behind each claim.
+        </p>
+      </PageHead>
+      <section className="sheet wrap border-y border-ink py-9">
+        <div className="max-w-3xl">
+          <AskForm
+            key={question}
+            label="Your question"
+            placeholder={EXAMPLES[0]}
+            initial={question}
+            action={ask}
+          />
+          {state.status === "error" ? (
+            <p role="alert" className="notice notice-against mt-4 bg-paper">
+              {state.message}
+            </p>
+          ) : null}
+          <h2 className="mt-7 text-[0.9375rem] font-bold">For example</h2>
+          <ul className="mt-1.5 space-y-1.5">
+            {EXAMPLES.map((example) => (
+              <li key={example}>
+                <button
+                  type="button"
+                  onClick={() => setQuestion(example)}
+                  className="link text-left"
+                >
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+      <p className="wrap py-5 text-sm text-muted">
+        Each question calls {providerName(capabilities.embedding_provider)} for the search and{" "}
+        {providerName(capabilities.llm_provider)} for the answer. Opening this page calls
+        neither.
+      </p>
+    </>
   );
 }

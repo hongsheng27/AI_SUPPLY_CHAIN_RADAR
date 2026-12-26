@@ -61,7 +61,7 @@ export async function redecomposeThesisAction(
     };
   }
 
-  revalidatePath("/theses");
+  revalidatePath("/");
   revalidatePath(`/theses/${thesisId}`);
   // Outside the try block: redirect works by throwing.
   redirect(thesisPath(thesisId, unmatchedNodeNames));
@@ -99,7 +99,7 @@ export async function confirmThesisAction(
     };
   }
 
-  revalidatePath("/theses");
+  revalidatePath("/");
   revalidatePath(`/theses/${thesisId}`);
   redirect(`/theses/${thesisId}`);
 }

@@ -1,178 +1,112 @@
 import Link from "next/link";
 
-import {
-  evidenceClass,
-  STATE_LABEL,
-  STATE_ORDER,
-} from "@/components/thesis-assumption-list";
+import { LastJudged } from "@/components/mapping-run-list";
+import { PencilBalance } from "@/components/pencil-canvas";
 import { plural } from "@/components/workspace-ui";
-import {
-  fetchTheses,
-  fetchThesis,
-  fetchThesisRuns,
-} from "@/lib/api/workspace";
+import { fetchThesis, fetchThesisRuns } from "@/lib/api/workspace";
 import type {
-  EvidenceState,
   MappingRunSummary,
   ThesisDetailResponse,
+  ThesisListItem,
 } from "@/lib/api/workspace-contract";
-import { formatStoredLocal } from "@/lib/stored-time";
+import {
+  countSides,
+  judgmentQuery,
+  sideOf,
+  withoutPeriod,
+} from "@/lib/judgments";
 
-// One square per assumption, coloured by its state, so a thesis reads at a
-// glance without being folded into a single thesis-level state.
-const SQUARE: Record<EvidenceState, string> = {
-  supported_by_current_evidence: "bg-support",
-  challenged_by_current_evidence: "bg-weaken",
-  mixed_evidence: "bg-ink/70",
-  inconclusive_evidence: "bg-muted/35",
-  missing_evidence: "border border-dashed border-missing/70 bg-missing/10",
-};
-
-// The latest run, read from the thesis's run list (newest first).
-function runLine(runs: MappingRunSummary[]) {
-  const open = runs.find((run) => run.status === "running");
-  if (open) {
-    const done = open.totals.judged + open.totals.failed;
-    return `Run #${open.id} is open: ${done} of ${open.totals.planned} pairs done.`;
-  }
-
-  const closed = runs.find((run) => run.status === "success");
-  const failed = runs[0]?.status === "failed" ? runs[0] : null;
-  const failedNote = failed ? ` Run #${failed.id} failed after it.` : "";
-
-  if (!closed) {
-    return failed
-      ? `No run has closed yet; run #${failed.id} failed.`
-      : "No mapping run yet.";
-  }
-
-  const changed = closed.changed_count
-    ? `changed ${plural(closed.changed_count, "state")}`
-    : "changed no state";
-
-  return `Last run #${closed.id} closed ${formatStoredLocal(closed.ended_at)} and ${changed}.${failedNote}`;
-}
-
-function ThesisCard({
+function Thesis({
   thesis,
   runs,
 }: {
   thesis: ThesisDetailResponse;
   runs: MappingRunSummary[];
 }) {
-  const counts = STATE_ORDER.map((state) => ({
-    state,
-    count: thesis.assumptions.filter(
-      (assumption) => assumption.evidence_state === state,
-    ).length,
-  })).filter(({ count }) => count > 0);
+  const rows = thesis.assumptions.map((assumption) => ({
+    id: assumption.id,
+    text: withoutPeriod(assumption.description),
+    count: countSides(
+      assumption.impacts.map(({ impact }) => ({ side: sideOf(impact) })),
+    ),
+  }));
+  const most = {
+    supports: Math.max(0, ...rows.map(({ count }) => count.for)),
+    weakens: Math.max(0, ...rows.map(({ count }) => count.against)),
+  };
+  const judged = thesis.assumptions.some(({ impacts }) => impacts.length);
 
   return (
-    <Link
-      href={`/theses/${thesis.id}`}
-      className="block rounded-2xl border border-line bg-canvas/40 p-5 transition hover:border-ink/25 hover:bg-white/60"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <p className="line-clamp-2 font-semibold leading-6">{thesis.title}</p>
-        <span className="text-muted">→</span>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div
-          className="flex flex-wrap gap-1"
-          role="img"
-          aria-label={counts
-            .map(({ state, count }) => `${count} ${STATE_LABEL[state]}`)
-            .join(", ")}
-        >
-          {thesis.assumptions.map((assumption, index) => (
-            <span
-              key={assumption.id}
-              title={`Assumption ${index + 1} · ${STATE_LABEL[assumption.evidence_state]}`}
-              className={`size-4 rounded-[4px] ${SQUARE[assumption.evidence_state]}`}
-            />
+    <article>
+      <h2 className="max-w-[36ch] text-[1.625rem] font-extrabold leading-tight tracking-[-0.015em]">
+        <Link href={`/theses/${thesis.id}`} className="link">
+          {withoutPeriod(thesis.title)}
+        </Link>
+      </h2>
+      {judged ? (
+        <ul className="mt-4 border-b border-line">
+          {rows.map(({ id, text, count }) => (
+            <li key={id} className="border-t border-line">
+              <Link
+                href={`/theses/${thesis.id}${judgmentQuery(id)}`}
+                className="block py-3.5 hover:bg-paper"
+              >
+                <span className="flex flex-wrap items-baseline justify-between gap-x-6">
+                  <span className="text-[1.0625rem] font-semibold leading-snug">
+                    {text}
+                  </span>
+                  <span className="text-[0.9375rem] text-muted">
+                    <b className="text-against">{count.against} against</b>,{" "}
+                    <b className="text-for">{count.for} for</b>
+                  </span>
+                </span>
+                <PencilBalance
+                  supports={count.for}
+                  weakens={count.against}
+                  most={most}
+                  seed={id * 10}
+                />
+              </Link>
+            </li>
           ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-[1.0625rem]">
+          {plural(rows.length, "assumption")}, none judged yet.
+        </p>
+      )}
+      {judged ? (
+        <div className="mt-3 text-[0.9375rem]">
+          <LastJudged runs={runs} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {counts.map(({ state, count }) => (
-            <span
-              key={state}
-              className={`semantic-chip ${evidenceClass(state)}`}
-            >
-              {STATE_LABEL[state]} · {count}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <p className="mt-3 text-xs leading-5 text-muted">
-        {plural(thesis.assumptions.length, "assumption")} · {runLine(runs)}
-      </p>
-    </Link>
+      ) : null}
+    </article>
   );
 }
 
-// The dashboard's thesis block: every confirmed thesis with how many of its
-// assumptions sit in each evidence state and what its latest run did. It
-// reads the same thesis and run endpoints as the thesis page, so the states
-// match that page exactly. Drafts are counted, not listed.
-export async function ThesisOverview() {
-  const list = await fetchTheses();
-  const confirmed = list.items.filter((item) => item.status === "confirmed");
-  const drafts = list.items.filter((item) => item.status === "draft").length;
+// Every confirmed thesis with what the documents say for and against each of
+// its assumptions. It reads the same records as the thesis page, so the counts
+// match that page.
+export async function ThesisOverview({ theses }: { theses: ThesisListItem[] }) {
   const loaded = await Promise.all(
-    confirmed.map(async (item) => {
+    theses.map(async ({ id }) => {
       const [thesis, runs] = await Promise.all([
-        fetchThesis(item.id),
-        fetchThesisRuns(item.id),
+        fetchThesis(id),
+        fetchThesisRuns(id),
       ]);
-      return thesis ? { thesis, runs: runs.items } : null;
+      return thesis ? [{ thesis, runs: runs.items }] : [];
     }),
   );
-  const theses = loaded.filter((entry) => entry !== null);
+
+  // Those with evidence to show first.
+  const judged = ({ thesis }: { thesis: ThesisDetailResponse }) =>
+    Number(thesis.assumptions.some(({ impacts }) => impacts.length));
 
   return (
-    <div className="rounded-3xl border border-line bg-panel p-6">
-      <div className="flex items-end justify-between gap-4 border-b border-line pb-5">
-        <div>
-          <p className="eyebrow">Tracked theses</p>
-          <h2 className="mt-2 text-2xl font-semibold">
-            Assumption evidence by thesis
-          </h2>
-          <p className="mt-2 text-xs leading-5 text-muted">
-            One square per assumption. States are per assumption; there is no
-            thesis-level verdict.
-          </p>
-        </div>
-        <Link
-          href="/theses"
-          className="shrink-0 text-xs font-semibold text-source"
-        >
-          All theses →
-        </Link>
-      </div>
-
-      {theses.length ? (
-        <div className="mt-5 space-y-3">
-          {theses.map(({ thesis, runs }) => (
-            <ThesisCard key={thesis.id} thesis={thesis} runs={runs} />
-          ))}
-        </div>
-      ) : (
-        <div className="mt-5 rounded-2xl border border-dashed border-line p-6 text-sm text-muted">
-          No confirmed thesis yet.{" "}
-          <Link href="/theses/new" className="font-semibold text-source">
-            Start one →
-          </Link>
-        </div>
-      )}
-
-      {drafts ? (
-        <p className="mt-4 text-xs text-muted">
-          {drafts === 1 ? "1 draft thesis" : `${drafts} draft theses`} not
-          shown until confirmed.
-        </p>
-      ) : null}
+    <div className="space-y-12">
+      {loaded.flat().sort((a, b) => judged(b) - judged(a)).map(({ thesis, runs }) => (
+        <Thesis key={thesis.id} thesis={thesis} runs={runs} />
+      ))}
     </div>
   );
 }

@@ -1,128 +1,137 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import {
-  EmptyState,
-  formatEnum,
-  TraceableSignalCard,
+  BackLink,
+  PageHead,
+  plural,
+  SignalRow,
 } from "@/components/workspace-ui";
-import { fetchNode } from "@/lib/api/workspace";
+import { fetchCompanies, fetchNode } from "@/lib/api/workspace";
+import type { NodeRelation } from "@/lib/api/workspace-contract";
+import { companyLabel, supplyDirection } from "@/lib/supply-chain";
+
+// The page and its title both need it; one request serves the two.
+const readNode = cache(async (nodeId: string) => {
+  if (!/^[1-9]\d*$/.test(nodeId)) notFound();
+  return (await fetchNode(Number(nodeId))) ?? notFound();
+});
+
+export async function generateMetadata(
+  props: PageProps<"/nodes/[nodeId]">,
+): Promise<Metadata> {
+  const { nodeId } = await props.params;
+  return { title: (await readNode(nodeId)).name };
+}
+
+// The step at the other end of a link, and what it is to this one.
+function readRelation(relation: NodeRelation, nodeId: number) {
+  const outgoing = relation.from_node_id === nodeId;
+  const direction = supplyDirection(relation.relation_type);
+
+  return {
+    id: relation.id,
+    other: outgoing
+      ? { id: relation.to_node_id, name: relation.to_node_name }
+      : { id: relation.from_node_id, name: relation.from_node_name },
+    role:
+      direction === null
+        ? "Related to"
+        : outgoing === (direction === "forward")
+          ? "Supplies"
+          : "Supplied by",
+  };
+}
 
 export default async function NodeDetailPage(
   props: PageProps<"/nodes/[nodeId]">,
 ) {
   const { nodeId } = await props.params;
-  if (!/^[1-9]\d*$/.test(nodeId)) notFound();
-  const node = await fetchNode(Number(nodeId));
-  if (!node) notFound();
-  const relations = [
-    ...node.incoming_relations,
-    ...node.outgoing_relations,
-  ];
+  const [node, companies] = await Promise.all([
+    readNode(nodeId),
+    fetchCompanies(),
+  ]);
+  const labelOf = new Map(
+    companies.items.map(({ id, name, name_en }) => [id, companyLabel(name, name_en)]),
+  );
+  const relations = [...node.incoming_relations, ...node.outgoing_relations].map(
+    (relation) => readRelation(relation, node.id),
+  );
+  const groups = ["Supplied by", "Supplies", "Related to"]
+    .map((role) => ({
+      role,
+      steps: relations.filter((relation) => relation.role === role),
+    }))
+    .filter(({ steps }) => steps.length);
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <Link href="/nodes" className="eyebrow hover:text-ink">
-        ← Back to nodes
-      </Link>
-      <header className="mt-7 border-b border-line pb-8">
-        <span className="semantic-chip semantic-chip--source">
-          {node.category ?? `Node #${node.id}`}
-        </span>
-        <h1 className="mt-5 text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-          {node.name}
-        </h1>
-        <p className="mt-4 max-w-3xl text-sm leading-7 text-muted">
-          {node.description ?? "No node description is persisted."}
-        </p>
-      </header>
+    <>
+      <PageHead
+        above={<BackLink href={`/graph?step=${node.id}`}>On the graph</BackLink>}
+        title={node.name}
+      >
+        {node.description ? (
+          <p className="max-w-2xl text-lg text-muted">{node.description}</p>
+        ) : null}
+      </PageHead>
 
-      <section className="mt-8">
-        <p className="eyebrow">Stored directional edges</p>
-        <h2 className="mt-2 text-2xl font-semibold">Graph relationships</h2>
-        <div className="mt-5 space-y-3">
-          {relations.length ? (
-            relations.map((relation) => (
-              <article
-                key={relation.id}
-                className="rounded-2xl border border-line bg-panel p-5"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                  <Link
-                    href={`/nodes/${relation.from_node_id}`}
-                    className="text-source hover:underline"
-                  >
-                    {relation.from_node_name}
-                  </Link>
-                  <span className="font-mono text-xs text-muted">→</span>
-                  <span className="semantic-chip semantic-chip--missing">
-                    {formatEnum(relation.relation_type)}
-                  </span>
-                  <span className="font-mono text-xs text-muted">→</span>
-                  <Link
-                    href={`/nodes/${relation.to_node_id}`}
-                    className="text-source hover:underline"
-                  >
-                    {relation.to_node_name}
-                  </Link>
-                </div>
-                {relation.schema_warning ? (
-                  <p className="mt-3 text-xs leading-5 text-missing">
-                    {relation.schema_warning}
-                  </p>
-                ) : null}
-              </article>
-            ))
-          ) : (
-            <EmptyState
-              title="No incoming or outgoing edges."
-              body="This view does not manufacture a multi-hop relationship."
-            />
-          )}
+      <section className="sheet wrap grid gap-x-16 gap-y-7 border-y border-ink py-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="space-y-4">
+          {groups.map(({ role, steps }) => (
+            <div key={role}>
+              <h2 className="font-bold">{role}</h2>
+              <ul>
+                {steps.map(({ id, other }) => (
+                  <li key={id}>
+                    <Link href={`/nodes/${other.id}`} className="link text-lg">
+                      {other.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {groups.length ? null : <p>No link to another step is stored.</p>}
         </div>
-      </section>
-
-      <section className="mt-10 grid gap-6 border-t border-line pt-8 xl:grid-cols-[0.7fr_1.3fr]">
         <div>
-          <p className="eyebrow">Direct exposure</p>
-          <h2 className="mt-2 text-2xl font-semibold">Companies</h2>
-          <div className="mt-5 space-y-3">
-            {node.related_companies.length ? (
-              node.related_companies.map((company) => (
-                <Link
-                  key={company.company_id}
-                  href={`/companies/${company.company_id}`}
-                  className="block rounded-2xl border border-line bg-panel p-4 transition hover:border-ink/25"
-                >
-                  <span className="font-semibold">
-                    {company.company_name}
-                  </span>
-                  <span className="ml-2 text-xs text-muted">
-                    {company.ticker ?? formatEnum(company.exposure_type)}
-                  </span>
+          <h2 className="font-bold">
+            {node.related_companies.length
+              ? "Companies that work here"
+              : "No company is placed here"}
+          </h2>
+          <ul className="mt-1 gap-x-8 sm:columns-2">
+            {node.related_companies.map((company) => (
+              <li key={company.company_id} className="break-inside-avoid py-0.5">
+                <Link href={`/companies/${company.company_id}`} className="link">
+                  {labelOf.get(company.company_id) ?? company.company_name}
                 </Link>
-              ))
-            ) : (
-              <p className="text-sm text-muted">No direct company exposure.</p>
-            )}
-          </div>
-        </div>
-        <div>
-          <p className="eyebrow">Source-grounded evidence</p>
-          <h2 className="mt-2 text-2xl font-semibold">Recent signals</h2>
-          <div className="mt-5 space-y-4">
-            {node.recent_signals.length ? (
-              node.recent_signals.map((signal) => (
-                <TraceableSignalCard key={signal.id} signal={signal} />
-              ))
-            ) : (
-              <p className="text-sm text-muted">
-                No source-grounded signals for this node.
-              </p>
-            )}
-          </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
-    </div>
+
+      <section className="wrap pb-14 pt-8">
+        <h2 className="heading mb-4">
+          {node.recent_signals.length
+            ? `What the documents say: the latest ${plural(node.recent_signals.length, "signal")}`
+            : "No document says anything about it yet"}
+        </h2>
+        {node.recent_signals.map((signal) => (
+          // The step is the page itself, so the rows do not repeat it.
+          <SignalRow
+            key={signal.id}
+            signal={{
+              ...signal,
+              node_id: null,
+              company_name:
+                labelOf.get(signal.company_id ?? 0) ?? signal.company_name,
+            }}
+          />
+        ))}
+      </section>
+    </>
   );
 }

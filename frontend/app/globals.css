@@ -1,123 +1,177 @@
 @import "tailwindcss";
 
-:root {
-  --canvas: #f1efe8;
-  --panel: #fbfaf5;
-  --ink: #1c2a23;
-  --muted: #68736d;
-  --line: #d8dbd3;
-  --accent: #a6ee59;
-  --accent-strong: #4a7941;
-  --support: #2d7252;
-  --weaken: #a94f3f;
-  --missing: #a36c16;
-  --source: #356b8d;
-}
-
+/* The marked-up report: printed black on white, with blue pencil for what
+   supports a claim, red for what speaks against it, and yellow highlighter only
+   on the exact words of a source. */
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-panel: var(--panel);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-accent-strong: var(--accent-strong);
-  --color-support: var(--support);
-  --color-weaken: var(--weaken);
-  --color-missing: var(--missing);
-  --color-source: var(--source);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: #17191c;
+  --color-muted: #555b63;
+  --color-line: #d9dcdf;
+  --color-paper: #f2f6fa;
+  --color-grid: #d3dfea;
+  --color-for: #1a46c8;
+  --color-against: #c02f17;
+  --font-sans: var(--font-franklin), "PingFang TC", "Noto Sans TC", system-ui,
+    sans-serif;
+  --font-serif: var(--font-source-serif), "Songti TC", "Noto Serif TC", Georgia,
+    serif;
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  html {
+    scroll-padding-top: 1.5rem;
+  }
+
+  body {
+    background: #fff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  mark {
+    --marker: 255 221 64;
+    margin: 0 -0.22em;
+    border-radius: 0.7em 0.25em 0.8em 0.2em / 0.35em 0.8em 0.3em 0.7em;
+    padding: 0.1em 0.22em 0.14em;
+    background: linear-gradient(
+      176deg,
+      rgb(var(--marker) / 0) 6%,
+      rgb(var(--marker) / 0.95) 13%,
+      rgb(var(--marker) / 0.8) 55%,
+      rgb(var(--marker) / 0.95) 84%,
+      rgb(var(--marker) / 0) 93%
+    );
+    color: inherit;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  ::selection {
+    background: rgb(255 221 64 / 0.6);
+  }
 }
 
-html {
-  background: var(--canvas);
-  scroll-padding-top: 5rem;
-}
+@layer components {
+  /* Side padding for a full-width section: the content stops growing at 1400px
+     while the section's background and rules still reach both edges. */
+  .wrap {
+    padding-inline: max(clamp(1rem, 4vw, 3.5rem), calc((100% - 87.5rem) / 2));
+  }
 
-body {
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-}
+  .title {
+    font-size: clamp(1.8rem, 3.5vw, 2.875rem);
+    font-weight: 800;
+    letter-spacing: -0.022em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
 
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
+  .heading {
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
 
-::selection {
-  background: rgba(166, 238, 89, 0.45);
-  color: var(--ink);
-}
+  .link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
 
-.radar-grid {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 42px 42px;
-}
+  .link:hover {
+    text-decoration-thickness: 3px;
+  }
 
-.eyebrow {
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 0.68rem;
-  font-weight: 650;
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  text-transform: uppercase;
-  color: var(--muted);
-}
+  /* Graph paper, behind anything drawn in pencil. */
+  .sheet {
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(var(--color-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
 
-.semantic-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.75rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 0.25rem 0.65rem;
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 0.65rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-ink);
+    border-radius: 4px;
+    padding: 0 1rem;
+    background: #fff;
+    font-weight: 600;
+    text-align: center;
+  }
 
-.semantic-chip--support {
-  border-color: rgba(45, 114, 82, 0.2);
-  background: rgba(45, 114, 82, 0.09);
-  color: var(--support);
-}
+  .btn:hover:not(:disabled) {
+    background: var(--color-paper);
+  }
 
-.semantic-chip--source {
-  border-color: rgba(53, 107, 141, 0.2);
-  background: rgba(53, 107, 141, 0.09);
-  color: var(--source);
-}
+  .btn-ink {
+    padding: 0 1.375rem;
+    background: var(--color-ink);
+    color: #fff;
+    font-weight: 700;
+  }
 
-.semantic-chip--missing {
-  border-color: rgba(163, 108, 22, 0.22);
-  background: rgba(163, 108, 22, 0.1);
-  color: var(--missing);
-}
+  .btn-ink:hover:not(:disabled) {
+    background: #33373d;
+  }
 
-.semantic-chip--weaken {
-  border-color: rgba(169, 79, 63, 0.2);
-  background: rgba(169, 79, 63, 0.09);
-  color: var(--weaken);
-}
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-.semantic-chip--mixed {
-  border-color: rgba(28, 42, 35, 0.25);
-  background: rgba(28, 42, 35, 0.07);
-  color: var(--ink);
-}
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    border: 1px solid var(--color-ink);
+    border-radius: 4px;
+    padding: 0.625rem 0.875rem;
+    background: #fff;
+    font-weight: 400;
+  }
 
-.semantic-chip--neutral {
-  border-color: rgba(104, 115, 109, 0.25);
-  background: rgba(104, 115, 109, 0.09);
-  color: var(--muted);
+  .field::placeholder {
+    color: #747b84;
+  }
+
+  .field:read-only:not(select, [type="file"]) {
+    background: var(--color-paper);
+  }
+
+  /* A message about what just happened, or what has to be known first. */
+  .notice {
+    border-left: 3px solid var(--color-ink);
+    padding: 0.125rem 0 0.125rem 1rem;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .notice-against {
+    border-color: var(--color-against);
+    color: var(--color-against);
+  }
 }

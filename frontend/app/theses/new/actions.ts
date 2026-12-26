@@ -48,7 +48,7 @@ export async function createAndDecomposeThesisAction(
     };
   }
 
-  revalidatePath("/theses");
+  revalidatePath("/");
 
   let unmatchedNodeNames: string[];
 

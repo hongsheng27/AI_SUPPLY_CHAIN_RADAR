@@ -22,7 +22,7 @@ export async function extractSourceAction(
   if (!Number.isSafeInteger(sourceId) || sourceId <= 0) {
     return {
       status: "error",
-      message: "Invalid SourceDocument ID.",
+      message: "There is no such document.",
     };
   }
   try {
@@ -33,11 +33,12 @@ export async function extractSourceAction(
 
     return {
       status: "error",
-      message: `Extraction failed: ${describeApiRequestError(error)}`,
+      message: `The document could not be read: ${describeApiRequestError(error)}`,
     };
   }
   revalidatePath(`/sources/${sourceId}`);
   revalidatePath("/sources");
+  revalidatePath("/");
   redirect(`/sources/${sourceId}`);
 }
 
@@ -52,7 +53,7 @@ export async function indexSourceAction(
   if (!Number.isSafeInteger(sourceId) || sourceId <= 0) {
     return {
       status: "error",
-      message: "Invalid SourceDocument ID.",
+      message: "There is no such document.",
     };
   }
 
@@ -61,7 +62,7 @@ export async function indexSourceAction(
   } catch (error) {
     return {
       status: "error",
-      message: `Indexing failed: ${describeApiRequestError(error)}`,
+      message: `The document could not be made searchable: ${describeApiRequestError(error)}`,
     };
   }
 

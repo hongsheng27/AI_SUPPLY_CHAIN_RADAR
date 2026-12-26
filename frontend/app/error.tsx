@@ -2,9 +2,9 @@
 
 import { WorkspaceError } from "@/components/workspace-error";
 
-export default function DashboardError(props: {
+export default function HomeError(props: {
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
-  return <WorkspaceError {...props} label="Dashboard" />;
+  return <WorkspaceError {...props} label="The home page" />;
 }

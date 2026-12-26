@@ -6,5 +6,5 @@ export default function NodesError(props: {
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
-  return <WorkspaceError {...props} label="Supply-chain nodes" />;
+  return <WorkspaceError {...props} label="This step" />;
 }

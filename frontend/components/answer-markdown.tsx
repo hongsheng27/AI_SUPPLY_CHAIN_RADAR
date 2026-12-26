@@ -1,70 +1,80 @@
+import { createContext, use } from "react";
 import Markdown, { type Components } from "react-markdown";
 
+// The citation that is ringed in pencil, and how to move the ring.
+export const CitationContext = createContext<{
+  chosen: number | null;
+  onChoose: (number: number, mark: number) => void;
+}>({ chosen: null, onChoose: () => {} });
+
+function Citation({ number, mark }: { number: number; mark: number }) {
+  const { chosen, onChoose } = use(CitationContext);
+  const active = chosen === mark;
+
+  return (
+    <button
+      type="button"
+      data-mark={mark}
+      aria-label={`Show source ${number}`}
+      aria-pressed={active}
+      onClick={() => onChoose(number, mark)}
+      className={`-mx-0.5 inline-flex h-[26px] min-w-[26px] items-center justify-center align-[1px] text-[0.9375rem] font-extrabold leading-none underline-offset-3 ${
+        active ? "" : "underline"
+      }`}
+    >
+      {number}
+    </button>
+  );
+}
 
 const components: Components = {
-  h1: ({ children }) => (
-    <h3 className="mt-7 text-xl font-semibold tracking-[-0.02em] first:mt-0">
-      {children}
-    </h3>
-  ),
-  h2: ({ children }) => (
-    <h3 className="mt-7 text-lg font-semibold tracking-[-0.015em] first:mt-0">
-      {children}
-    </h3>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-6 text-base font-semibold first:mt-0">
-      {children}
-    </h3>
-  ),
+  h1: ({ children }) => <h2 className="heading">{children}</h2>,
+  h2: ({ children }) => <h2 className="heading">{children}</h2>,
+  h3: ({ children }) => <h3 className="font-extrabold">{children}</h3>,
   p: ({ children }) => (
-    <p className="mt-4 text-sm leading-7 first:mt-0">{children}</p>
-  ),
-  strong: ({ children }) => (
-    <strong className="font-semibold text-ink">{children}</strong>
+    <p className="text-[1.1875rem] leading-[1.68] text-pretty">{children}</p>
   ),
   ul: ({ children }) => (
-    <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-7 marker:text-source">
+    <ul className="list-disc space-y-2 pl-6 text-[1.1875rem] leading-[1.6]">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-7 marker:font-semibold marker:text-source">
+    <ol className="list-decimal space-y-2 pl-6 text-[1.1875rem] leading-[1.6]">
       {children}
     </ol>
   ),
-  li: ({ children }) => <li className="pl-1">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="mt-4 border-l-2 border-source/35 pl-4 text-muted">
-      {children}
-    </blockquote>
+    <blockquote className="border-l-3 border-line pl-4">{children}</blockquote>
   ),
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="font-semibold text-source underline-offset-4 hover:underline"
-    >
-      {children}
-    </a>
-  ),
-  code: ({ children }) => (
-    <code className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[0.9em]">
-      {children}
-    </code>
-  ),
-  hr: () => <hr className="my-6 border-line" />,
+  a: ({ href, children }) => {
+    // The links that lib/ask-answer.ts makes of the model's marks.
+    const [, number, mark] = /^#source-(\d+)-(\d+)$/.exec(href ?? "") ?? [];
+    if (number) return <Citation number={Number(number)} mark={Number(mark)} />;
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className="link">
+        {children}
+      </a>
+    );
+  },
+  hr: () => <hr className="border-line" />,
 };
 
+// A short first paragraph is the answer in brief, so it is set larger.
+const LEAD = 260;
 
-export function AnswerMarkdown({
-  children,
-}: {
-  children: string;
-}) {
+export function AnswerMarkdown({ children }: { children: string }) {
+  const first = children.trimStart().split(/\n\s*\n/, 1)[0];
+  const lead = first.length <= LEAD && !/^([#>*+-]|\d+\.)/.test(first);
+
   return (
-    <div className="mt-4">
+    <div
+      className={`space-y-5 ${
+        lead
+          ? "[&>p:first-child]:text-[1.4375rem] [&>p:first-child]:font-bold [&>p:first-child]:leading-[1.38] [&>p:first-child]:tracking-[-0.01em]"
+          : ""
+      }`}
+    >
       <Markdown components={components}>{children}</Markdown>
     </div>
   );

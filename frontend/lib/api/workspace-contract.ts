@@ -232,12 +232,6 @@ export type ProviderCapabilities = {
   real_embedding_enabled: boolean;
 };
 
-export type AskFormState = {
-  status: "idle" | "error" | "success";
-  message: string;
-  response?: AskActionResponse;
-};
-
 export type EvaluationResultStatus =
   | "pass"
   | "fail"
