@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ThesisOverview } from "@/components/thesis-overview";
+import { plural } from "@/components/workspace-ui";
 import { fetchDashboard } from "@/lib/api/workspace";
 
 const workspaces = [
@@ -29,15 +30,14 @@ export default async function Home() {
         <div className="absolute -right-20 -top-32 size-[420px] rounded-full border border-white/10" />
         <div className="relative max-w-3xl">
           <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-            Week 10 · Thesis evidence
+            Thesis evidence
           </span>
           <h1 className="mt-7 text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-5xl lg:text-6xl">
             Evidence, connected end to end.
           </h1>
           <p className="mt-6 max-w-2xl text-base leading-7 text-white/68">
             Real sources, structured signals, SQL graph context, cited answers,
-            stored evaluation, and per-assumption evidence—without an investment
-            verdict.
+            and per-assumption evidence—without an investment verdict.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
@@ -89,8 +89,8 @@ export default async function Home() {
                   <div>
                     <p className="font-semibold">{source.title}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {source.signal_count} signals ·{" "}
-                      {source.extraction_run_count} runs
+                      {plural(source.signal_count, "signal")} ·{" "}
+                      {plural(source.extraction_run_count, "run")}
                     </p>
                   </div>
                   <span className="text-muted">→</span>
@@ -120,30 +120,6 @@ export default async function Home() {
                 </Link>
               ))}
             </div>
-          </div>
-
-          <div className="rounded-3xl border border-line bg-[#e8eee7] p-6">
-            <p className="eyebrow">Latest evaluation</p>
-            {dashboard.latest_evaluation_run ? (
-              <>
-                <h2 className="mt-3 font-semibold">
-                  Run #{dashboard.latest_evaluation_run.id}
-                </h2>
-                <p className="mt-2 text-sm text-muted">
-                  {dashboard.latest_evaluation_run.passed_cases} passed ·{" "}
-                  {dashboard.latest_evaluation_run.partial_cases} partial ·{" "}
-                  {dashboard.latest_evaluation_run.failed_cases} failed
-                </p>
-                <Link
-                  href={`/evaluation/${dashboard.latest_evaluation_run.id}`}
-                  className="mt-4 inline-block text-xs font-semibold text-source"
-                >
-                  Inspect expected vs actual →
-                </Link>
-              </>
-            ) : (
-              <p className="mt-3 text-sm text-muted">No stored run.</p>
-            )}
           </div>
 
           <div className="rounded-3xl border border-missing/20 bg-missing/7 p-6">

@@ -86,7 +86,7 @@ export function SourceCorpusWorkspace({
           </div>
         ) : null}
 
-        <div className="hidden grid-cols-[40px_minmax(0,1fr)_180px_120px_140px_140px] gap-4 border-b border-line bg-canvas/60 px-6 py-4 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted md:grid">
+        <div className="hidden grid-cols-[40px_minmax(0,1fr)_140px_80px_110px_90px] gap-4 border-b border-line bg-canvas/60 px-6 py-4 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted md:grid">
           <span>Select</span>
           <span>Source</span>
           <span>Type</span>
@@ -123,7 +123,7 @@ export function SourceCorpusWorkspace({
           {sources.items.map((source) => (
             <article
               key={source.id}
-              className={`group relative grid cursor-pointer grid-cols-[32px_minmax(0,1fr)] gap-4 px-6 py-5 transition hover:bg-canvas/55 focus-within:bg-canvas/55 md:grid-cols-[40px_minmax(0,1fr)_180px_120px_140px_140px] md:items-center ${
+              className={`group relative grid cursor-pointer grid-cols-[32px_minmax(0,1fr)] gap-4 px-6 py-5 transition hover:bg-canvas/55 focus-within:bg-canvas/55 md:grid-cols-[40px_minmax(0,1fr)_140px_80px_110px_90px] md:items-center ${
                 selectedSourceIdSet.has(source.id) ? "bg-source/5" : ""
               }`}
             >
@@ -142,7 +142,7 @@ export function SourceCorpusWorkspace({
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
                   Source #{source.id}
                 </p>
-                <h2 className="mt-1 truncate text-sm font-semibold">
+                <h2 className="mt-1 text-sm font-semibold">
                   <Link
                     href={`/sources/${source.id}`}
                     className="underline-offset-4 transition after:absolute after:inset-0 after:content-[''] group-hover:text-source group-hover:underline focus-visible:text-source focus-visible:underline focus-visible:outline-none focus-visible:after:-outline-offset-2 focus-visible:after:outline-2 focus-visible:after:outline-source"
@@ -165,7 +165,9 @@ export function SourceCorpusWorkspace({
                 <span className="font-semibold">
                   {source.extraction_run_count}
                 </span>
-                <span className="ml-1 text-xs text-muted">runs</span>
+                <span className="ml-1 text-xs text-muted">
+                  {source.extraction_run_count === 1 ? "run" : "runs"}
+                </span>
               </p>
 
               {source.url ? (

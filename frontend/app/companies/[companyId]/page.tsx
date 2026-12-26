@@ -15,6 +15,8 @@ export default async function CompanyDetailPage(
   if (!/^[1-9]\d*$/.test(companyId)) notFound();
   const company = await fetchCompany(Number(companyId));
   if (!company) notFound();
+  const englishName =
+    company.name_en !== company.name ? company.name_en : null;
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
@@ -33,11 +35,14 @@ export default async function CompanyDetailPage(
         <h1 className="mt-5 text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
           {company.name}
         </h1>
-        <p className="mt-4 max-w-3xl text-sm leading-7 text-muted">
-          {company.description ??
-            company.name_en ??
-            "No company description is persisted."}
-        </p>
+        {englishName ? (
+          <p className="mt-2 text-lg text-muted">{englishName}</p>
+        ) : null}
+        {company.description || !englishName ? (
+          <p className="mt-4 max-w-3xl text-sm leading-7 text-muted">
+            {company.description ?? "No company description is persisted."}
+          </p>
+        ) : null}
       </header>
 
       <section className="mt-8">
