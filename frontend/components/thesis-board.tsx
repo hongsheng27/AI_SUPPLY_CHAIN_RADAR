@@ -2,21 +2,17 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  type MouseEvent,
-  type PointerEvent,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useMemo, useState } from "react";
 
 import { EvidenceGap } from "@/components/evidence-gap";
-import { PencilCanvas } from "@/components/pencil-canvas";
+import {
+  EvidenceTimeline,
+  TimelineKey,
+  WeekBars,
+} from "@/components/evidence-timeline";
 import { plural, signalHref } from "@/components/workspace-ui";
 import {
+  countByWeek,
   countLatest,
   countSides,
   drawnMarks,
@@ -26,15 +22,8 @@ import {
   WEIGHT_LABEL,
   type JudgedAssumption,
   type Judgment,
+  type WeekCount,
 } from "@/lib/judgments";
-import { drawPencil } from "@/lib/pencil";
-import {
-  layoutTally,
-  strokeAt,
-  TALLY_MARGIN,
-  TallyFigure,
-  type TallyMark,
-} from "@/lib/tally-figure";
 import { formatDate, type Timeline } from "@/lib/timeline";
 
 const SIDE = {
@@ -50,9 +39,6 @@ const DISTANCE = {
   unclear: null,
 };
 
-const KEY =
-  "One stroke is one signal. Thicker means more weight. Each page is one document.";
-
 function SideCounts({
   count,
 }: {
@@ -67,62 +53,20 @@ function SideCounts({
   );
 }
 
-// The same line of weeks as the large figure, small enough to compare the
-// assumptions side by side.
-function Sketch({
-  marks,
-  timeline,
-  seed,
-}: {
-  marks: TallyMark[];
-  timeline: Timeline;
-  seed: number;
-}) {
-  const bins = timeline.bins.length;
-  const draw = useCallback(
-    (paper: CanvasRenderingContext2D, width: number) => {
-      const binWidth = Math.min(width / bins, 20);
-      const count = (side: TallyMark["side"], bin: number) =>
-        marks.filter((mark) => mark.side === side && mark.bin === bin).length;
-
-      for (let bin = 0; bin < bins; bin += 1) {
-        const x = binWidth * (bin + 0.5);
-        const above = count("for", bin);
-        const below = count("against", bin);
-        const thick = Math.min(7, binWidth * 0.5);
-
-        if (above) {
-          const top = Math.max(2, 32 - above * 1.25);
-          drawPencil(paper, [[x + 0.8, 35], [x - 0.6, top]], thick, "for", seed + bin);
-        }
-        if (below) {
-          const bottom = Math.min(45, 39.5 + below * 2.3);
-          drawPencil(paper, [[x + 0.4, 38], [x, bottom]], thick, "against", seed + bin + 50);
-        }
-      }
-      drawPencil(paper, [[0, 36.5], [binWidth * bins, 36.5]], 1.3, "ink", seed + 99);
-    },
-    [bins, marks, seed],
-  );
-
-  return <PencilCanvas draw={draw} className="block h-[46px] w-full" />;
-}
-
 function AssumptionTab({
   assumption,
-  timeline,
+  weeks,
+  tallest,
   active,
   onOpen,
 }: {
   assumption: JudgedAssumption;
-  timeline: Timeline | null;
+  weeks: WeekCount[];
+  // The fullest week of all assumptions, so that they share a scale.
+  tallest: number;
   active: boolean;
   onOpen: () => void;
 }) {
-  const marks = useMemo(
-    () => drawnMarks(assumption, timeline),
-    [assumption, timeline],
-  );
   const judged = assumption.judgments.length > 0;
 
   return (
@@ -141,8 +85,8 @@ function AssumptionTab({
       >
         {assumption.text}
       </span>
-      {judged && timeline ? (
-        <Sketch marks={marks} timeline={timeline} seed={assumption.id * 100} />
+      {judged && weeks.length ? (
+        <WeekBars weeks={weeks} tallest={tallest} />
       ) : null}
       <span className="flex w-full flex-wrap justify-between gap-x-3 text-[0.9375rem] text-muted">
         {judged ? (
@@ -160,199 +104,6 @@ function AssumptionTab({
   );
 }
 
-function PageIcon() {
-  return (
-    <svg viewBox="0 0 11 14" className="block w-(--page)">
-      <path
-        d="M.6.6H7L10.4 4V13.4H.6ZM7 .6V4H10.4"
-        fill="#fff"
-        stroke="currentColor"
-        strokeWidth="1.2"
-      />
-    </svg>
-  );
-}
-
-function Tally({
-  marks,
-  timeline,
-  latest,
-  chosen,
-  onPreview,
-  onChoose,
-}: {
-  marks: TallyMark[];
-  timeline: Timeline;
-  latest: { for: number; against: number };
-  chosen: number;
-  onPreview: (id: number | null) => void;
-  onChoose: (id: number) => void;
-}) {
-  const { bins, groups, latest: newest } = timeline;
-  const frameRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const figureRef = useRef<TallyFigure>(null);
-  const drawnRef = useRef<TallyMark[]>(null);
-  // Not known before the page is on screen. The figure's height does not
-  // depend on it, so nothing moves once it is.
-  const [width, setWidth] = useState<number | null>(null);
-
-  const pageRows = Math.ceil(Math.max(...bins.map((bin) => bin.documents)) / 5);
-  const head = 70 + pageRows * 18;
-  const bracketFrom = newest?.from ?? null;
-  const binCount = bins.length;
-  const layout = useMemo(
-    () =>
-      layoutTally({ marks, bins: binCount, width: width ?? 1000, head, bracketFrom }),
-    [marks, binCount, width, head, bracketFrom],
-  );
-
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    const observer = new ResizeObserver(() => setWidth(frame.clientWidth));
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!canvasRef.current) return;
-    const figure = new TallyFigure(canvasRef.current);
-    figureRef.current = figure;
-    drawnRef.current = null;
-    return () => figure.stop();
-  }, []);
-
-  // Only a new assumption is drawn stroke by stroke, a new width is not.
-  const show = useEffectEvent(() => {
-    figureRef.current?.show(layout, chosen, drawnRef.current !== marks);
-    drawnRef.current = marks;
-  });
-  useEffect(() => {
-    if (width) show();
-  }, [layout, width]);
-  useEffect(() => {
-    figureRef.current?.choose(chosen);
-  }, [chosen]);
-
-  function under(event: MouseEvent<HTMLDivElement>) {
-    const frame = event.currentTarget.getBoundingClientRect();
-    return strokeAt(layout, event.clientX - frame.left, event.clientY - frame.top);
-  }
-  function handleMove(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse") onPreview(under(event));
-  }
-  function handleClick(event: MouseEvent<HTMLDivElement>) {
-    const id = under(event);
-    if (id !== null) onChoose(id);
-  }
-
-  const share = (count: number) => `${(count / binCount) * 100}%`;
-  const chosenBin = marks.find(({ id }) => id === chosen)?.bin ?? 0;
-  // Out of the way of the pencil line that runs down from the chosen stroke.
-  const keySide = chosenBin < binCount / 2 ? "right-0" : "left-0";
-  const latestText = `${latest.for} for, ${latest.against} against`;
-
-  return (
-    <div className="sheet wrap overflow-x-clip border-y border-ink">
-      <div
-        ref={frameRef}
-        onPointerMove={handleMove}
-        onPointerLeave={() => onPreview(null)}
-        onClick={handleClick}
-        className="relative cursor-pointer touch-pan-y [container-type:inline-size]"
-        style={
-          {
-            height: layout.height,
-            "--page": `min(11px, calc(100cqw / ${binCount * 6.6}))`,
-          } as React.CSSProperties
-        }
-      >
-        <div aria-hidden className="absolute inset-0">
-          {groups.map((group, index) => (
-            <div
-              key={group.start}
-              className={`absolute top-0 pt-2.5 text-[clamp(1.125rem,2vw,1.625rem)] font-extrabold leading-none tracking-[-0.02em] ${
-                index ? "border-l border-ink pl-3" : ""
-              }`}
-              style={{ left: share(group.start), height: layout.axis }}
-            >
-              {/* A month with a single week has no room for its name beside
-                  the next one on a narrow screen. */}
-              <span className={group.size < 2 ? "max-md:hidden" : ""}>
-                {group.label}
-              </span>
-            </div>
-          ))}
-          <div
-            className="absolute inset-x-0 h-0.5 bg-ink"
-            style={{ top: layout.axis - 1 }}
-          />
-          {bins.map((bin, index) => (
-            <div
-              key={index}
-              className="absolute top-[46px]"
-              style={{ left: share(index), width: share(1) }}
-            >
-              <p
-                className={`text-center text-[0.8125rem] font-semibold leading-5 md:text-[0.9375rem] ${
-                  bin.documents ? "" : "text-muted"
-                } ${binCount > 14 && index % 2 ? "max-md:invisible" : ""}`}
-              >
-                {bin.label}
-              </p>
-              <div
-                className="mx-auto mt-1 flex flex-wrap justify-center gap-x-[calc(var(--page)*0.3)] gap-y-1"
-                style={{ maxWidth: "calc(var(--page) * 6.5)" }}
-              >
-                {Array.from({ length: bin.documents }, (_, page) => (
-                  <PageIcon key={page} />
-                ))}
-              </div>
-              <div
-                className="absolute left-0 h-2.5 w-px bg-ink"
-                style={{ top: layout.axis - 46 - 5 }}
-              />
-            </div>
-          ))}
-        </div>
-
-        <canvas
-          ref={canvasRef}
-          role="img"
-          aria-label={`${plural(marks.length, "signal")} drawn as pencil strokes by week, those for the assumption above the line and those against it below.${
-            newest ? ` The latest three documents have ${latestText}.` : ""
-          }`}
-          className="absolute top-0 max-w-none"
-          style={{
-            left: -TALLY_MARGIN,
-            width: `calc(100% + ${TALLY_MARGIN * 2}px)`,
-            height: layout.height,
-          }}
-        />
-
-        {newest ? (
-          <p
-            className="pointer-events-none absolute right-0 text-center leading-tight max-md:w-auto! max-md:whitespace-nowrap max-md:text-right"
-            style={{ top: head + 16, width: share(binCount - newest.from) }}
-          >
-            <span className="bg-paper text-sm">Latest three documents</span>
-            <br />
-            <b className="bg-paper text-[clamp(1.0625rem,1.9vw,1.5rem)] font-extrabold tracking-[-0.01em]">
-              {latestText}
-            </b>
-          </p>
-        ) : null}
-        <p
-          className={`pointer-events-none absolute bottom-2 bg-paper pr-1 text-sm max-md:hidden ${keySide}`}
-        >
-          {KEY}
-        </p>
-      </div>
-    </div>
-  );
-}
-
 function SourceLink({ judgment }: { judgment: Judgment }) {
   const { document, signalId } = judgment;
 
@@ -367,7 +118,7 @@ function SourceLink({ judgment }: { judgment: Judgment }) {
   );
 }
 
-// The circled stroke in words: the source's sentence where it stands in the
+// The chosen block in words: the source's sentence where it stands in the
 // document, and why the model placed it on this side.
 function ChosenSignal({
   judgment,
@@ -385,7 +136,7 @@ function ChosenSignal({
 
   return (
     <section
-      aria-label="The circled signal"
+      aria-label="The chosen signal"
       className="wrap grid gap-x-12 gap-y-6 pb-9 pt-6 md:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1.25fr)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-1 text-[0.9375rem]">
@@ -609,7 +360,7 @@ function OpenAssumption({
     <>
       {timeline && shown ? (
         <>
-          <Tally
+          <EvidenceTimeline
             marks={marks}
             timeline={timeline}
             latest={countLatest(assumption, timeline)}
@@ -656,7 +407,7 @@ function OpenAssumption({
         ) : null}
 
         <div className="border-t border-line pt-5 text-sm text-muted">
-          <p className="md:hidden">{KEY}</p>
+          <TimelineKey className="mb-2 flex md:hidden" />
           <p>
             A model placed these signals, so treat each one as a lead to check.
             {notDrawn
@@ -673,7 +424,7 @@ function OpenAssumption({
 }
 
 // A confirmed thesis: its assumptions side by side, and the open one drawn week
-// by week. The open assumption and the circled signal are kept in the address,
+// by week. The open assumption and the chosen signal are kept in the address,
 // so a link can point at them and the browser's Back button returns to them.
 export function ThesisBoard({
   assumptions,
@@ -688,6 +439,10 @@ export function ThesisBoard({
   const open =
     assumptions.find(({ id }) => id === wanted) ??
     firstToRead(assumptions, timeline);
+  const weeks = assumptions.map((assumption) =>
+    countByWeek(drawnMarks(assumption, timeline), timeline?.bins.length ?? 0),
+  );
+  const tallest = Math.max(1, ...weeks.flat().flatMap(Object.values<number>));
 
   return (
     <>
@@ -697,11 +452,12 @@ export function ThesisBoard({
           aria-label="What has to be true"
           className="grid gap-x-7 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]"
         >
-          {assumptions.map((assumption) => (
+          {assumptions.map((assumption, index) => (
             <AssumptionTab
               key={assumption.id}
               assumption={assumption}
-              timeline={timeline}
+              weeks={weeks[index]}
+              tallest={tallest}
               active={assumption === open}
               onOpen={() =>
                 window.history.replaceState(null, "", judgmentQuery(assumption.id))

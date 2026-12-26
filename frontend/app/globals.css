@@ -1,8 +1,7 @@
 @import "tailwindcss";
 
-/* The marked-up report: printed black on white, with blue pencil for what
-   supports a claim, red for what speaks against it, and yellow highlighter only
-   on the exact words of a source. */
+/* A printed report: black on white, blue for what supports a claim, red for
+   what speaks against it, and yellow only on the exact words of a source. */
 @theme inline {
   --color-ink: #17191c;
   --color-muted: #555b63;
@@ -47,26 +46,19 @@
     display: none;
   }
 
+  /* Only on the exact words of a source. */
   mark {
-    --marker: 255 221 64;
-    margin: 0 -0.22em;
-    border-radius: 0.7em 0.25em 0.8em 0.2em / 0.35em 0.8em 0.3em 0.7em;
-    padding: 0.1em 0.22em 0.14em;
-    background: linear-gradient(
-      176deg,
-      rgb(var(--marker) / 0) 6%,
-      rgb(var(--marker) / 0.95) 13%,
-      rgb(var(--marker) / 0.8) 55%,
-      rgb(var(--marker) / 0.95) 84%,
-      rgb(var(--marker) / 0) 93%
-    );
+    --marker: 255 229 110;
+    margin: 0 -0.14em;
+    padding: 0.08em 0.14em;
+    background: rgb(var(--marker));
     color: inherit;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
 
   ::selection {
-    background: rgb(255 221 64 / 0.6);
+    background: rgb(255 229 110 / 0.7);
   }
 }
 
@@ -102,13 +94,9 @@
     text-decoration-thickness: 3px;
   }
 
-  /* Graph paper, behind anything drawn in pencil. */
+  /* A tinted band that sets a figure or a form apart from the text. */
   .sheet {
-    background-color: var(--color-paper);
-    background-image:
-      linear-gradient(var(--color-grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background: var(--color-paper);
   }
 
   .btn {
@@ -173,5 +161,13 @@
   .notice-against {
     border-color: var(--color-against);
     color: var(--color-against);
+  }
+}
+
+/* The blocks of a timeline, week after week. */
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
   }
 }

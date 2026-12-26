@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { LastJudged } from "@/components/mapping-run-list";
-import { PencilBalance } from "@/components/pencil-canvas";
+import { SideHeads, SideTicks } from "@/components/signal-ticks";
 import { plural } from "@/components/workspace-ui";
 import { fetchThesis, fetchThesisRuns } from "@/lib/api/workspace";
 import type {
@@ -44,32 +44,35 @@ function Thesis({
         </Link>
       </h2>
       {judged ? (
-        <ul className="mt-4 border-b border-line">
-          {rows.map(({ id, text, count }) => (
-            <li key={id} className="border-t border-line">
-              <Link
-                href={`/theses/${thesis.id}${judgmentQuery(id)}`}
-                className="block py-3.5 hover:bg-paper"
-              >
-                <span className="flex flex-wrap items-baseline justify-between gap-x-6">
-                  <span className="text-[1.0625rem] font-semibold leading-snug">
-                    {text}
+        <>
+          <div className="mt-5">
+            <SideHeads most={most} />
+          </div>
+          <ul className="mt-1 border-b border-line">
+            {rows.map(({ id, text, count }) => (
+              <li key={id} className="border-t border-line">
+                <Link
+                  href={`/theses/${thesis.id}${judgmentQuery(id)}`}
+                  className="block space-y-3 pb-5 pt-3.5 hover:bg-paper"
+                >
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-6">
+                    <span className="text-[1.0625rem] font-semibold leading-snug">
+                      {text}
+                    </span>
+                    <span className="text-[0.9375rem] text-muted">
+                      {count.neither} neither
+                    </span>
                   </span>
-                  <span className="text-[0.9375rem] text-muted">
-                    <b className="text-against">{count.against} against</b>,{" "}
-                    <b className="text-for">{count.for} for</b>
-                  </span>
-                </span>
-                <PencilBalance
-                  supports={count.for}
-                  weakens={count.against}
-                  most={most}
-                  seed={id * 10}
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <SideTicks
+                    supports={count.for}
+                    weakens={count.against}
+                    most={most}
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
         <p className="mt-3 text-[1.0625rem]">
           {plural(rows.length, "assumption")}, none judged yet.
@@ -77,6 +80,7 @@ function Thesis({
       )}
       {judged ? (
         <div className="mt-3 text-[0.9375rem]">
+          <p className="text-muted">One mark is one signal.</p>
           <LastJudged runs={runs} />
         </div>
       ) : null}

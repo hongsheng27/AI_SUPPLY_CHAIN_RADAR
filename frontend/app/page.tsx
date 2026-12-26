@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import { AskForm } from "@/components/ask-form";
-import { PencilUnderline } from "@/components/pencil-canvas";
 import { ThesisOverview } from "@/components/thesis-overview";
 import { plural } from "@/components/workspace-ui";
 import { fetchSources } from "@/lib/api/sources";
@@ -26,11 +25,8 @@ export default async function Home() {
     <>
       <section className="sheet wrap flex flex-wrap items-end gap-x-16 gap-y-7 border-b border-ink pb-11 pt-10">
         <h1 className="flex-[1_1_22rem] max-w-[17ch] text-[clamp(2.1rem,4.4vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.025em]">
-          Which documents <mark>back the story</mark>, and{" "}
-          <span className="relative inline-block">
-            which don’t?
-            <PencilUnderline />
-          </span>
+          Which documents <span className="text-for">back the story</span>, and{" "}
+          <span className="text-against">which don’t</span>?
         </h1>
         <div className="flex-[1_1_24rem]">
           <AskForm

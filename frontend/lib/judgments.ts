@@ -9,7 +9,6 @@ import type {
   ThesisAssumption,
   ThesisImpact,
 } from "@/lib/api/workspace-contract";
-import type { TallyMark } from "@/lib/tally-figure";
 import type { Timeline } from "@/lib/timeline";
 import { findQuote, type QuoteContext } from "@/lib/quotes";
 
@@ -126,12 +125,28 @@ export function countSides(judgments: { side: Judgment["side"] }[]) {
   return count;
 }
 
-// The strokes of one assumption, oldest first: only signals that point one way
-// and come from a document with a date can stand on the line.
+// A judged signal in the week its document came out.
+export type DrawnMark = {
+  id: number;
+  bin: number;
+  side: "for" | "against";
+  weight: ImpactWeight;
+};
+
+export type WeekCount = Record<DrawnMark["side"], number>;
+
+export function countByWeek(marks: DrawnMark[], weeks: number) {
+  const counts = Array.from({ length: weeks }, () => ({ for: 0, against: 0 }));
+  for (const { bin, side } of marks) counts[bin][side] += 1;
+  return counts;
+}
+
+// The drawn signals of one assumption, oldest first: only those that point one
+// way and come from a document with a date have a place on the timeline.
 export function drawnMarks(
   { judgments }: JudgedAssumption,
   timeline: Timeline | null,
-): TallyMark[] {
+): DrawnMark[] {
   if (!timeline) return [];
 
   return judgments
