@@ -24,7 +24,7 @@ from backend.app.services.documents.source_document_service import (
 from backend.app.services.evaluation.evaluation_read_service import (
     list_evaluation_runs,
 )
-from backend.app.services.theses.thesis_service import (
+from backend.app.services.theses.evidence_state import (
     current_impacts_by_assumption,
     find_missing_assumptions,
 )

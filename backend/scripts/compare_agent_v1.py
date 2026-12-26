@@ -99,7 +99,8 @@ from backend.app.services.theses.evidence_mapping_service import (
     name_of,
     repo_path,
 )
-from backend.app.services.theses.thesis_service import derive_assumption_evidence_state
+from backend.app.services.theses.evidence_state import derive_assumption_evidence_state
+from backend.app.services.theses.run_ledger import StrategyPlan
 
 EVAL_DIR = ROOT_DIR / "outputs" / "eval"
 DEFAULT_ORACLE = EVAL_DIR / "oracle-2026-12-14.jsonl"
@@ -378,11 +379,15 @@ def build_agent_task(
     )
     diagnostics = first_round_diagnostics(
         {
-            RETRIEVAL_V1: {
-                "channel_counts": plan.channel_counts,
-                "candidate_ids": list(plan.candidate_ids),
-                "dropped": list(plan.dropped),
-            }
+            RETRIEVAL_V1: StrategyPlan(
+                channel_counts=plan.channel_counts,
+                candidate_ids=list(plan.candidate_ids),
+                dropped=list(plan.dropped),
+                # Counts a run keeps; the diagnostics do not read them.
+                judged=0,
+                skipped_existing=0,
+                failed=0,
+            )
         }
     )
     system, opening = render_agent_prompt(

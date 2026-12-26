@@ -49,7 +49,7 @@ from backend.app.services.graph.company_context import (
 from backend.app.services.graph.entity_resolution import CompanyResolver
 from backend.app.services.graph.graph_mapping import find_node_exact
 from backend.app.services.theses.agent_runtime import DEFAULT_BUDGET, SUBMIT_TOOL
-from backend.app.services.theses.thesis_service import existing_impact_ids
+from backend.app.services.theses.evidence_state import existing_impact_ids
 
 SEARCH_PASSAGES = "search_passages"
 FIND_SIGNALS = "find_signals"

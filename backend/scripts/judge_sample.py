@@ -47,7 +47,7 @@ from backend.app.core.database import SessionLocal
 from backend.app.models import ExtractedSignal, ThesisAssumption
 from backend.app.schemas.thesis import ThesisImpactType
 from backend.app.services.theses.evidence_mapping_service import repo_path
-from backend.app.services.theses.thesis_service import (
+from backend.app.services.theses.judge import (
     build_assumption_context,
     build_signal_context,
 )

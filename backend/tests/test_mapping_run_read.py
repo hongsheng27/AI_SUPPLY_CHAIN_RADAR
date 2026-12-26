@@ -29,6 +29,8 @@ from backend.app.main import app
 from backend.app.models import InvestmentThesis, PipelineRun
 from backend.app.services.theses import evidence_mapping_service
 from backend.app.services.theses.mapping_run_read_service import evidence_gaps
+from backend.app.services.theses.run_ledger import write_ledger
+from backend.tests.ledger_builders import make_ledger, make_plan
 from backend.tests.test_evidence_mapping_judging import (
     FailingJudge,
     map_evidence,
@@ -303,29 +305,26 @@ def test_the_gap_comes_from_the_latest_run_that_closed_as_a_success(
 
 def test_an_assumption_the_run_did_not_cover_has_no_gap(db: Session) -> None:
     seeded = seed(db)
-    db.add(
-        PipelineRun(
-            run_type="thesis_evidence_mapping",
-            status="success",
-            run_metadata={
-                "thesis_id": seeded.thesis_id,
-                "assumptions": {
-                    str(seeded.hbm_assumption): {
-                        "retrieval_v1": {
-                            # Two channels found the same signal; the cap
-                            # cut another.
-                            "channel_counts": {"node": 1, "semantic": 2},
-                            "candidate_ids": [1],
-                            "dropped": [2],
-                            "judged": 1,
-                            "skipped_existing": 0,
-                            "failed": 0,
-                        }
-                    }
-                },
+    run = PipelineRun(run_type="thesis_evidence_mapping", status="success")
+    write_ledger(
+        run,
+        make_ledger(
+            thesis_id=seeded.thesis_id,
+            assumptions={
+                seeded.hbm_assumption: {
+                    "retrieval_v1": make_plan(
+                        # Two channels found the same signal; the cap cut
+                        # another.
+                        channel_counts={"node": 1, "semantic": 2},
+                        candidate_ids=[1],
+                        dropped=[2],
+                        judged=1,
+                    )
+                }
             },
-        )
+        ),
     )
+    db.add(run)
     db.commit()
 
     gaps = evidence_gaps(

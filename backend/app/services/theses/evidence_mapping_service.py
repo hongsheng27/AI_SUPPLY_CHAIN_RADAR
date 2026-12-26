@@ -4,8 +4,8 @@ A thesis's first round is 80 to 320 judge calls of about four seconds each,
 more than one request can hold. So the work is split: the first request opens
 a run and plans it, later requests judge a few pairs each (10.14), and the
 last one closes the run (10.15). Everything a later step needs is kept in the
-run's ledger, PipelineRun.run_metadata, so a step can come from a page that
-was reloaded in between.
+run's ledger (run_ledger), so a step can come from a page that was reloaded in
+between.
 
 Opening calls no model: it reads the evidence states, plans the candidates
 and writes the plan down. A judging step sends several pairs to the judge at
@@ -13,7 +13,6 @@ once and commits each pair on its own as its answer comes back, so a step cut
 short keeps what it paid for.
 """
 
-import copy
 import threading
 import time
 from collections.abc import Callable
@@ -43,14 +42,26 @@ from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     load_signal_pool,
 )
-from backend.app.services.theses.thesis_service import (
-    JudgeRequest,
-    ask_judge,
+from backend.app.services.theses.evidence_state import (
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     existing_impact_ids,
+)
+from backend.app.services.theses.judge import (
+    JudgeRequest,
+    ask_judge,
     judge_request,
     store_thesis_impact,
+)
+from backend.app.services.theses.run_ledger import (
+    EmbeddingRecord,
+    LedgerTotals,
+    RunLedger,
+    SignalPoolRecord,
+    StrategyPlan,
+    is_for_thesis,
+    read_ledger,
+    write_ledger,
 )
 
 RUN_TYPE = "thesis_evidence_mapping"
@@ -73,7 +84,7 @@ def find_open_run(db: Session, thesis_id: int) -> PipelineRun | None:
         .where(
             PipelineRun.run_type == RUN_TYPE,
             PipelineRun.status == RunStatus.RUNNING,
-            PipelineRun.run_metadata["thesis_id"].as_integer() == thesis_id,
+            is_for_thesis(thesis_id),
         )
         .order_by(PipelineRun.id)
         .limit(1)
@@ -94,16 +105,13 @@ def evidence_states(
     db: Session,
     thesis_id: int,
     assumptions: list[ThesisAssumption],
-) -> dict[str, str]:
-    """Each assumption's state now, by the rule every page uses (§2.1).
-
-    Keyed by the id as a string, since the ledger is JSON and JSON keys are.
-    """
+) -> dict[int, str]:
+    """Each assumption's state now, by the rule every page uses (§2.1)."""
 
     impacts = current_impacts_by_assumption(db, thesis_id=thesis_id)
 
     return {
-        str(assumption.id): derive_assumption_evidence_state(
+        assumption.id: derive_assumption_evidence_state(
             impacts.get(assumption.id, ())
         ).value
         for assumption in assumptions
@@ -195,7 +203,7 @@ def open_mapping_run(
         for assumption in assumptions
     }
 
-    plans: dict[str, dict[str, object]] = {}
+    plans: dict[int, dict[str, StrategyPlan]] = {}
     total_pairs = 0
     skipped_existing = 0
 
@@ -207,16 +215,15 @@ def open_mapping_run(
         total_pairs += len(candidate_ids) - already_judged
         skipped_existing += already_judged
 
-        plans[str(assumption_id)] = {
-            strategy.name: {
-                "channel_counts": candidate_set.channel_counts,
-                # In rank order; the judging steps go through them in it.
-                "candidate_ids": candidate_ids,
-                "dropped": candidate_set.dropped,
-                "judged": 0,
-                "skipped_existing": already_judged,
-                "failed": 0,
-            }
+        plans[assumption_id] = {
+            strategy.name: StrategyPlan(
+                channel_counts=candidate_set.channel_counts,
+                candidate_ids=candidate_ids,
+                dropped=candidate_set.dropped,
+                judged=0,
+                skipped_existing=already_judged,
+                failed=0,
+            )
         }
 
     run = PipelineRun(
@@ -240,37 +247,37 @@ def open_mapping_run(
             dropped_count=len(candidate_set.dropped),
         )
 
-    run.run_metadata = {
-        "thesis_id": thesis.id,
-        "before_states": before_states,
+    ledger = RunLedger(
+        thesis_id=thesis.id,
+        before_states=before_states,
         # The same for every assumption; empty only if there were none.
-        "strategies": {
+        strategies={
             candidate_set.strategy: candidate_set.params
             for candidate_set in candidate_sets.values()
         },
-        "model": name_of(provider),
+        model=name_of(provider),
         # Reasoning changes how the judge decides, so a run keeps one setting
         # as it keeps one model. Extraction runs record it the same way.
-        "thinking_budget": getattr(provider, "thinking_budget", None),
-        "prompt_version_ids": {"thesis_impact": judge_prompt_version_id(db)},
-        "signal_pool": {
-            "count": len(pool.signals),
-            "fingerprint": list(pool.fingerprint),
-        },
-        "embeddings": {
-            "model": name_of(strategy.embeddings.provider),
-            # Summaries sent to the embedding service while planning.
-            "texts_embedded": strategy.embeddings.texts_embedded,
-        },
-        "assumptions": plans,
-        "totals": {
-            "planned": total_pairs,
-            "judged": 0,
-            "skipped_existing": skipped_existing,
-            "failed": 0,
-        },
-        "trace_file": repo_path(trace.path),
-    }
+        thinking_budget=getattr(provider, "thinking_budget", None),
+        prompt_version_ids={"thesis_impact": judge_prompt_version_id(db)},
+        signal_pool=SignalPoolRecord(
+            count=len(pool.signals),
+            fingerprint=list(pool.fingerprint),
+        ),
+        embeddings=EmbeddingRecord(
+            model=name_of(strategy.embeddings.provider),
+            texts_embedded=strategy.embeddings.texts_embedded,
+        ),
+        assumptions=plans,
+        totals=LedgerTotals(
+            planned=total_pairs,
+            judged=0,
+            skipped_existing=skipped_existing,
+            failed=0,
+        ),
+        trace_file=repo_path(trace.path),
+    )
+    write_ledger(run, ledger)
     db.flush()
 
     return OpenedRun(run=run, total_pairs=total_pairs)
@@ -318,7 +325,7 @@ def find_mapping_run(db: Session, thesis_id: int, run_id: int) -> PipelineRun:
     if (
         run is None
         or run.run_type != RUN_TYPE
-        or (run.run_metadata or {}).get("thesis_id") != thesis_id
+        or read_ledger(run).thesis_id != thesis_id
     ):
         raise RunNotFoundError(f"Run {run_id} is not a mapping run of this thesis.")
 
@@ -326,7 +333,7 @@ def find_mapping_run(db: Session, thesis_id: int, run_id: int) -> PipelineRun:
 
 
 def pending_pairs(
-    ledger: dict,
+    ledger: RunLedger,
     judged: dict[tuple[int, int], int],
 ) -> list[tuple[int, str, int]]:
     """(assumption id, strategy, signal id) for every pair the run still owes.
@@ -344,18 +351,14 @@ def pending_pairs(
     pairs: list[tuple[int, str, int]] = []
     seen: set[tuple[int, int]] = set()
 
-    for assumption_key in sorted(ledger["assumptions"], key=int):
-        assumption_id = int(assumption_key)
-        plans = ledger["assumptions"][assumption_key]
+    for assumption_id, plans in sorted(ledger.assumptions.items()):
         # Across strategies: a pair that failed under one is not tried under
         # another in the same run.
         failed_ids = {
-            signal_id
-            for plan in plans.values()
-            for signal_id in plan.get("failed_ids", [])
+            signal_id for plan in plans.values() for signal_id in plan.failed_ids
         }
         for strategy, plan in plans.items():
-            for signal_id in plan["candidate_ids"]:
+            for signal_id in plan.candidate_ids:
                 pair = (assumption_id, signal_id)
                 if pair in judged or pair in seen or signal_id in failed_ids:
                     continue
@@ -390,16 +393,16 @@ def check_run_can_continue(
     if run.status != RunStatus.RUNNING:
         raise StepRefusedError(f"Run {run.id} is {run.status}; open a new run.")
 
-    ledger = run.run_metadata or {}
-
     if thesis.status != ThesisStatus.CONFIRMED:
         message = f"The thesis is {thesis.status}, so run {run.id} cannot continue."
         close_run_as_failed(db, run, message)
         raise StepRefusedError(message)
 
-    if name_of(provider) != ledger["model"]:
+    ledger = read_ledger(run)
+
+    if name_of(provider) != ledger.model:
         message = (
-            f"Run {run.id} judges with {ledger['model']}, and this request's model "
+            f"Run {run.id} judges with {ledger.model}, and this request's model "
             f"is {name_of(provider)}; the run was closed. Open a new run."
         )
         close_run_as_failed(db, run, message)
@@ -407,11 +410,11 @@ def check_run_can_continue(
 
     budget = getattr(provider, "thinking_budget", None)
 
-    # .get: a run opened before the ledger recorded it reads as None.
-    if budget != ledger.get("thinking_budget"):
+    # A run opened before the ledger recorded it reads as None.
+    if budget != ledger.thinking_budget:
         message = (
             f"Run {run.id} judges with a thinking budget of "
-            f"{ledger.get('thinking_budget')}, and this request's is {budget}; "
+            f"{ledger.thinking_budget}, and this request's is {budget}; "
             "the run was closed. Open a new run."
         )
         close_run_as_failed(db, run, message)
@@ -427,15 +430,14 @@ def check_run_can_continue(
             "python -m backend.scripts.register_prompt_version --all"
         )
 
-    recorded = ledger["prompt_version_ids"]["thesis_impact"]
+    recorded = ledger.prompt_version_ids["thesis_impact"]
 
     if recorded is None:
         # Unrecorded when the run opened. No pair can have been judged since,
         # as a step refuses until it is, so every judgment the run makes comes
         # from this version.
-        updated = copy.deepcopy(ledger)
-        updated["prompt_version_ids"]["thesis_impact"] = current
-        run.run_metadata = updated
+        ledger.prompt_version_ids["thesis_impact"] = current
+        write_ledger(run, ledger)
         db.commit()
     elif recorded != current:
         message = (
@@ -462,30 +464,6 @@ def pair_rows(
         )
 
     return assumption, signal
-
-
-def record_outcome(
-    run: PipelineRun,
-    *,
-    assumption_id: int,
-    strategy: str,
-    signal_id: int,
-    outcome: str,
-) -> None:
-    """Count one pair in the ledger, in its plan and in the totals.
-
-    A new dict is assigned, since a change made inside the JSON is not saved.
-    """
-
-    ledger = copy.deepcopy(run.run_metadata)
-    plan = ledger["assumptions"][str(assumption_id)][strategy]
-
-    plan[outcome] += 1
-    ledger["totals"][outcome] += 1
-    if outcome == "failed":
-        plan.setdefault("failed_ids", []).append(signal_id)
-
-    run.run_metadata = ledger
 
 
 @dataclass
@@ -542,10 +520,10 @@ def judge_next_pairs(
 
     prompt_version_id = check_run_can_continue(db, run, thesis, provider)
 
-    pending = pending_pairs(run.run_metadata, existing_impact_ids(db, thesis.id))
+    pending = pending_pairs(read_ledger(run), existing_impact_ids(db, thesis.id))
     batch = pending[:max_pairs]
     # The file the run opened with, so every step's lines land in one place.
-    trace = RunTrace(stored_path(run.run_metadata["trace_file"]), trace_id=run.id)
+    trace = RunTrace(stored_path(read_ledger(run).trace_file), trace_id=run.id)
     tally = StepTally()
     thread_providers = threading.local()
     started = clock()
@@ -567,13 +545,14 @@ def judge_next_pairs(
         assumption_id, strategy, signal_id = pair
         outcome = "failed" if impact is None else "judged"
 
-        record_outcome(
-            run,
+        ledger = read_ledger(run)
+        ledger.record_outcome(
             assumption_id=assumption_id,
             strategy=strategy,
             signal_id=signal_id,
             outcome=outcome,
         )
+        write_ledger(run, ledger)
         trace.pair(
             assumption_id=assumption_id,
             signal_id=signal_id,
@@ -671,7 +650,7 @@ def judge_next_pairs(
 
     judged, failed = tally.judged, tally.failed
     remaining = len(pending) - judged - failed
-    if remaining == 0 and not agent_phase_ahead(run.run_metadata):
+    if remaining == 0 and not agent_phase_ahead(read_ledger(run)):
         close_run(db, run, thesis)
 
     return JudgingStep(run=run, judged=judged, failed=failed, remaining=remaining)
@@ -680,12 +659,12 @@ def judge_next_pairs(
 # --- closing ----------------------------------------------------------------------
 
 
-def agent_phase_ahead(ledger: dict) -> bool:
+def agent_phase_ahead(ledger: RunLedger) -> bool:
     """Whether the run still has agents to plan or to run (10.29). A run opened
     without an agent phase has no "agent" entry and closes as it always did."""
 
-    agent = ledger.get("agent")
-    return agent is not None and (agent["queue"] is None or bool(agent["queue"]))
+    agent = ledger.agent
+    return agent is not None and (agent.queue is None or bool(agent.queue))
 
 
 def close_run(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None:
@@ -698,11 +677,11 @@ def close_run(db: Session, run: PipelineRun, thesis: InvestmentThesis) -> None:
     them again.
     """
 
-    ledger = copy.deepcopy(run.run_metadata)
-    ledger["after_states"] = evidence_states(
+    ledger = read_ledger(run)
+    ledger.after_states = evidence_states(
         db, thesis.id, thesis_assumptions(db, thesis.id)
     )
-    run.run_metadata = ledger
+    write_ledger(run, ledger)
     run.status = RunStatus.SUCCESS
     run.ended_at = func.now()
     db.commit()
@@ -716,10 +695,12 @@ def changed_assumptions(db: Session, run: PipelineRun) -> list[ChangedAssumption
     assumptions table.
     """
 
-    ledger = run.run_metadata
-    before, after = ledger["before_states"], ledger["after_states"]
+    ledger = read_ledger(run)
+    before, after = ledger.before_states, ledger.after_states
     changed_ids = [
-        int(key) for key in before if key in after and before[key] != after[key]
+        assumption_id
+        for assumption_id, state in before.items()
+        if assumption_id in after and after[assumption_id] != state
     ]
 
     assumptions = db.scalars(
@@ -732,8 +713,8 @@ def changed_assumptions(db: Session, run: PipelineRun) -> list[ChangedAssumption
         ChangedAssumption(
             assumption_id=assumption.id,
             description=assumption.description,
-            before=before[str(assumption.id)],
-            after=after[str(assumption.id)],
+            before=before[assumption.id],
+            after=after[assumption.id],
         )
         for assumption in assumptions
     ]

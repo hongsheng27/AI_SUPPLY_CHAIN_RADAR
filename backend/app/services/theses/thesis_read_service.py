@@ -20,16 +20,16 @@ from backend.app.schemas.workspace import (
     ThesisListResponse,
     TraceableSignalRead,
 )
-from backend.app.services.theses.mapping_run_read_service import (
-    GAP_STATES,
-    evidence_gaps,
-    pair_channels,
-)
-from backend.app.services.theses.thesis_service import (
+from backend.app.services.theses.evidence_state import (
     counts_toward_evidence_state,
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
     find_missing_assumptions,
+)
+from backend.app.services.theses.mapping_run_read_service import (
+    GAP_STATES,
+    evidence_gaps,
+    pair_channels,
 )
 
 BOUNDARY_NOTE = (

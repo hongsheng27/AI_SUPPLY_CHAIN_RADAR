@@ -69,7 +69,7 @@ from backend.app.services.common.run_trace import (
     trace_folder,
 )
 from backend.app.services.theses.evidence_mapping_service import repo_path
-from backend.app.services.theses.thesis_service import build_assumption_context
+from backend.app.services.theses.judge import build_assumption_context
 from backend.scripts.build_oracle import (
     EVAL_DIR,
     REGISTRATION,
