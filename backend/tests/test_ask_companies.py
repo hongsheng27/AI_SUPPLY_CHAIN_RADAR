@@ -41,9 +41,15 @@ HBM = "HBM"
 ABF = "ABF Substrate"
 COWOS = "CoWoS / Advanced Packaging"
 AI_CHIPS = "AI Chip Demand"
+EQUIPMENT = "Semiconductor & Advanced Packaging Equipment"
 
-# Supplier first, then customer.
-LINKS = ((ABF, COWOS), (COWOS, AI_CHIPS), (HBM, AI_CHIPS))
+# Rows of the real graph: one starts at the customer, one says nothing about who
+# supplies whom, and one starts at the supplier.
+LINKS = (
+    (COWOS, "depends_on", ABF),
+    (AI_CHIPS, "related_to", HBM),
+    (EQUIPMENT, "supplier_to", COWOS),
+)
 
 # Stored name, English name, ticker, alias, nodes.
 COMPANIES = (
@@ -90,17 +96,18 @@ def db(monkeypatch: pytest.MonkeyPatch) -> Generator[Session, None, None]:
 
     with Session(engine) as session:
         nodes = {
-            name: SupplyChainNode(name=name) for name in (HBM, ABF, COWOS, AI_CHIPS)
+            name: SupplyChainNode(name=name)
+            for name in (HBM, ABF, COWOS, AI_CHIPS, EQUIPMENT)
         }
         session.add_all(nodes.values())
         session.flush()
 
-        for supplier, customer in LINKS:
+        for from_node, relation_type, to_node in LINKS:
             session.add(
                 SupplyChainNodeRelation(
-                    from_node_id=nodes[supplier].id,
-                    to_node_id=nodes[customer].id,
-                    relation_type="supplier_to",
+                    from_node_id=nodes[from_node].id,
+                    to_node_id=nodes[to_node].id,
+                    relation_type=relation_type,
                 )
             )
 
@@ -124,7 +131,7 @@ def db(monkeypatch: pytest.MonkeyPatch) -> Generator[Session, None, None]:
                     CompanyNodeExposure(
                         company_id=company.id,
                         node_id=nodes[node].id,
-                        exposure_type="makes",
+                        exposure_type="exposed_to",
                     )
                 )
 
@@ -254,11 +261,11 @@ def test_every_company_is_found_once_in_order_of_mention(db: Session) -> None:
 def test_each_company_adds_a_search_for_its_nodes_and_their_neighbours(
     db: Session,
 ) -> None:
-    # ASE's node has a neighbour on each side: its supplier, then its customer.
+    # A node that is only related counts as a neighbour too, as for Micron here.
     assert plan_search(db, TWO_ON_TWO_NODES).queries == [
         TWO_ON_TWO_NODES,
         with_nodes(TWO_ON_TWO_NODES, HBM, AI_CHIPS),
-        with_nodes(TWO_ON_TWO_NODES, COWOS, ABF, AI_CHIPS),
+        with_nodes(TWO_ON_TWO_NODES, COWOS, EQUIPMENT, ABF),
     ]
 
 
@@ -357,7 +364,7 @@ def test_the_context_covers_every_company_and_repeats_nothing(
     # Peers are not searched for, but they are still shown.
     assert (
         "AT&S Austria Technologie & Systemtechnik AG shares ABF Substrate "
-        "with Unimicron Technology [makes]"
+        "with Unimicron Technology [exposed_to]"
     ) in trace.graph_context_used
 
     for lines in (
@@ -367,18 +374,31 @@ def test_the_context_covers_every_company_and_repeats_nothing(
     ):
         assert lines and len(lines) == len(set(lines))
 
-    assert "Nan Ya PCB -> ABF Substrate [makes]" in model.prompt
+    assert "Nan Ya PCB -> ABF Substrate [exposed_to]" in model.prompt
     assert "欣興" not in model.prompt and "南電" not in model.prompt
+
+
+def test_the_type_of_a_link_decides_which_side_a_neighbour_is_on(db: Session) -> None:
+    def kinds(question: str) -> dict[str, str]:
+        context = plan_search(db, question).graph_context
+        return {item.name: item.kind for item in context}
+
+    # CoWoS depends_on ABF Substrate. ASE works in CoWoS, so ABF Substrate supplies
+    # it. Unimicron works in ABF Substrate, so CoWoS is its customer.
+    assert kinds("Is ASE busy?")[ABF] == "upstream_node"
+    assert kinds("Is Unimicron busy?")[COWOS] == "downstream_node"
+    # AI Chip Demand related_to HBM, where Micron works.
+    assert kinds("Is Micron busy?")[AI_CHIPS] == "related_node"
 
 
 def test_names_are_english_for_ask_and_as_stored_for_the_agent(db: Session) -> None:
     unimicron = resolve_company(db, "Unimicron")
 
     assert expand_graph_context(db, unimicron, english_names=True)[1].relationship == (
-        "Unimicron Technology -> ABF Substrate [makes]"
+        "Unimicron Technology -> ABF Substrate [exposed_to]"
     )
     assert expand_graph_context(db, unimicron)[1].relationship == (
-        "欣興 -> ABF Substrate [makes]"
+        "欣興 -> ABF Substrate [exposed_to]"
     )
 
 

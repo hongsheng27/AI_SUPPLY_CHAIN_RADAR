@@ -190,6 +190,7 @@ export type GraphContextItem = {
     | "exposed_node"
     | "upstream_node"
     | "downstream_node"
+    | "related_node"
     | "peer_company";
   name: string;
   relationship: string;

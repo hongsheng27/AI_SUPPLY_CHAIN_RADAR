@@ -47,6 +47,7 @@ SEARCHED_KINDS = (
     GraphContextKind.EXPOSED_NODE,
     GraphContextKind.UPSTREAM_NODE,
     GraphContextKind.DOWNSTREAM_NODE,
+    GraphContextKind.RELATED_NODE,
 )
 
 
@@ -220,8 +221,8 @@ def build_ask_response(
 
     trace = WhyThisAnswerTrace(
         detected_companies=companies,
-        # Items can share a line: every company is a "question subject", and a
-        # link between two nodes is upstream of one and downstream of the other.
+        # Items can share a line: every company is a "question subject", and two
+        # companies at the two ends of one link both list it.
         graph_context_used=list(
             dict.fromkeys(item.relationship for item in graph_context)
         ),

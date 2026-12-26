@@ -23,6 +23,8 @@ class GraphContextKind(StrEnum):
     EXPOSED_NODE = "exposed_node"
     UPSTREAM_NODE = "upstream_node"
     DOWNSTREAM_NODE = "downstream_node"
+    # Linked, by a link that does not say who supplies whom.
+    RELATED_NODE = "related_node"
     PEER_COMPANY = "peer_company"
 
 

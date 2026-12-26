@@ -1,8 +1,11 @@
-"""A company's neighbours in the graph: its nodes, what feeds them, and its peers.
+"""A company's neighbours in the graph: its nodes, the nodes linked to those, and
+its peers.
 
 Read by Ask, which searches with the node names and shows all of it to the model
 and on the page, and by the thesis agent's graph_neighbors tool.
 """
+
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +15,36 @@ from backend.app.models.company_node_exposure import CompanyNodeExposure
 from backend.app.models.supply_chain_node import SupplyChainNode
 from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelation
 from backend.app.schemas.ask import GraphContextItem, GraphContextKind
+from backend.app.schemas.workspace import RelationType
+
+# A link's arrow does not say who supplies whom, its type does. "Equipment
+# supplier_to CoWoS" starts at the supplier, but "CoWoS depends_on ABF Substrate"
+# starts at the customer. Every other type, such as related_to, says neither.
+FROM_SUPPLIES_TO = {RelationType.SUPPLIER_TO, RelationType.UPSTREAM_OF}
+TO_SUPPLIES_FROM = {
+    RelationType.CUSTOMER_OF,
+    RelationType.DOWNSTREAM_OF,
+    RelationType.DEPENDS_ON,
+}
+
+
+def neighbour_kind(
+    relation_type: str,
+    neighbour_end: Literal["from", "to"],
+) -> GraphContextKind:
+    """What the node at one end of a link is to the node at the other end."""
+
+    if relation_type in FROM_SUPPLIES_TO:
+        supplier_end = "from"
+    elif relation_type in TO_SUPPLIES_FROM:
+        supplier_end = "to"
+    else:
+        return GraphContextKind.RELATED_NODE
+
+    if neighbour_end == supplier_end:
+        return GraphContextKind.UPSTREAM_NODE
+
+    return GraphContextKind.DOWNSTREAM_NODE
 
 
 def english_name(company: Company) -> str:
@@ -70,7 +103,8 @@ def expand_graph_context(
     if not exposed_node_ids:
         return graph_context
 
-    upstream_rows = db.execute(
+    # Links that arrive at the company's nodes, then links that leave them.
+    arriving_rows = db.execute(
         select(
             SupplyChainNode,
             SupplyChainNodeRelation.to_node_id,
@@ -86,19 +120,19 @@ def expand_graph_context(
 
     exposed_node_by_id = {node.id: node for node, _ in exposed_rows}
 
-    for upstream_node, to_node_id, relation_type in upstream_rows:
+    for neighbour, to_node_id, relation_type in arriving_rows:
         exposed_node = exposed_node_by_id[to_node_id]
         graph_context.append(
             GraphContextItem(
-                kind=GraphContextKind.UPSTREAM_NODE,
-                name=upstream_node.name,
+                kind=neighbour_kind(relation_type, "from"),
+                name=neighbour.name,
                 relationship=(
-                    f"{upstream_node.name} -> {exposed_node.name} [{relation_type}]"
+                    f"{neighbour.name} -> {exposed_node.name} [{relation_type}]"
                 ),
             )
         )
 
-    downstream_rows = db.execute(
+    leaving_rows = db.execute(
         select(
             SupplyChainNodeRelation.from_node_id,
             SupplyChainNode,
@@ -112,14 +146,14 @@ def expand_graph_context(
         .order_by(SupplyChainNode.name)
     ).all()
 
-    for from_node_id, downstream_node, relation_type in downstream_rows:
+    for from_node_id, neighbour, relation_type in leaving_rows:
         exposed_node = exposed_node_by_id[from_node_id]
         graph_context.append(
             GraphContextItem(
-                kind=GraphContextKind.DOWNSTREAM_NODE,
-                name=downstream_node.name,
+                kind=neighbour_kind(relation_type, "to"),
+                name=neighbour.name,
                 relationship=(
-                    f"{exposed_node.name} -> {downstream_node.name} [{relation_type}]"
+                    f"{exposed_node.name} -> {neighbour.name} [{relation_type}]"
                 ),
             )
         )
