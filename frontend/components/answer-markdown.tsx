@@ -1,11 +1,29 @@
 import { createContext, use } from "react";
 import Markdown, { type Components } from "react-markdown";
 
-// The citation that is ringed in pencil, and how to move the ring.
+// The citation whose source is open, and how to open another.
 export const CitationContext = createContext<{
   chosen: number | null;
   onChoose: (number: number, mark: number) => void;
 }>({ chosen: null, onChoose: () => {} });
+
+export function SourceNumber({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[3px] px-1 font-sans text-[0.8125rem] font-bold leading-none ${
+        active ? "bg-ink text-white" : "bg-[#dfe7ef] group-hover:bg-[#c5d2df]"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
 
 function Citation({ number, mark }: { number: number; mark: number }) {
   const { chosen, onChoose } = use(CitationContext);
@@ -18,11 +36,9 @@ function Citation({ number, mark }: { number: number; mark: number }) {
       aria-label={`Show source ${number}`}
       aria-pressed={active}
       onClick={() => onChoose(number, mark)}
-      className={`-mx-0.5 inline-flex h-[26px] min-w-[26px] items-center justify-center align-[1px] text-[0.9375rem] font-extrabold leading-none underline-offset-3 ${
-        active ? "" : "underline"
-      }`}
+      className="group -mr-0.5 inline-flex h-[26px] min-w-[26px] items-center justify-center align-[1px] leading-none"
     >
-      {number}
+      <SourceNumber active={active}>{number}</SourceNumber>
     </button>
   );
 }

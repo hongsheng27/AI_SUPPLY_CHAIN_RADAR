@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { BatchSourceOperations } from "@/components/batch-source-operations";
-import { PencilTally } from "@/components/pencil-canvas";
 import { EmptyState, plural, sentenceCase } from "@/components/workspace-ui";
 import type { SourceListItem } from "@/lib/api/source-contract";
 import type { ProviderCapabilities } from "@/lib/api/workspace-contract";
@@ -117,12 +116,12 @@ export function SourceCorpusWorkspace({
                       {source.signal_count}
                       <span className="sr-only"> signals</span>
                     </span>
-                    <PencilTally
-                      count={source.signal_count}
-                      most={most}
-                      seed={source.id * 7}
-                      className="h-7 w-full"
-                    />
+                    <span aria-hidden className="grow">
+                      <span
+                        className="block h-3 bg-ink"
+                        style={{ width: `${(source.signal_count / most) * 100}%` }}
+                      />
+                    </span>
                   </>
                 ) : (
                   <span className="text-[0.9375rem] text-muted">
@@ -134,7 +133,7 @@ export function SourceCorpusWorkspace({
           ))}
         </ul>
         <p className="mt-4 text-sm text-muted">
-          One stroke is one signal. {plural(sources.length, "document")} in all.
+          {plural(sources.length, "document")} in all.
         </p>
       </div>
     </>

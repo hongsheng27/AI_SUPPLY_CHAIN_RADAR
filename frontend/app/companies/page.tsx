@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { PencilTally } from "@/components/pencil-canvas";
+import { Ticks } from "@/components/signal-ticks";
 import { EmptyState, PageHead } from "@/components/workspace-ui";
 import { fetchCompanies } from "@/lib/api/workspace";
 import { companyLabel } from "@/lib/supply-chain";
@@ -19,7 +19,7 @@ export default async function CompaniesPage() {
     <>
       <PageHead title="Companies">
         <p className="text-lg text-muted">
-          Those the documents say most about come first. One stroke is one
+          Those the documents say most about come first. One mark is one
           signal.
         </p>
       </PageHead>
@@ -48,12 +48,7 @@ export default async function CompaniesPage() {
                     <span className="sr-only"> signals</span>
                   </span>
                   {company.signal_count ? (
-                    <PencilTally
-                      count={company.signal_count}
-                      most={most}
-                      seed={company.id * 7}
-                      className="h-8 w-full"
-                    />
+                    <Ticks count={company.signal_count} most={most} />
                   ) : null}
                 </span>
               </Link>

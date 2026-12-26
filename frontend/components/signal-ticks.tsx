@@ -17,6 +17,24 @@ function ticks(count: number, at: (place: number) => number) {
   ).join("");
 }
 
+// The signals of one row. `most` is the largest count in the list, so that its
+// rows share a scale.
+export function Ticks({ count, most }: { count: number; most: number }) {
+  const total = lengthOf(most);
+
+  return (
+    <svg
+      aria-hidden
+      viewBox={`0 0 ${total} 1`}
+      preserveAspectRatio="none"
+      className="block h-5 w-full"
+      style={{ maxWidth: total * PIXELS }}
+    >
+      <path d={ticks(count, (place) => place)} className="fill-ink" />
+    </svg>
+  );
+}
+
 export type MostSignals = { supports: number; weakens: number };
 
 // The line between the two sides stands at the same place in every row of a

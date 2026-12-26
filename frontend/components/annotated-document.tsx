@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
 
-import { PencilLink } from "@/components/pencil-link";
+import { SourceNumber } from "@/components/answer-markdown";
+import { LinkLine } from "@/components/link-line";
 import type { Paragraph } from "@/lib/quotes";
 
 export type DocumentNote = {
@@ -37,12 +38,9 @@ function Note({
       id={`signal-${note.id}`}
       className="grid scroll-mt-40 grid-cols-[2rem_minmax(0,1fr)] gap-x-2"
     >
-      <b
-        data-note={note.id}
-        className="h-fit w-6 pt-px text-center text-[0.9375rem] font-extrabold"
-      >
-        {note.number}
-      </b>
+      <div data-note={note.id} className="flex h-fit w-fit">
+        <SourceNumber active={active}>{note.number}</SourceNumber>
+      </div>
       <div>
         <p className="text-sm text-muted">
           {note.type}
@@ -192,13 +190,12 @@ export function AnnotatedDocument({
             </div>
           ))}
           {noteOf.has(chosen) ? (
-            <PencilLink
+            <LinkLine
               areaRef={areaRef}
               from={`[data-quote~="${chosen}"]`}
               to={`[data-note="${chosen}"]`}
               rail="[data-rail]"
-              seed={chosen}
-              ringed={false}
+              past={28}
             />
           ) : null}
         </div>

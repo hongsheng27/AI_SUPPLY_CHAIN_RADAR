@@ -35,7 +35,7 @@ export type StepLink = {
   documentId: number | null;
 };
 
-type StepPlace = { column: number; row: number };
+export type StepPlace = { column: number; row: number };
 
 // Puts linked steps on a sheet that reads from suppliers on the left to
 // customers on the right. Steps that hang together share a block of rows, the

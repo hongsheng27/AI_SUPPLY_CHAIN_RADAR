@@ -11,10 +11,13 @@ import {
 } from "react";
 
 import { askAction, type AskFormState } from "@/app/ask/actions";
-import { AnswerMarkdown, CitationContext } from "@/components/answer-markdown";
+import {
+  AnswerMarkdown,
+  CitationContext,
+  SourceNumber,
+} from "@/components/answer-markdown";
 import { AskForm, takeQuestionToAsk } from "@/components/ask-form";
-import { PencilArrow } from "@/components/pencil-canvas";
-import { PencilLink } from "@/components/pencil-link";
+import { LinkLine } from "@/components/link-line";
 import { PageHead, plural, providerName } from "@/components/workspace-ui";
 import type { ProviderCapabilities } from "@/lib/api/workspace-contract";
 import type {
@@ -40,22 +43,31 @@ function Place({ place }: { place: ChainPlace }) {
   );
 }
 
+function Arrow() {
+  return (
+    <svg aria-hidden viewBox="0 0 34 10" className="h-2.5 w-[34px] shrink-0">
+      <path d="M0 5H26" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M25 0L34 5L25 10Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 function Chain({ rows }: { rows: ChainRow[] }) {
   return (
     <ul className="space-y-1.5 text-[1.0625rem]">
-      {rows.map(({ company, step, supplies }, index) => (
+      {rows.map(({ company, step, supplies }) => (
         <li
           key={`${company.name} ${step.name}`}
           className="flex flex-wrap items-center gap-x-3 gap-y-1"
         >
           <Place place={company} />
           <span className="text-muted">works in</span>
-          <PencilArrow seed={index * 2 + 1} />
+          <Arrow />
           <Place place={step} />
           {supplies ? (
             <>
               <span className="text-muted">which supplies</span>
-              <PencilArrow seed={index * 2 + 2} />
+              <Arrow />
               <Place place={supplies} />
             </>
           ) : null}
@@ -80,14 +92,11 @@ function SourceItem({
         type="button"
         aria-expanded={open}
         onClick={onOpen}
-        className="flex min-h-11 w-full items-center gap-4 text-left"
+        className="group flex min-h-11 w-full items-center gap-3 text-left"
       >
-        <b
-          data-source={source.number}
-          className="w-4 shrink-0 text-center font-extrabold"
-        >
-          {source.number}
-        </b>
+        <span data-source={source.number} className="flex shrink-0">
+          <SourceNumber active={open}>{source.number}</SourceNumber>
+        </span>
         <span
           className={`flex-1 leading-snug ${open ? "font-extrabold" : "font-medium"}`}
         >
@@ -258,12 +267,12 @@ function Answer({
         </aside>
 
         {chosen && chosen.mark !== null ? (
-          <PencilLink
+          <LinkLine
             areaRef={areaRef}
             from={`[data-mark="${chosen.mark}"]`}
             to={`[data-source="${chosen.number}"]`}
             rail="[data-answer]"
-            seed={chosen.mark}
+            past={-30}
           />
         ) : null}
       </div>
