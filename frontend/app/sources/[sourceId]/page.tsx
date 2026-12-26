@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import {
-  AnnotatedDocument,
-  type DocumentNote,
-} from "@/components/annotated-document";
+import type { DocumentNote } from "@/components/annotated-document";
+import { DocumentViews } from "@/components/document-views";
 import { ExtractionButton } from "@/components/extraction-button";
 import { IndexingButton } from "@/components/indexing-button";
 import {
@@ -21,6 +19,7 @@ import type {
 } from "@/lib/api/source-contract";
 import { fetchSource } from "@/lib/api/sources";
 import {
+  fetchCompanies,
   fetchProviderCapabilities,
   fetchTheses,
   fetchThesis,
@@ -28,6 +27,7 @@ import {
 import { judgmentQuery, sideOf, withoutPeriod } from "@/lib/judgments";
 import { markDocument } from "@/lib/quotes";
 import { formatStoredLocal } from "@/lib/stored-time";
+import { companyLabel } from "@/lib/supply-chain";
 import { formatDate } from "@/lib/timeline";
 
 // The page and its title both need it; one request serves the two.
@@ -74,38 +74,35 @@ async function readUses() {
   return uses;
 }
 
-function describeRating(signal: SourceSignalRead) {
-  const parts = [
-    signal.confidence_level ? `${signal.confidence_level} confidence` : null,
-    `${signal.evidence_level} evidence`,
-    signal.evidence_directness,
-    `${signal.salience} salience`,
-    `${signal.sentiment} tone`,
-    signal.time_horizon,
-  ].filter((part) => part !== null && !part.startsWith("unknown"));
-  return `${sentenceCase(parts.join(", "))}.`;
-}
-
 function toNote(
   signal: SourceSignalRead,
   number: number,
+  found: boolean,
   uses: Map<number, DocumentNote["uses"]>,
+  companyNames: Map<number, string>,
 ): DocumentNote {
+  const company =
+    companyNames.get(signal.company_id ?? 0) ??
+    signal.company_name ??
+    signal.extracted_company;
+  const step = signal.node_name ?? signal.extracted_node;
   return {
     id: signal.id,
     number,
     type: sentenceCase(signal.signal_type),
-    step:
-      signal.node_id !== null && signal.node_name !== null
-        ? { id: signal.node_id, name: signal.node_name }
-        : null,
-    company:
-      signal.company_id !== null && signal.company_name !== null
-        ? { id: signal.company_id, name: signal.company_name }
-        : null,
+    step: step ? { id: signal.node_id, name: step } : null,
+    company: company ? { id: signal.company_id, name: company } : null,
     summary: signal.summary,
     quote: signal.evidence_text,
-    rating: describeRating(signal),
+    found,
+    tags: {
+      sentiment: signal.sentiment,
+      confidence_level: signal.confidence_level,
+      salience: signal.salience,
+      evidence_level: signal.evidence_level,
+      evidence_directness: signal.evidence_directness,
+      time_horizon: signal.time_horizon,
+    },
     uses: uses.get(signal.id) ?? [],
   };
 }
@@ -199,10 +196,11 @@ export default async function SourceDetailPage(
   props: PageProps<"/sources/[sourceId]">,
 ) {
   const { sourceId } = await props.params;
-  const [source, capabilities, uses] = await Promise.all([
+  const [source, capabilities, uses, companies] = await Promise.all([
     readSource(sourceId),
     fetchProviderCapabilities(),
     readUses(),
+    fetchCompanies(),
   ]);
   const { signals, search_index: index } = source;
   const wasRead = source.extraction_runs.some(({ status }) => status === "success");
@@ -213,12 +211,20 @@ export default async function SourceDetailPage(
   );
   // Numbered in the order the text has them, then those it does not have.
   const inOrder = [...paragraphs.flatMap(({ starts }) => starts), ...missing];
+  const notFoundIds = new Set(missing);
+  const companyNames = new Map(
+    companies.items.map(({ id, name, name_en }) => [
+      id,
+      companyLabel(name, name_en),
+    ]),
+  );
   const signalById = new Map(signals.map((signal) => [signal.id, signal]));
   const notes = inOrder.flatMap((id, position) => {
     const signal = signalById.get(id);
-    return signal ? [toNote(signal, position + 1, uses)] : [];
+    return signal
+      ? [toNote(signal, position + 1, !notFoundIds.has(id), uses, companyNames)]
+      : [];
   });
-  const notFoundIds = new Set(missing);
 
   const extraction = (
     <ExtractionButton
@@ -264,17 +270,15 @@ export default async function SourceDetailPage(
         ) : null}
       </PageHead>
 
-      {source.raw_text ? (
-        <AnnotatedDocument
-          paragraphs={paragraphs}
-          notes={notes.filter(({ id }) => !notFoundIds.has(id))}
-          missing={notes.filter(({ id }) => notFoundIds.has(id))}
-        />
-      ) : (
-        <div className="wrap pb-10">
+      {source.raw_text ? null : (
+        <div className="wrap pb-7">
           <p className="notice">The text of this document was not stored.</p>
         </div>
       )}
+      <DocumentViews
+        paragraphs={source.raw_text ? paragraphs : []}
+        notes={notes}
+      />
 
       <Facts source={source}>
         {wasRead ? <div className="mt-6">{extraction}</div> : null}

@@ -6,23 +6,43 @@ import { useRef } from "react";
 
 import { SourceNumber } from "@/components/answer-markdown";
 import { LinkLine } from "@/components/link-line";
+import { Ratings, type SignalTags, ToneTag } from "@/components/signal-tags";
 import type { Paragraph } from "@/lib/quotes";
+
+// Without an id, the model named it but the graph does not have it.
+export type Named = { id: number | null; name: string };
 
 export type DocumentNote = {
   id: number;
   number: number;
   // "Capacity expansion"
   type: string;
-  step: { id: number; name: string } | null;
-  company: { id: number; name: string } | null;
+  step: Named | null;
+  company: Named | null;
   summary: string;
-  // Only for a signal whose quote is not in the text.
   quote: string | null;
-  // How the model rated it, in words.
-  rating: string;
+  // Whether the text has the quote word for word.
+  found: boolean;
+  tags: SignalTags;
   // Where a thesis uses it.
   uses: { side: "for" | "against"; href: string; text: string }[];
 };
+
+function About({ path, named }: { path: string; named: Named | null }) {
+  if (!named) return null;
+  return (
+    <>
+      ,{" "}
+      {named.id === null ? (
+        named.name
+      ) : (
+        <Link href={`${path}/${named.id}`} className="link">
+          {named.name}
+        </Link>
+      )}
+    </>
+  );
+}
 
 function Note({
   note,
@@ -43,23 +63,9 @@ function Note({
       </div>
       <div>
         <p className="text-sm text-muted">
-          {note.type}
-          {note.step ? (
-            <>
-              ,{" "}
-              <Link href={`/nodes/${note.step.id}`} className="link">
-                {note.step.name}
-              </Link>
-            </>
-          ) : null}
-          {note.company ? (
-            <>
-              ,{" "}
-              <Link href={`/companies/${note.company.id}`} className="link">
-                {note.company.name}
-              </Link>
-            </>
-          ) : null}
+          <ToneTag tone={note.tags.sentiment} /> {note.type}
+          <About path="/nodes" named={note.step} />
+          <About path="/companies" named={note.company} />
         </p>
         <button
           type="button"
@@ -82,7 +88,10 @@ function Note({
           </p>
         ))}
         {active ? (
-          <p className="mt-1 text-sm text-muted">{note.rating}</p>
+          <Ratings
+            tags={note.tags}
+            className="mt-2 grid gap-x-6 sm:grid-cols-2"
+          />
         ) : null}
       </div>
     </li>
@@ -95,15 +104,13 @@ function Note({
 export function AnnotatedDocument({
   paragraphs,
   notes,
-  missing,
 }: {
   paragraphs: Paragraph[];
   notes: DocumentNote[];
-  // Signals whose words are not in the text.
-  missing: DocumentNote[];
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const chosen = Number(useSearchParams().get("signal"));
+  const missing = notes.filter(({ found }) => !found);
   const noteOf = new Map(notes.map((note) => [note.id, note]));
   const lastSegment = new Map<number, string>();
   paragraphs.forEach(({ segments }, row) =>
@@ -113,18 +120,18 @@ export function AnnotatedDocument({
   );
 
   const choose = (id: number) =>
-    window.history.replaceState(null, "", `?signal=${id}`);
+    window.history.replaceState(null, "", `?view=text&signal=${id}`);
 
   return (
     <>
       <div className="wrap">
         <div
           ref={areaRef}
-          className="relative border-t border-ink pb-12 pt-6"
+          className="relative pb-12 pt-6"
         >
           <div className="grid gap-x-16 text-[0.9375rem] font-bold lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]">
             <h2 data-rail>What the document says</h2>
-            {notes.length ? (
+            {notes.length > missing.length ? (
               <h2 className="pl-10 max-lg:hidden">
                 What the model took from it
               </h2>
@@ -189,7 +196,7 @@ export function AnnotatedDocument({
               ) : null}
             </div>
           ))}
-          {noteOf.has(chosen) ? (
+          {noteOf.get(chosen)?.found ? (
             <LinkLine
               areaRef={areaRef}
               from={`[data-quote~="${chosen}"]`}

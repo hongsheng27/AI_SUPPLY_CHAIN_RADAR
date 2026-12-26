@@ -135,7 +135,7 @@ export function SignalRow({ signal }: { signal: TraceableSignal }) {
 
 // Opens the document at the signal's own sentence.
 export function signalHref(sourceId: number, signalId: number) {
-  return `/sources/${sourceId}?signal=${signalId}#signal-${signalId}`;
+  return `/sources/${sourceId}?view=text&signal=${signalId}#signal-${signalId}`;
 }
 
 export function WorkspaceLoading({ label }: { label: string }) {
