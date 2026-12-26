@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import type { TraceableSignal } from "@/lib/api/workspace-contract";
-
 export function formatEnum(value: string) {
   return value.replaceAll("_", " ");
 }
@@ -83,53 +81,6 @@ export function EmptyState({
       <p className="mt-2 max-w-xl text-muted">{body}</p>
       {children ? <div className="mt-5">{children}</div> : null}
     </div>
-  );
-}
-
-// One signal on a company's or a step's page: what the model took from the
-// document on the left, the document's own words on the right.
-export function SignalRow({ signal }: { signal: TraceableSignal }) {
-  return (
-    <article className="grid gap-x-14 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-      <div>
-        <p className="text-sm text-muted">
-          {sentenceCase(signal.signal_type)}
-          {signal.node_id && signal.node_name ? (
-            <>
-              {", "}
-              <Link href={`/nodes/${signal.node_id}`} className="link">
-                {signal.node_name}
-              </Link>
-            </>
-          ) : null}
-        </p>
-        <p className="mt-1 text-[1.0625rem] font-semibold leading-snug">
-          {signal.summary}
-        </p>
-        {signal.company_id && signal.company_name ? (
-          <p className="mt-1 text-[0.9375rem]">
-            <Link href={`/companies/${signal.company_id}`} className="link">
-              {signal.company_name}
-            </Link>
-          </p>
-        ) : null}
-      </div>
-      <div>
-        {signal.evidence_text ? (
-          <blockquote className="font-serif text-[1.1875rem] leading-normal">
-            “{signal.evidence_text}”
-          </blockquote>
-        ) : (
-          <p className="text-muted">No quote was kept for this signal.</p>
-        )}
-        <Link
-          href={signalHref(signal.source_document_id, signal.id)}
-          className="link mt-2 inline-block text-[0.9375rem] font-semibold"
-        >
-          {signal.source_title}
-        </Link>
-      </div>
-    </article>
   );
 }
 

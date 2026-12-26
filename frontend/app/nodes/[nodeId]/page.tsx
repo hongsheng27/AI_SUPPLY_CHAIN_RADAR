@@ -3,12 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import {
-  BackLink,
-  PageHead,
-  plural,
-  SignalRow,
-} from "@/components/workspace-ui";
+import { SignalRow } from "@/components/signal-entry";
+import { BackLink, PageHead, plural } from "@/components/workspace-ui";
 import { fetchCompanies, fetchNode } from "@/lib/api/workspace";
 import type { NodeRelation } from "@/lib/api/workspace-contract";
 import { companyLabel, supplyDirection } from "@/lib/supply-chain";
@@ -119,18 +115,25 @@ export default async function NodeDetailPage(
             ? `What the documents say: the latest ${plural(node.recent_signals.length, "signal")}`
             : "No document says anything about it yet"}
         </h2>
-        {node.recent_signals.map((signal) => (
-          // The step is the page itself, so the rows do not repeat it.
-          <SignalRow
-            key={signal.id}
-            signal={{
-              ...signal,
-              node_id: null,
-              company_name:
-                labelOf.get(signal.company_id ?? 0) ?? signal.company_name,
-            }}
-          />
-        ))}
+        {node.recent_signals.map((signal) => {
+          const company =
+            labelOf.get(signal.company_id ?? 0) ?? signal.company_name;
+          return (
+            <SignalRow
+              key={signal.id}
+              signal={signal}
+              about={
+                company
+                  ? {
+                      what: "Company",
+                      path: "/companies",
+                      named: { id: signal.company_id, name: company },
+                    }
+                  : null
+              }
+            />
+          );
+        })}
       </section>
     </>
   );

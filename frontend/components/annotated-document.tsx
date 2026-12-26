@@ -6,11 +6,9 @@ import { useRef } from "react";
 
 import { SourceNumber } from "@/components/answer-markdown";
 import { LinkLine } from "@/components/link-line";
+import type { Named } from "@/components/signal-entry";
 import { Ratings, type SignalTags, ToneTag } from "@/components/signal-tags";
 import type { Paragraph } from "@/lib/quotes";
-
-// Without an id, the model named it but the graph does not have it.
-export type Named = { id: number | null; name: string };
 
 export type DocumentNote = {
   id: number;
