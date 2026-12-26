@@ -104,4 +104,4 @@ def test_the_system_part_holds_the_rules_of_section_2_8(rule: str) -> None:
 
 
 def test_the_template_is_registered_under_thesis_agent() -> None:
-    assert TEMPLATES["thesis_agent"] == ("thesis_agent", THESIS_AGENT_PROMPT_TEMPLATE)
+    assert TEMPLATES["thesis_agent"].text == THESIS_AGENT_PROMPT_TEMPLATE

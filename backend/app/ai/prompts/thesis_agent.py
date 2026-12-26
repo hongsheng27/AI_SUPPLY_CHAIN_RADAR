@@ -79,6 +79,8 @@ Directional evidence the first round found ({{ evidence_count }}):
 
 How the first round searched: {{ diagnostics }}"""
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+THESIS_AGENT_PROMPT_VERSION = "v1"
 THESIS_AGENT_PROMPT_TEMPLATE = (
     THESIS_AGENT_SYSTEM_PROMPT + OPENING_MARKER + THESIS_AGENT_OPENING_TEMPLATE
 )

@@ -39,8 +39,9 @@ from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
 from backend.app.services.signals.extraction_run_service import (
-    extract_from_segment,
+    extract_segment,
     read_segment_text,
+    segment_input,
 )
 
 OUTPUT_DIR = Path("outputs/r4")
@@ -128,7 +129,8 @@ def prompt_version_label(db) -> str:
     if version is None:
         raise SystemExit(
             "The extraction template is not recorded in prompt_versions, so the "
-            "output could not say which prompt produced it. Register it first."
+            "output could not say which prompt produced it. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
     return version
@@ -148,17 +150,15 @@ def run_once(db, provider, pairs: list[tuple[int, int]], version: str) -> dict:
             )
         )
         started = time.perf_counter()
+        outcome = extract_segment(segment_input(source, segment), provider)
 
-        try:
-            grounded, rejected = extract_from_segment(
-                source=source, segment=segment, provider=provider
-            )
-        except Exception as error:  # noqa: BLE001 - counted, then the rest continue
+        if outcome.error is not None:
+            # Counted, then the rest continue.
             failures.append(
                 {
                     "source_document_id": document_id,
                     "segment_index": segment_index,
-                    "error": str(error)[:300],
+                    "error": str(outcome.error)[:300],
                 }
             )
             print(f"  d{document_id}#{segment_index}: FAILED")
@@ -169,8 +169,10 @@ def run_once(db, provider, pairs: list[tuple[int, int]], version: str) -> dict:
             {
                 "segment_index": segment_index,
                 "subject": segment.subject,
-                "grounded": [signal.model_dump(mode="json") for signal in grounded],
-                "rejected_count": len(rejected),
+                "grounded": [
+                    signal.model_dump(mode="json") for signal in outcome.grounded
+                ],
+                "rejected_count": len(outcome.rejected),
                 "seconds": round(seconds, 2),
                 # The last call only: a segment retried after a failure reports
                 # the attempt that succeeded.
@@ -178,8 +180,8 @@ def run_once(db, provider, pairs: list[tuple[int, int]], version: str) -> dict:
             }
         )
         print(
-            f"  d{document_id}#{segment_index}: {len(grounded)} grounded, "
-            f"{len(rejected)} rejected, {seconds:.1f}s"
+            f"  d{document_id}#{segment_index}: {len(outcome.grounded)} grounded, "
+            f"{len(outcome.rejected)} rejected, {seconds:.1f}s"
         )
 
     return {

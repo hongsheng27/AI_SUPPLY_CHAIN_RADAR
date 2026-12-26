@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from itertools import batched
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,6 +18,10 @@ from backend.app.schemas.source_detail import (
 # measured on the Chinese corpus in 9.7 did, and match the 205 chunks R8 built.
 DEFAULT_CHUNK_SIZE = 2000
 DEFAULT_CHUNK_OVERLAP = 250
+# 16 passages are about 7,000 tokens. The provider's own default of 32 would be
+# 14,000, and a free Voyage account, which allows 10,000 a minute, would refuse that
+# every time.
+PASSAGES_PER_REQUEST = 16
 
 
 @dataclass(frozen=True)
@@ -93,7 +98,7 @@ def index_source_document(
         db.add_all(chunks)
         created_chunk_count = len(chunks)
 
-    newly_embedded_chunk_count = 0
+    missing = [chunk for chunk in chunks if chunk.embedding is None]
 
     try:
         for chunk in chunks:
@@ -103,15 +108,16 @@ def index_source_document(
             if chunk.indexed_text is None:
                 chunk.indexed_text = build_indexed_text(source.title, chunk.content)
 
-            if chunk.embedding is not None:
-                continue
-
-            chunk.embedding = provider.embed_text(
-                chunk.indexed_text,
+        for batch in batched(missing, PASSAGES_PER_REQUEST):
+            vectors = provider.embed_texts(
+                [chunk.indexed_text for chunk in batch],
                 input_type="document",
             )
-            newly_embedded_chunk_count += 1
+            # A short reply is refused: a passage could get the vector of another.
+            for chunk, vector in zip(batch, vectors, strict=True):
+                chunk.embedding = vector
 
+        # Only now, so that a document is never stored half embedded.
         db.commit()
     except Exception:
         db.rollback()
@@ -122,7 +128,7 @@ def index_source_document(
     return SourceIndexOutcome(
         status=status,
         created_chunk_count=created_chunk_count,
-        newly_embedded_chunk_count=newly_embedded_chunk_count,
+        newly_embedded_chunk_count=len(missing),
         embedding_provider=provider.__class__.__name__,
         embedding_model=getattr(provider, "model", "mock"),
     )

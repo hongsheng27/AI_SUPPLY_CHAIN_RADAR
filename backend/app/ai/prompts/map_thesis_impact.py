@@ -17,6 +17,9 @@ def build_thesis_impact_tool() -> dict:
     }
 
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+THESIS_IMPACT_PROMPT_VERSION = "v1-en"
+
 # A module-level template rather than an f-string inside the function, so it can
 # be recorded as a PromptVersion and a stored version rerun (see rendering.py).
 # Kept byte for byte as the f-string produced it, the two-space indent and the

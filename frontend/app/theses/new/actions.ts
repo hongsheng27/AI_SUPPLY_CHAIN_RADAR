@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import {
   createThesis,
   decomposeThesis,
-  describeThesisRequestError,
+  describeApiRequestError,
 } from "@/lib/api/workspace";
 import {
   THESIS_NARRATIVE_MAX_LENGTH,
@@ -44,7 +44,7 @@ export async function createAndDecomposeThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The thesis was not created: ${describeThesisRequestError(error)}`,
+      message: `The thesis was not created: ${describeApiRequestError(error)}`,
     };
   }
 
@@ -58,7 +58,7 @@ export async function createAndDecomposeThesisAction(
   } catch (error) {
     return {
       status: "decompose_failed",
-      message: describeThesisRequestError(error),
+      message: describeApiRequestError(error),
       thesisId,
     };
   }

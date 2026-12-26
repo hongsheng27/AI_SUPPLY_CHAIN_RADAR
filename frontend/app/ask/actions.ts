@@ -1,7 +1,10 @@
 "use server";
 
 import type { AskFormState } from "@/lib/api/workspace-contract";
-import { askWithEvidence } from "@/lib/api/workspace";
+import {
+  askWithEvidence,
+  describeApiRequestError,
+} from "@/lib/api/workspace";
 
 export async function askAction(
   _previousState: AskFormState,
@@ -28,11 +31,10 @@ export async function askAction(
       message: "Answer generated from retrieved corpus evidence.",
       response,
     };
-  } catch {
+  } catch (error) {
     return {
       status: "error",
-      message:
-        "Ask failed. Check the API and configured providers, then try again.",
+      message: `Ask failed: ${describeApiRequestError(error)}`,
     };
   }
 }

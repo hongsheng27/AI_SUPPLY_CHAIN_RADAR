@@ -512,8 +512,7 @@ def check_agent_prompt(db: Session, run: PipelineRun) -> int:
         raise StepRefusedError(
             "The agent template in code is not recorded in prompt_versions, so "
             "this run could not say which prompt ran its agents. Register it: "
-            "backend.scripts.register_prompt_version --task thesis_agent "
-            "--version <label>."
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
     recorded = run.run_metadata["prompt_version_ids"].get(AGENT_TASK_TYPE)

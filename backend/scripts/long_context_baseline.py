@@ -477,8 +477,8 @@ def run_baseline(
     if prompt_version_id is None:
         raise BaselineRefusedError(
             f"The selection prompt is not recorded as a {PROMPT_TASK_TYPE} prompt "
-            "version, so a run could not say which prompt it used. Record it "
-            f"with register_prompt_version --task {PROMPT_TASK_TYPE}."
+            "version, so a run could not say which prompt it used. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
     if out.exists():
         raise BaselineRefusedError(

@@ -6,6 +6,7 @@ do not hold together, because a partly-resolved segmentation is worse than none:
 extraction would silently skip whatever fell outside it.
 """
 
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select
@@ -17,17 +18,32 @@ from backend.app.ai.prompts.segment_document import (
     SEGMENT_DOCUMENT_TOOL_NAME,
     build_segment_document_tool,
 )
-from backend.app.ai.providers.base import LLMProvider
+from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
+from backend.app.ai.providers.mock_provider import MockProvider
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.services.graph.entity_resolution import CompanyResolver
 
 DEFAULT_SEGMENTATION_VERSION = "v2"
+MOCK_SEGMENTATION_VERSION = "mock"
 
 
 class SegmentationError(RuntimeError):
     """The proposed segmentation cannot be used."""
+
+
+def default_segmentation_version(provider: LLMProvider) -> str:
+    """The version a provider's segments are kept under.
+
+    The mock puts a whole document in one segment. Under the real version, a real
+    model would later find that document already segmented and read it in one call.
+    """
+
+    if isinstance(provider, MockProvider):
+        return MOCK_SEGMENTATION_VERSION
+
+    return DEFAULT_SEGMENTATION_VERSION
 
 
 @dataclass(frozen=True)
@@ -42,13 +58,44 @@ class ResolvedSegment:
         return raw_text[self.start_offset : self.end_offset]
 
 
+def text_field(entry: object, name: str) -> str | None:
+    """A text the model was asked for, or None when it sent anything else."""
+
+    value = entry.get(name) if isinstance(entry, dict) else None
+
+    if not isinstance(value, str):
+        return None
+
+    return value.strip() or None
+
+
+def find_anchor(raw_text: str, anchor: str, start: int = 0) -> re.Match[str] | None:
+    """Find the anchor by its words, whatever lies between them.
+
+    The model copies the words reliably, but not always what is around them: it may
+    write a line break as a space, or a heading's # as ##. The words alone say where
+    the unit begins. Marks before them on the same line, like that #, belong to the
+    unit too, as do any marks and blank lines at the top of the document.
+    """
+
+    words = re.findall(r"\w+", anchor)
+
+    if not words:
+        return None
+
+    marks_before = r"(\A\W*|^[^\w\n]*)?"
+    pattern = marks_before + r"\W+".join(words)
+
+    return re.compile(pattern, re.MULTILINE).search(raw_text, start)
+
+
 def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment]:
     """Locate each anchor and turn the sequence into spans.
 
     Refuses rather than repairs, on three conditions:
 
-        an anchor that is not in raw_text -- the model paraphrased, so nobody
-        knows where the unit was meant to begin
+        an anchor whose words are not in raw_text -- the model paraphrased, so
+        nobody knows where the unit was meant to begin
         anchors out of order -- spans would overlap or run backwards
         a first anchor past the start -- the text before it would belong to no
         segment and would never be read
@@ -64,25 +111,25 @@ def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment
     searched_from = 0
 
     for index, entry in enumerate(entries):
-        anchor = (entry.get("anchor") or "").strip()
+        anchor = text_field(entry, "anchor")
 
-        if not anchor:
+        if anchor is None:
             raise SegmentationError(f"Segment {index} has no anchor.")
 
-        position = raw_text.find(anchor, searched_from)
+        found = find_anchor(raw_text, anchor, searched_from)
 
-        if position == -1:
+        if found is None:
             # Searching forward means an out-of-order anchor also comes back
             # missing. Look again from the start to say which of the two it is,
             # since they call for different fixes.
-            earlier = raw_text.find(anchor)
+            earlier = find_anchor(raw_text, anchor)
 
-            if earlier != -1:
+            if earlier is not None:
                 raise SegmentationError(
-                    f"Segment {index} anchor {anchor!r} occurs at offset {earlier}, "
-                    f"before segment {index - 1} at offset {searched_from}. The "
-                    "segments came back out of document order, so spans would run "
-                    "backwards."
+                    f"Segment {index} anchor {anchor!r} occurs at offset "
+                    f"{earlier.start()}, before segment {index - 1} at offset "
+                    f"{searched_from}. The segments came back out of document "
+                    "order, so spans would run backwards."
                 )
 
             raise SegmentationError(
@@ -94,14 +141,15 @@ def resolve_segments(raw_text: str, entries: list[dict]) -> list[ResolvedSegment
         resolved.append(
             ResolvedSegment(
                 segment_index=index,
-                anchor=anchor,
-                start_offset=position,
+                # The document's own characters, which later reads check against.
+                anchor=found.group(),
+                start_offset=found.start(),
                 # Filled in below, once the next start is known.
-                end_offset=position,
-                subject=(entry.get("subject") or None),
+                end_offset=found.start(),
+                subject=text_field(entry, "subject"),
             )
         )
-        searched_from = position + len(anchor)
+        searched_from = found.end()
 
     if resolved[0].start_offset != 0:
         raise SegmentationError(
@@ -152,6 +200,31 @@ def resolve_subject_company_ids(
     return resolved
 
 
+def propose_segments(
+    source: SourceDocument, provider: LLMProvider
+) -> list[ResolvedSegment]:
+    """Ask the model where the document divides, and resolve its answer."""
+
+    raw_text = source.raw_text or ""
+
+    try:
+        answer = provider.generate_tool_input(
+            prompt=render_prompt(
+                SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
+                {"title": source.title or "", "text": raw_text},
+            ),
+            tool=build_segment_document_tool(),
+            tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
+        )
+    except ProviderUnavailableError:
+        raise
+    except RuntimeError as error:
+        # The model answered, but was cut off or did not use the tool.
+        raise SegmentationError(f"No usable segmentation: {error}") from error
+
+    return resolve_segments(raw_text, answer.get("segments") or [])
+
+
 def segment_source_document(
     *,
     db: Session,
@@ -160,9 +233,7 @@ def segment_source_document(
     segmentation_version: str = DEFAULT_SEGMENTATION_VERSION,
     replace: bool = False,
 ) -> list[DocumentSegment]:
-    raw_text = source.raw_text or ""
-
-    if not raw_text.strip():
+    if not (source.raw_text or "").strip():
         raise SegmentationError(f"Document {source.id} has no text to segment.")
 
     existing = db.scalar(
@@ -192,19 +263,17 @@ def segment_source_document(
     if prompt_version is None:
         raise SegmentationError(
             "The segmentation template is not recorded in prompt_versions, so these "
-            "segments could not say which prompt produced them. Run "
-            "backend.scripts.register_prompt_version first."
+            "segments could not say which prompt produced them. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
 
-    raw = provider.generate_tool_input(
-        prompt=render_prompt(
-            SEGMENT_DOCUMENT_PROMPT_TEMPLATE,
-            {"title": source.title or "", "text": raw_text},
-        ),
-        tool=build_segment_document_tool(),
-        tool_name=SEGMENT_DOCUMENT_TOOL_NAME,
-    )
-    resolved = resolve_segments(raw_text, raw.get("segments") or [])
+    try:
+        resolved = propose_segments(source, provider)
+    except SegmentationError:
+        # Asked once more, because one bad anchor is enough to refuse an answer and
+        # the next answer rarely has one. A second refusal reaches the caller.
+        resolved = propose_segments(source, provider)
+
     company_ids = resolve_subject_company_ids(
         db, [segment.subject for segment in resolved]
     )

@@ -440,7 +440,7 @@ def test_an_agent_step_waits_until_the_agent_prompt_is_recorded(
     refused = map_evidence(client, seeded.thesis_id, run_id)
 
     assert refused.status_code == 409
-    assert "--task thesis_agent" in refused.json()["detail"]
+    assert "register_prompt_version --all" in refused.json()["detail"]
     assert judge.requests == []
     assert ledger(db, run_id)["agent"]["queue"] != []
     assert db.get(PipelineRun, run_id).status == "running"

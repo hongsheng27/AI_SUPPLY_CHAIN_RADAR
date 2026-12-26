@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 
 import { ExtractionButton } from "@/components/extraction-button";
 import { IndexingButton } from "@/components/indexing-button";
-import type { SourceSignalRead } from "@/lib/api/source-contract";
+import type {
+  SourceExtractionRunRead,
+  SourceSignalRead,
+} from "@/lib/api/source-contract";
 import { fetchSource } from "@/lib/api/sources";
 import { fetchProviderCapabilities } from "@/lib/api/workspace";
 
@@ -41,6 +44,19 @@ function getRunStatusClass(status: string) {
 
 function formatStoredTimestamp(value: string) {
   return value.replace("T", " ").replace("Z", " UTC");
+}
+
+// Why a source shows no signals. The runs come newest first.
+function describeNoSignals(runs: SourceExtractionRunRead[]) {
+  const lastExtraction = runs.find((run) => run.status === "success");
+
+  if (!lastExtraction) {
+    return "This page will not generate signals automatically. Extraction requires a separate explicit user action.";
+  }
+
+  return lastExtraction.model_provider === "MockProvider"
+    ? "The last extraction ran on the mock model. The run is recorded, but its signals are made up, so they are not shown."
+    : "The last extraction kept no signals from this source.";
 }
 
 function SignalEntityPath({
@@ -383,8 +399,7 @@ export default async function SourceDetailPage(
                 No evidence records are attached to this source.
               </h3>
               <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted">
-                This page will not generate signals automatically.
-                Extraction requires a separate explicit user action.
+                {describeNoSignals(source.extraction_runs)}
               </p>
             </div>
           ) : (
