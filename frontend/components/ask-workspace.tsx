@@ -91,9 +91,10 @@ export function AskWorkspace({
               <h3 className="text-sm font-semibold">Citations</h3>
               {result.citations.length ? (
                 <div className="mt-4 space-y-3">
-                  {result.citations.map((citation) => (
+                  {result.citations.map((citation, index) => (
                     <article
-                      key={`${citation.source_document_id}-${citation.chunk_id}`}
+                      // An answer can quote one passage twice, so the ids repeat.
+                      key={`${citation.source_document_id}-${citation.chunk_id}-${index}`}
                       className="rounded-2xl border border-source/20 bg-source/5 p-4"
                     >
                       <Link
@@ -156,9 +157,13 @@ export function AskWorkspace({
           {result ? (
             <dl className="mt-5 space-y-5 text-sm">
               <div>
-                <dt className="text-xs text-muted">Detected entity</dt>
-                <dd className="mt-1 font-semibold">
-                  {result.why_this_answer.detected_entity ?? "None"}
+                <dt className="text-xs text-muted">Detected companies</dt>
+                <dd className="mt-1 space-y-1 font-semibold">
+                  {result.why_this_answer.detected_companies.length
+                    ? result.why_this_answer.detected_companies.map(
+                        (company) => <p key={company}>{company}</p>,
+                      )
+                    : "None"}
                 </dd>
               </div>
               <div>

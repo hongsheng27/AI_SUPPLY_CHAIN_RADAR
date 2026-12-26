@@ -1,7 +1,7 @@
 import logging
 import re
+from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.ai.prompts.answer_with_citations import (
@@ -10,101 +10,110 @@ from backend.app.ai.prompts.answer_with_citations import (
     build_answer_with_citations_tool,
 )
 from backend.app.ai.providers.base import LLMProvider
-from backend.app.models import Company
 from backend.app.rag.context_builder import (
     CitedContextChunk,
     build_cited_context_chunks,
     format_rag_context,
 )
 from backend.app.rag.embeddings import EmbeddingProvider
-from backend.app.rag.hybrid import search_document_chunks_hybrid
-from backend.app.rag.retrieval import RetrievedChunk
+from backend.app.rag.hybrid import search_document_chunks_multi_query
 from backend.app.schemas.ask import (
     AnswerWithCitationsResult,
     AskResponse,
     Citation,
     GraphContextItem,
+    GraphContextKind,
     WhyThisAnswerTrace,
 )
 from backend.app.schemas.ask import (
     RetrievedChunk as RetrievedChunkSchema,
 )
-from backend.app.services.graph.company_context import expand_graph_context
+from backend.app.services.graph.company_context import (
+    english_name,
+    expand_graph_context,
+)
+from backend.app.services.graph.entity_resolution import (
+    CompanyResolver,
+    detect_companies_in_text,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def normalize_text(text: str) -> str:
-    return text.casefold().strip()
+# What a company's own search adds to the question. Not its name, which the
+# question already has, and not its peers: naming competitors would search for
+# the competitors.
+SEARCHED_KINDS = (
+    GraphContextKind.EXPOSED_NODE,
+    GraphContextKind.UPSTREAM_NODE,
+    GraphContextKind.DOWNSTREAM_NODE,
+)
 
 
-def detect_company_from_question(db: Session, question: str) -> Company | None:
-    normalized_question = normalize_text(question)
+@dataclass(frozen=True)
+class SearchPlan:
+    """What the graph knows about a question, and what to search for."""
 
-    companies = db.execute(select(Company).order_by(Company.name)).scalars().all()
-
-    for company in companies:
-        candidates = [
-            company.name,
-            company.name_en,
-            company.ticker,
-        ]
-
-        for candidate in candidates:
-            if candidate is None:
-                continue
-
-            if normalize_text(candidate) in normalized_question:
-                return company
-
-    return None
+    # English names, in the order the question mentions them.
+    companies: list[str]
+    # Every company's graph context, each item once.
+    graph_context: list[GraphContextItem]
+    # The question itself, then one query per company, each text once.
+    queries: list[str]
 
 
-def build_graph_guided_retrieval_query(
-    *,
+def build_company_query(
     question: str,
-    graph_context: list[GraphContextItem],
+    company_context: list[GraphContextItem],
 ) -> str:
-    context_names = []
-    seen_names = set()
+    """The question plus the names of one company's nodes and their neighbours.
 
-    for item in graph_context:
-        if item.name in seen_names:
-            continue
-        seen_names.add(item.name)
-        context_names.append(item.name)
+    A company the graph links to no node adds nothing to the question.
+    """
 
-    if not context_names:
+    node_names = dict.fromkeys(
+        item.name for item in company_context if item.kind in SEARCHED_KINDS
+    )
+
+    if not node_names:
         return question
 
-    context_text = "\n".join(f"- {name}" for name in context_names)
+    context_text = "\n".join(f"- {name}" for name in node_names)
 
     return f"{question}\n\nRelated supply-chain context:\n{context_text}"
 
 
-def retrieve_graph_guided_chunks(
-    *,
-    db: Session,
-    question: str,
-    provider: EmbeddingProvider,
-    top_k: int = 5,
-) -> tuple[Company | None, list[GraphContextItem], str, list[RetrievedChunk]]:
-    company = detect_company_from_question(db, question)
-    graph_context = expand_graph_context(db, company) if company else []
+def plan_search(db: Session, question: str) -> SearchPlan:
+    """Find the companies a question names, and decide what to search for.
 
-    retrieval_query = build_graph_guided_retrieval_query(
-        question=question,
+    The plain question is always searched by itself, so the graph adds votes to
+    its results instead of replacing them. A question that names no company is
+    that one search.
+    """
+
+    companies = detect_companies_in_text(CompanyResolver(db), question)
+    graph_context: list[GraphContextItem] = []
+    queries = [question]
+
+    for company in companies:
+        company_context = expand_graph_context(db, company, english_names=True)
+
+        # Companies on the same node repeat its links.
+        for item in company_context:
+            if item not in graph_context:
+                graph_context.append(item)
+
+        # They would also search for the same text, which would then vote twice.
+        query = build_company_query(question, company_context)
+
+        if query not in queries:
+            queries.append(query)
+
+    return SearchPlan(
+        companies=[english_name(company) for company in companies],
         graph_context=graph_context,
+        queries=queries,
     )
-
-    chunks = search_document_chunks_hybrid(
-        db=db,
-        query=retrieval_query,
-        provider=provider,
-        top_k=top_k,
-    )
-
-    return company, graph_context, retrieval_query, chunks
 
 
 def generate_answer_with_citations(
@@ -164,7 +173,7 @@ def resolve_cited_chunk(
 def build_ask_response(
     *,
     question: str,
-    company: Company | None,
+    companies: list[str],
     graph_context: list[GraphContextItem],
     cited_chunks: list[CitedContextChunk],
     answer_result: AnswerWithCitationsResult,
@@ -210,8 +219,12 @@ def build_ask_response(
     ]
 
     trace = WhyThisAnswerTrace(
-        detected_entity=company.name if company else None,
-        graph_context_used=[item.relationship for item in graph_context],
+        detected_companies=companies,
+        # Items can share a line: every company is a "question subject", and a
+        # link between two nodes is upstream of one and downstream of the other.
+        graph_context_used=list(
+            dict.fromkeys(item.relationship for item in graph_context)
+        ),
         retrieved_sources=[
             cited_chunk.chunk.source_title for cited_chunk in cited_chunks
         ],
@@ -238,9 +251,11 @@ def answer_question(
     llm_provider: LLMProvider,
     top_k: int = 5,
 ) -> AskResponse:
-    company, graph_context, _retrieval_query, chunks = retrieve_graph_guided_chunks(
+    plan = plan_search(db, question)
+
+    chunks = search_document_chunks_multi_query(
         db=db,
-        question=question,
+        queries=plan.queries,
         provider=embedding_provider,
         top_k=top_k,
     )
@@ -249,15 +264,15 @@ def answer_question(
 
     answer_result = generate_answer_with_citations(
         question=question,
-        graph_context=graph_context,
+        graph_context=plan.graph_context,
         cited_chunks=cited_chunks,
         provider=llm_provider,
     )
 
     return build_ask_response(
         question=question,
-        company=company,
-        graph_context=graph_context,
+        companies=plan.companies,
+        graph_context=plan.graph_context,
         cited_chunks=cited_chunks,
         answer_result=answer_result,
     )

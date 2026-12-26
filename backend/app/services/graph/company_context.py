@@ -1,7 +1,7 @@
 """A company's neighbours in the graph: its nodes, what feeds them, and its peers.
 
-Read by Ask, which searches with these names, and by the thesis agent's
-graph_neighbors tool.
+Read by Ask, which searches with the node names and shows all of it to the model
+and on the page, and by the thesis agent's graph_neighbors tool.
 """
 
 from sqlalchemy import select
@@ -14,14 +14,35 @@ from backend.app.models.supply_chain_node_relation import SupplyChainNodeRelatio
 from backend.app.schemas.ask import GraphContextItem, GraphContextKind
 
 
+def english_name(company: Company) -> str:
+    """The name to show in English text. Many companies are stored under a
+    Chinese name, with the English one beside it."""
+
+    return company.name_en or company.name
+
+
 def expand_graph_context(
     db: Session,
     company: Company,
+    *,
+    english_names: bool = False,
 ) -> list[GraphContextItem]:
+    """The company, its nodes, the nodes next to those, and its peers.
+
+    english_names is for Ask, whose text is English. The agent leaves it off:
+    its other tools answer with the stored names, and a company that went by two
+    names in one conversation would look like two companies.
+    """
+
+    def name_of(any_company: Company) -> str:
+        return english_name(any_company) if english_names else any_company.name
+
+    company_name = name_of(company)
+
     graph_context: list[GraphContextItem] = [
         GraphContextItem(
             kind=GraphContextKind.DETECTED_COMPANY,
-            name=company.name,
+            name=company_name,
             relationship="question subject",
         )
     ]
@@ -43,7 +64,7 @@ def expand_graph_context(
             GraphContextItem(
                 kind=GraphContextKind.EXPOSED_NODE,
                 name=node.name,
-                relationship=f"{company.name} -> {node.name} [{exposure_type}]",
+                relationship=f"{company_name} -> {node.name} [{exposure_type}]",
             )
         )
     if not exposed_node_ids:
@@ -121,13 +142,14 @@ def expand_graph_context(
     ).all()
 
     for peer_company, node, exposure_type in peer_rows:
+        peer_name = name_of(peer_company)
         graph_context.append(
             GraphContextItem(
                 kind=GraphContextKind.PEER_COMPANY,
-                name=peer_company.name,
+                name=peer_name,
                 relationship=(
-                    f"{peer_company.name} shares {node.name} "
-                    f"with {company.name} [{exposure_type}]"
+                    f"{peer_name} shares {node.name} "
+                    f"with {company_name} [{exposure_type}]"
                 ),
             )
         )

@@ -50,7 +50,7 @@ def answer(*citation_ids: str) -> AnswerWithCitationsResult:
 def response(result: AnswerWithCitationsResult):
     return build_ask_response(
         question="What limits CoWoS capacity?",
-        company=None,
+        companies=[],
         graph_context=[],
         cited_chunks=CONTEXT,
         answer_result=result,

@@ -212,7 +212,7 @@ export type AskResult = {
   graph_context_used: GraphContextItem[];
   retrieved_chunks: RetrievedChunk[];
   why_this_answer: {
-    detected_entity: string | null;
+    detected_companies: string[];
     graph_context_used: string[];
     retrieved_sources: string[];
     chunks_used: number[];

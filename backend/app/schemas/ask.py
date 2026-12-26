@@ -41,7 +41,7 @@ class RetrievedChunk(BaseModel):
 
 
 class WhyThisAnswerTrace(BaseModel):
-    detected_entity: str | None = None
+    detected_companies: list[str] = Field(default_factory=list)
     graph_context_used: list[str] = Field(default_factory=list)
     retrieved_sources: list[str] = Field(default_factory=list)
     chunks_used: list[int] = Field(default_factory=list)
