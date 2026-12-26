@@ -37,12 +37,13 @@ time and stay out of each other's files as far as possible.
   One search with the plain question and one more per company, adding the names of its supply-chain nodes and the ones next to them, all fused together.
 - **動不動既有行 / Existing lines**：會，換掉舊的公司辨識。
   Yes: the old company detection is replaced.
-- **做到一半發現的 / Found on the way**：圖上 9 條節點關係，有 4 條標錯。兩條方向反了：CoWoS 依賴 ABF 載板，載板卻被標成 CoWoS 的下游。另外兩條是 `related_to`，本來就沒有方向，卻也被標了一個。原因是程式只看箭頭，但 `depends_on` 的箭頭是從客戶指向供應商。現在改看關係的種類，agent 用的工具也一起修。
+- **做到一半發現的 / Found on the way**：圖上 9 條節點關係，有 4 條標錯。兩條方向反了：CoWoS 依賴 ABF 載板，載板卻被標成 CoWoS 的下游。另外兩條是 `related_to`，本來就沒有方向，卻也被標了一個。原因是程式只看箭頭，但 `depends_on` 的箭頭是從客戶指向供應商。現在改看關係的種類，agent 用的工具也一起修。這些標籤是給模型看的，畫面上不會出現。
   Four of the 9 links between nodes were labelled wrongly. Two were the wrong way
   round: CoWoS depends on ABF substrates, yet the substrate was called downstream of
   CoWoS. The other two are `related_to`, which has no direction, and were given one.
   The code looked only at the arrow, and a `depends_on` arrow runs from the customer
   to the supplier. Now the type of the link decides, in the agent's tool as well.
+  Only the model sees these labels; no page shows them.
 - **順便修的 / Fixed along the way**：embedding 服務斷線時，畫面原本只說「500」。現在和語言模型一樣，回 502 並寫出原因。
   When the embedding service was down, the page only said "500". It now answers 502
   with the reason, as it already did for the language model.
