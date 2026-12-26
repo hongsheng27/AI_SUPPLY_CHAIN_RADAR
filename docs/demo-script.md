@@ -110,7 +110,7 @@ Show:
 - Markdown-rendered answer and confidence;
 - citations linked to local Source details;
 - missing information;
-- detected entity, graph relationships, retrieved sources, and chunk IDs.
+- detected companies, graph relationships, retrieved sources, and chunk IDs.
 
 Say:
 

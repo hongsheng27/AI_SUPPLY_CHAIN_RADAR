@@ -51,6 +51,9 @@ size. The detailed records, in Chinese, are in
 - **`retrieval_v2`.** New mapping runs rank the semantic channel first. That
   change was chosen after seeing row 5, so it was only checked for being no
   worse (42/108, 49/147, 28/57) and is not claimed as a gain.
+- **Which company a question is about.** On the 30 questions, Ask used to name a wrong
+  company in 6 and none in 6 more. It now does neither. In 7 questions it leaves out a
+  name that the graph does not have (Powertech, Gudeng, EMC, AIC).
 - **The company graph.** In Ask's search it makes no measurable difference: recall@5
   is 0.668 with it and 0.664 without on the 30 questions (2 better, 1 worse), and
   0.873 against 0.858 on 68 earlier questions over the Chinese documents (2 better,
@@ -63,9 +66,13 @@ size. The detailed records, in Chinese, are in
   (21 runs, one of them refused).
 - **Extracting a new document.** Up to eight segments are read at once. For one
   document with 20 segments, 17 calls took 28.3 seconds, and their own times add up to
-  138.8. The whole extraction took 43 seconds and cost $0.02 (one run).
+  138.8. The whole extraction took 43 seconds and cost $0.02 (one run). The result is
+  not the same every time: six extractions of the sample article cut it into 5 or 10
+  segments and kept 6 to 11 signals.
 - **Evidence-search agent.** Over 9 runs ($0.071) it added 2 new pairs, both
-  support, while looking for weakening evidence. It is off by default.
+  support, while looking for weakening evidence. It is off by default. The runs were
+  made before week 11 corrected four links that its graph tool showed with a wrong
+  direction.
 - **Everything in one prompt.** Giving the model all signals at once (9 calls,
   $0.043) found more than `retrieval_v1` in 8 of 9 calls, but the answers moved
   between calls: 70, 50 and 59 of 108; 74, 81 and 136 of 147; 28, 15 and 42 of

@@ -98,7 +98,7 @@ even size, because each part gets one vector and five of them go into one prompt
 1. **Recognise companies.** Every company the question names, by any name the
    graph knows, matched as a whole word.
 2. **Look around in the graph.** For each company: the nodes it works in, and the
-   nodes one step up or down from those.
+   nodes linked to those. The type of a link says which one is the supplier.
 3. **Search.** Once with the question as it was asked, and once more for each
    company with its node names added. Each search ranks passages twice, by
    meaning (pgvector) and by keywords (BM25). All the rankings are merged, and

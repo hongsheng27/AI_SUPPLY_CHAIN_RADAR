@@ -72,13 +72,16 @@ Take the question "Is TSMC expanding advanced packaging?"
    Advanced Packaging. Four nodes are linked to those: AI Chip Demand, ABF Substrate,
    packaging equipment, and packaging and testing.
 3. **Search twice.** Once with the question as it is, and once with those six names
-   added. A question about two companies is searched three times.
+   added. A question about two companies is searched up to three times: companies on
+   the same nodes share one search, and a company on no node adds none.
 4. **Merge all the lists** in one fusion, by the rule above. The plain question always
-   keeps its own votes, so the graph can add a passage but not push the question aside.
+   keeps its own votes. The extra votes can still move a passage out of the first five,
+   as they did in one of the 30 questions below.
 
 The five passages are marked S1 to S5 and given to the model with the graph's facts.
 Competitors are among those facts, but they are not searched for: that would look for
-the competitors.
+the competitors. The model and the page see the companies' English names, because the
+graph holds some of them in Chinese.
 
 All the texts of one question are sent to the embedding service in one request, so a
 second search does not mean a second wait.
@@ -93,7 +96,7 @@ documents.
 | --- | --- | --- |
 | Vectors only, without titles | 0.643 | 87% |
 | With titles and keywords (the product) | 0.664 | 90% |
-| The same, with the graph | 0.668 | |
+| The same, with the graph | 0.668 | 90% |
 
 One question is worth 3.3 points, so none of these differences can be told from
 chance. On 30 questions over the earlier Chinese documents, titles and keywords went

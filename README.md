@@ -150,7 +150,7 @@ Real models cost money. Set these in `.env` and restart the backend:
 | `THESIS_AGENT` | `on` turns the search agent on; the default is `off` |
 
 Add your own documents on the Sources page. With DeepInfra, extracting the sample
-article takes 14 to 25 seconds and costs less than half a cent.
+article takes 14 to 25 seconds and costs less than one cent.
 
 There are scripts for larger jobs, such as extracting many documents and working out
 what a run cost. [backend/scripts/README.md](backend/scripts/README.md) lists them

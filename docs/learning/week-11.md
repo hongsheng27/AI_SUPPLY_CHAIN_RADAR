@@ -37,11 +37,15 @@ time and stay out of each other's files as far as possible.
   One search with the plain question and one more per company, adding the names of its supply-chain nodes and the ones next to them, all fused together.
 - **動不動既有行 / Existing lines**：會，換掉舊的公司辨識。
   Yes: the old company detection is replaced.
-- **做到一半發現的 / Found on the way**：圖上 9 條節點關係，有 4 條的方向標錯。例如 CoWoS 依賴 ABF 載板，載板卻被標成 CoWoS 的下游。原因是程式只看箭頭，但 `depends_on` 的箭頭是從客戶指向供應商。一起修，agent 用的工具也是。
-  Four of the 9 links between nodes were labelled the wrong way round. CoWoS depends
-  on ABF substrates, for example, yet the substrate was called downstream of CoWoS.
+- **做到一半發現的 / Found on the way**：圖上 9 條節點關係，有 4 條標錯。兩條方向反了：CoWoS 依賴 ABF 載板，載板卻被標成 CoWoS 的下游。另外兩條是 `related_to`，本來就沒有方向，卻也被標了一個。原因是程式只看箭頭，但 `depends_on` 的箭頭是從客戶指向供應商。現在改看關係的種類，agent 用的工具也一起修。
+  Four of the 9 links between nodes were labelled wrongly. Two were the wrong way
+  round: CoWoS depends on ABF substrates, yet the substrate was called downstream of
+  CoWoS. The other two are `related_to`, which has no direction, and were given one.
   The code looked only at the arrow, and a `depends_on` arrow runs from the customer
-  to the supplier. Fixed here, and in the agent's tool as well.
+  to the supplier. Now the type of the link decides, in the agent's tool as well.
+- **順便修的 / Fixed along the way**：embedding 服務斷線時，畫面原本只說「500」。現在和語言模型一樣，回 502 並寫出原因。
+  When the embedding service was down, the page only said "500". It now answers 502
+  with the reason, as it already did for the language model.
 
 ### 新增文件 / Add a document
 
@@ -133,13 +137,15 @@ Written several ways, the same idea scores between 0.66 and 0.73 recall@5 on the
 held-out questions, against 0.66 with no graph. Thirty questions are too few to tell
 those apart.
 
-所以做法不是挑分數最高的，而是挑說得通、而且兩組題目都不會變差的：原問題永遠自己查一次，圖只是多給幾票；加節點名，不加同業公司名。換掉原本的做法，是因為它會認錯公司（30 題裡 6 題認錯、6 題漏掉）。
+所以做法不是挑分數最高的，而是挑說得通、而且兩組題目都不會變差的：原問題永遠自己查一次，圖只是多給幾票；加節點名，不加同業公司名。換掉原本的做法，是因為它會認錯公司：30 題裡 6 題認錯，另外 6 題一家都沒認出來。新的做法兩種都是 0；有 7 題漏了圖裡沒有的名字（Powertech、Gudeng、EMC、AIC）。
 
 So the design was not picked for the highest score. It was picked because it makes
 sense and does no harm on either question set: the plain question is always
 searched by itself, and the graph only adds votes; node names are added,
 competitors' names are not. The old design is replaced because it named the wrong
-company in 6 of the 30 questions and missed one in 6 more.
+company in 6 of the 30 questions, and none at all in 6 more. The new one does neither.
+In 7 questions it leaves out a name that the graph does not have (Powertech, Gudeng,
+EMC, AIC).
 
 **圖真正有用的地方是找 thesis 的證據。** 三個假設和 1,052 筆 signal 全部比對過一次，其中 312 筆真的有方向。只有「往上下游多走一步」這條路找得到的有 31 筆，語意搜尋（最接近的 30 筆）和名稱比對都沒找到。
 
@@ -157,10 +163,33 @@ not priced here.
 
 | 項目 / Item | 上限 / Limit | 花掉 / Spent |
 | --- | --- | --- |
-| Ask：實際問幾題 / Ask: a few real questions | $0.10 | |
+| Ask：實際問幾題 / Ask: a few real questions | $0.10 | $0.008 |
 | 新增文件：真的分段和抽取 / Add a document: real segmentation and extraction | $0.45 | $0.125 |
 | Thesis 內部 / Thesis internals | $0 | $0 |
-| 最後整合檢查 / Final check together | $0.30 | |
+| 最後整合檢查 / Final check together | $0.30 | $0.044 |
+| 沒有分配 / Not assigned | $0.23 | $0 |
+| **合計 / Total** | **$1.08** | **$0.18** |
+
+## 合在一起檢查 / Checked together
+
+五個分支合在一起之後跑的。呼叫真模型的部分，用的是資料庫的臨時副本，檢查完就刪掉。
+
+Run with all five branches combined. The parts that call real models used a temporary
+copy of the database, which was deleted afterwards.
+
+| 檢查 / Check | 結果 / Result |
+| --- | --- |
+| 測試 / Tests | 970 個通過，lint 和前端 build 也通過 / 970 pass, and so do the linters and the frontend build |
+| 空的 Postgres / An empty Postgres | migration、跑兩次的安裝步驟、向量搜尋的測試都通過 / The migrations, the set-up run twice, and the vector search tests pass |
+| Docker，沒有金鑰 / Docker, with no key | 14 個頁面都打得開；範例文章可以新增、抽取、建索引、發問 / 14 pages open, and the sample article can be added, extracted, indexed and asked about |
+| 新增一篇文章，真模型 / A new article, real models | 範例文章 19 秒抽出 10 筆 signal，沒有一筆被擋；Ask 找得到，也引用了它 / The sample article gave 10 signals in 19 seconds, none rejected, and Ask found and cited it |
+| Ask，真模型 / Ask, real models | Unimicron 認對了；對 TSMC 來說，ABF 載板和設備標成上游 / Unimicron is recognised, and for TSMC the ABF substrate and the equipment are upstream |
+| 評判，真模型 / Judging, real models | 一步 24 對，10 秒，0 失敗 / One step of 24 pairs took 10 seconds, and none failed |
+| 金鑰被拒絕 / A key that is refused | Ask 和建索引都回 502，寫出原因，也沒有存下半套資料 / Ask and indexing answer 502 with the reason, and nothing half done is stored |
+
+還沒做的：用眼睛在瀏覽器裡看過每一頁。改過的 CI 要推上去才會跑。
+
+Not done: looking at each page in a browser. The changed CI runs only after a push.
 
 ## 檔案搬到哪 / Where the files moved
 
