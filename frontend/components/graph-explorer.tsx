@@ -184,15 +184,16 @@ export function GraphExplorer({
           )}
         </div>
 
-        {graph.stats.legacy_edge_count ? (
+        {graph.stats.unsourced_edge_count ? (
           <div className="rounded-3xl border border-missing/20 bg-missing/7 p-5">
-            <p className="eyebrow">Schema visibility</p>
+            <p className="eyebrow">Where the links come from</p>
             <p className="mt-3 text-sm font-semibold">
-              {graph.stats.legacy_edge_count} legacy relation values
+              {graph.stats.unsourced_edge_count} of {graph.edges.length} links
+              have no source document
             </p>
             <p className="mt-2 text-xs leading-5 text-muted">
-              They render as “unknown”; the original stored value remains
-              visible when you inspect the edge.
+              They were entered by hand. A link that has a source opens it when
+              you select the link.
             </p>
           </div>
         ) : null}

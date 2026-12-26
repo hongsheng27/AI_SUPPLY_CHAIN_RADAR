@@ -22,7 +22,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
     node_items = list_nodes(db).items
     connection_counts: Counter[str] = Counter()
     edges: list[GraphVisualizationEdge] = []
-    legacy_edge_count = 0
+    unsourced_edge_count = 0
 
     relation_rows = db.scalars(
         select(SupplyChainNodeRelation).order_by(SupplyChainNodeRelation.id)
@@ -34,9 +34,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
         source_id = f"node:{relation.from_node_id}"
         target_id = f"node:{relation.to_node_id}"
         connection_counts.update((source_id, target_id))
-        legacy_edge_count += int(
-            relation_warning is not None or relation.source_document_id is None
-        )
+        unsourced_edge_count += int(relation.source_document_id is None)
         edges.append(
             GraphVisualizationEdge(
                 id=f"relation:{relation.id}",
@@ -65,9 +63,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
         source_id = f"company:{exposure.company_id}"
         target_id = f"node:{exposure.node_id}"
         connection_counts.update((source_id, target_id))
-        legacy_edge_count += int(
-            relation_warning is not None or exposure.source_document_id is None
-        )
+        unsourced_edge_count += int(exposure.source_document_id is None)
         edges.append(
             GraphVisualizationEdge(
                 id=f"exposure:{exposure.id}",
@@ -119,7 +115,7 @@ def get_graph_visualization(db: Session) -> GraphVisualizationResponse:
             company_count=len(company_items),
             node_relation_count=len(relation_rows),
             company_exposure_count=len(exposure_rows),
-            legacy_edge_count=legacy_edge_count,
+            unsourced_edge_count=unsourced_edge_count,
         ),
         boundary_note=(
             "This view renders persisted SQL relationships only. It does not "

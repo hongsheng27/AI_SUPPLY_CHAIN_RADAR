@@ -366,7 +366,7 @@ def test_graph_visualization_uses_persisted_edges_without_ai(
         "company_count": 1,
         "node_relation_count": 1,
         "company_exposure_count": 1,
-        "legacy_edge_count": 2,
+        "unsourced_edge_count": 0,
     }
     assert {edge["relation_type"] for edge in payload["edges"]} == {"unknown"}
     assert {edge["source_document_id"] for edge in payload["edges"]} == {1}

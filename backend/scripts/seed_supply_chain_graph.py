@@ -1,3 +1,11 @@
+"""The supply-chain graph, written by hand, and the command that stores it.
+
+    .venv/bin/python -m backend.scripts.seed_supply_chain_graph
+
+Adds what is missing and brings the types of existing links up to date. It never
+deletes. What belongs in the lists is in docs/graph-seeding-guideline.md.
+"""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -99,8 +107,8 @@ COMPANIES = [
         "description": "Power and thermal management supplier exposed to data center demand.",
         "website": "https://www.deltaww.com",
     },
-    # Temporary curated seed data for testing the 2493/Yang Po article.
-    # Longer term, these Chinese/English aliases should move into a CompanyAlias table.
+    # Added for the first article, on 2493. Other names of a company go in
+    # seed_company_aliases.
     {
         "ticker": "2493",
         "exchange": "TWSE",
@@ -191,8 +199,7 @@ COMPANIES = [
         "description": "IC substrate supplier exposed to ABF substrate demand.",
         "website": None,
     },
-    # Week 9 canonical companies observed in the real Dingmao corpus.
-    # Keep extracted aliases unresolved until the deferred CompanyAlias iteration.
+    # Found in the first 20 documents.
     {
         "ticker": "QCOM",
         "exchange": "NASDAQ",
@@ -433,7 +440,7 @@ COMPANIES = [
         "description": "DRAM manufacturer serving computing and electronics markets.",
         "website": "https://www.nanya.com",
     },
-    # Week 9 company identities verified from official issuer or exchange sources.
+    # Checked against the exchange or the company's own site.
     # Industry and description remain null until their business classification is
     # reviewed separately from canonical identity.
     {
@@ -1026,7 +1033,7 @@ EXPOSURES = [
     ("穩懋", "Data Center Optical Interconnect", "exposed_to"),
     ("富鼎", "Power Semiconductors / Power IC", "exposed_to"),
     ("聯電", "Mature / Specialty Foundry", "exposed_to"),
-    # Week 9 exposures approved from the real corpus evidence audit.
+    # The document behind each of these is in docs/history/week-09-graph-evidence.md.
     ("Intel", "Advanced Node", "exposed_to"),
     ("Intel", "AI Chip Demand", "exposed_to"),
     ("Intel", "CoWoS / Advanced Packaging", "exposed_to"),
@@ -1070,6 +1077,9 @@ EXPOSURES = [
     ("鴻騰精密", "Data Center Optical Interconnect", "exposed_to"),
 ]
 
+# From, to, type. The type says which end is the supplier, not the arrow:
+# supplier_to and upstream_of mean that `from` supplies `to`, depends_on that `to`
+# supplies `from`, and related_to that neither does.
 RELATIONS = [
     ("AI Chip Demand", "Advanced Node", "depends_on"),
     ("AI Chip Demand", "HBM", "related_to"),

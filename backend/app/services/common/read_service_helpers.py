@@ -31,7 +31,7 @@ def normalize_relation_type(
     except ValueError:
         return (
             RelationType.UNKNOWN,
-            f"Stored legacy relation_type '{value}' is outside the v0.4 enum.",
+            f"The stored link type '{value}' is not one the system knows.",
         )
 
 

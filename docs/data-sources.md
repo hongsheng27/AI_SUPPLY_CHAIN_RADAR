@@ -123,7 +123,7 @@ US SEC filings (10-K / 10-Q)               -> deferred; also check it doesn't
                                               drift from the Taiwan-supply-chain focus
 ```
 
-### Tier 3 — likely never (already in PROJECT_PLAN §13 Non-goals)
+### Tier 3 — likely never (ruled out in the [first plan](history/project-plan.md), §13)
 
 ```text
 real-time news crawlers

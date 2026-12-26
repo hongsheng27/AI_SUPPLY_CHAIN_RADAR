@@ -171,7 +171,7 @@ export type GraphVisualizationResponse = {
     company_count: number;
     node_relation_count: number;
     company_exposure_count: number;
-    legacy_edge_count: number;
+    unsourced_edge_count: number;
   };
   boundary_note: string;
 };
