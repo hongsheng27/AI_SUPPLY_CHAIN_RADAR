@@ -289,10 +289,14 @@ def reciprocal_rank_fusion(
     first rather than second moved one configuration by 1.5 points.
     """
 
-    fused: dict[int, float] = {}
+    votes: dict[int, list[float]] = {}
 
     for ranking in rankings:
         for rank, item in enumerate(ranking, start=1):
-            fused[item] = fused.get(item, 0.0) + 1.0 / (k + rank)
+            votes.setdefault(item, []).append(1.0 / (k + rank))
+
+    # fsum rounds once, at the end. Adding three or more votes one by one rounds
+    # differently in each order, and that would break a tie instead of the item.
+    fused = {item: math.fsum(item_votes) for item, item_votes in votes.items()}
 
     return sorted(fused, key=lambda item: (-fused[item], item))

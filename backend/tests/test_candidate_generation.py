@@ -100,7 +100,7 @@ def relate(db: Session, from_node_id: int, to_node_id: int) -> None:
         SupplyChainNodeRelation(
             from_node_id=from_node_id,
             to_node_id=to_node_id,
-            relation_type="supplies",
+            relation_type="supplier_to",
         )
     )
     db.flush()

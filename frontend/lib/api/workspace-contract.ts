@@ -190,6 +190,7 @@ export type GraphContextItem = {
     | "exposed_node"
     | "upstream_node"
     | "downstream_node"
+    | "related_node"
     | "peer_company";
   name: string;
   relationship: string;
@@ -212,7 +213,7 @@ export type AskResult = {
   graph_context_used: GraphContextItem[];
   retrieved_chunks: RetrievedChunk[];
   why_this_answer: {
-    detected_entity: string | null;
+    detected_companies: string[];
     graph_context_used: string[];
     retrieved_sources: string[];
     chunks_used: number[];

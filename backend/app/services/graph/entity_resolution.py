@@ -145,10 +145,9 @@ def detect_companies_in_text(
 ) -> list[Company]:
     """Every company the text names, in the order they first appear.
 
-    For a thesis assumption, which can name several companies at once, where
-    Ask's detector stops at the first and ignores aliases. Still exact, as the
-    rest of this module: a name, English name, ticker or alias has to appear
-    whole, never a part of one.
+    For a question to Ask and for a thesis assumption, which can each name
+    several companies at once. Still exact, as the rest of this module: a name,
+    English name, ticker or alias has to appear whole, never a part of one.
 
     Where two names overlap, the longer wins, as the more specific one: 南電
     inside 深南電路, Samsung inside Samsung Electro-Mechanics, and Taiwan

@@ -42,7 +42,10 @@ from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.ask import GraphContextKind
 from backend.app.schemas.extracted_signal import SignalType
 from backend.app.services.common.current_signals import current_extraction_run_ids
-from backend.app.services.graph.company_context import expand_graph_context
+from backend.app.services.graph.company_context import (
+    expand_graph_context,
+    neighbour_kind,
+)
 from backend.app.services.graph.entity_resolution import CompanyResolver
 from backend.app.services.graph.graph_mapping import find_node_exact
 from backend.app.services.theses.agent_runtime import DEFAULT_BUDGET, SUBMIT_TOOL
@@ -499,11 +502,11 @@ class ThesisAgentTools:
         }
 
     def node_neighbors(self, node: SupplyChainNode) -> list[dict[str, str]]:
-        """A node's suppliers and customers in the graph, then the companies
-        exposed to it. Relations read from -> to, as expand_graph_context
-        writes them."""
+        """The nodes linked to a node, each as its supplier, its customer or
+        only related, then the companies exposed to it. Relations read from ->
+        to, as expand_graph_context writes them."""
 
-        upstream = self.db.execute(
+        arriving = self.db.execute(
             select(SupplyChainNode.name, SupplyChainNodeRelation.relation_type)
             .join(
                 SupplyChainNodeRelation,
@@ -512,7 +515,7 @@ class ThesisAgentTools:
             .where(SupplyChainNodeRelation.to_node_id == node.id)
             .order_by(SupplyChainNode.name)
         ).all()
-        downstream = self.db.execute(
+        leaving = self.db.execute(
             select(SupplyChainNode.name, SupplyChainNodeRelation.relation_type)
             .join(
                 SupplyChainNodeRelation,
@@ -531,19 +534,19 @@ class ThesisAgentTools:
         return [
             *(
                 {
-                    "kind": GraphContextKind.UPSTREAM_NODE.value,
+                    "kind": neighbour_kind(relation, "from").value,
                     "name": name,
                     "relation": f"{name} -> {node.name} [{relation}]",
                 }
-                for name, relation in upstream
+                for name, relation in arriving
             ),
             *(
                 {
-                    "kind": GraphContextKind.DOWNSTREAM_NODE.value,
+                    "kind": neighbour_kind(relation, "to").value,
                     "name": name,
                     "relation": f"{node.name} -> {name} [{relation}]",
                 }
-                for name, relation in downstream
+                for name, relation in leaving
             ),
             *(
                 {
