@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import json
 import os
 import time
@@ -14,6 +15,15 @@ from backend.app.core.config import (
 )
 
 EmbeddingInputType = Literal["query", "document"]
+
+
+class EmbeddingUnavailableError(RuntimeError):
+    """The embedding service gave no answer: no connection, no answer in time, or
+    an error status after the retries.
+
+    What ProviderUnavailableError is for the model service. It is a second class
+    because rag/ does not import ai/.
+    """
 
 
 class EmbeddingProvider(ABC):
@@ -82,11 +92,8 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
         api_key: str | None = None,
         model: str = "voyage-4-lite",
         output_dimension: int = 1024,
-        # Week 9 local-corpus throttle: the current indexer sends one request per
-        # chunk, so a small fixed interval protects low-limit Voyage projects.
-        # Before production, batch multiple chunks per API request and benchmark
-        # the deployment's real limits; then configure this interval down to 0
-        # or another measured value. Keep transient-error retry/backoff enabled.
+        # The least time between two requests, for accounts with a low limit.
+        # Indexing sends many passages in each, so a document needs only a few.
         request_interval_seconds: float = 1.0,
         max_retries: int = 5,
         initial_retry_delay_seconds: float = 2.0,
@@ -147,6 +154,13 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
             self.initial_retry_delay_seconds * (2**attempt),
             self.max_retry_delay_seconds,
         )
+
+    def _no_answer(self, reason: str) -> EmbeddingUnavailableError:
+        """The page shows this message, so it is kept short. The key is taken out in
+        case the service repeats it."""
+
+        reason = reason.replace(self.api_key, "[key]")[:300]
+        return EmbeddingUnavailableError(f"Voyage gave no answer ({reason}).")
 
     def embed_text(
         self,
@@ -210,7 +224,7 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
                     response_body = json.loads(response.read().decode("utf-8"))
                 break
             except urllib.error.HTTPError as exc:
-                error_body = exc.read().decode("utf-8")
+                error_body = exc.read().decode("utf-8", errors="replace")
                 retryable = exc.code == 429 or exc.code in {
                     500,
                     502,
@@ -218,9 +232,7 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
                     504,
                 }
                 if not retryable or attempt == self.max_retries:
-                    raise RuntimeError(
-                        f"Voyage embedding request failed: {error_body}"
-                    ) from exc
+                    raise self._no_answer(f"HTTP {exc.code}: {error_body}") from exc
 
                 self._sleep(
                     self._retry_delay_seconds(
@@ -228,6 +240,9 @@ class VoyageEmbeddingProvider(EmbeddingProvider):
                         error=exc,
                     )
                 )
+            except (OSError, http.client.HTTPException) as exc:
+                # No connection, one that broke, or no answer in time.
+                raise self._no_answer(f"{type(exc).__name__}: {exc}") from exc
 
         # A batch may come back out of order, so "index" decides when present.
         # Test doubles omit it, so fall back to arrival order.

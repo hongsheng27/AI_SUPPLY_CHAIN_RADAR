@@ -15,6 +15,7 @@ from backend.app.api.routes.nodes import router as nodes_router
 from backend.app.api.routes.reports import router as reports_router
 from backend.app.api.routes.sources import router as sources_router
 from backend.app.api.routes.theses import router as theses_router
+from backend.app.rag.embeddings import EmbeddingUnavailableError
 
 app = FastAPI(
     title="AI Supply Chain Radar API",
@@ -24,13 +25,14 @@ app = FastAPI(
 
 
 @app.exception_handler(ProviderUnavailableError)
+@app.exception_handler(EmbeddingUnavailableError)
 def answer_provider_unavailable(
     _request: Request,
-    error: ProviderUnavailableError,
+    error: ProviderUnavailableError | EmbeddingUnavailableError,
 ) -> JSONResponse:
-    """A model service that is down reads the same from every route: 502, with
-    the reason. Routes with something to add, such as a mapping run that stays
-    open, still catch it first.
+    """A model or embedding service that is down reads the same from every route:
+    502, with the reason. Routes with something to add, such as a mapping run that
+    stays open, still catch it first.
     """
 
     return JSONResponse(

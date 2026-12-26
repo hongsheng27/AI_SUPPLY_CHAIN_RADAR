@@ -14,7 +14,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 # Each layer, and the layers it may import.
 LAYERS = {
-    "main": {"api", "ai"},
+    "main": {"api", "ai", "rag"},
     "api": {"services", "ai", "rag", "schemas", "models", "core"},
     "services": {"ai", "rag", "schemas", "models", "core"},
     "ai": {"schemas", "core"},

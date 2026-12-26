@@ -1,11 +1,30 @@
+import http.client
 import io
 import json
 import urllib.error
+from collections.abc import Callable, Generator
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
+from backend.app.ai.providers.mock_provider import MockProvider
+from backend.app.api.dependencies import (
+    get_db,
+    get_embedding_provider,
+    get_read_only_llm_provider,
+)
+from backend.app.core.database import Base
+from backend.app.main import app
+from backend.app.models import Company, CompanyAlias
 from backend.app.rag import embeddings
-from backend.app.rag.embeddings import MockEmbeddingProvider, VoyageEmbeddingProvider
+from backend.app.rag.embeddings import (
+    EmbeddingUnavailableError,
+    MockEmbeddingProvider,
+    VoyageEmbeddingProvider,
+)
 
 
 def test_mock_embedding_supports_pgvector_dimensions() -> None:
@@ -118,6 +137,124 @@ def test_voyage_embedding_does_not_retry_non_transient_error(
         provider.embed_text("invalid", input_type="document")
 
     assert waits == []
+
+
+def error_status(code: int, body: str) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        url="https://api.voyageai.com/v1/embeddings",
+        code=code,
+        msg="",
+        hdrs={},
+        fp=io.BytesIO(body.encode()),
+    )
+
+
+# What goes wrong, how many requests are sent, and what the reader is told. Made
+# anew for every request, because the body of an error can be read only once.
+NO_ANSWER = {
+    "refused": (lambda: error_status(401, "wrong key"), 1, "HTTP 401: wrong key"),
+    "busy": (lambda: error_status(503, "too busy"), 3, "HTTP 503: too busy"),
+    "no connection": (
+        lambda: urllib.error.URLError("connection refused"),
+        1,
+        "connection refused",
+    ),
+    "connection lost": (
+        lambda: http.client.IncompleteRead(b"half"),
+        1,
+        "IncompleteRead",
+    ),
+    "too slow": (lambda: TimeoutError("timed out"), 1, "TimeoutError: timed out"),
+}
+
+
+@pytest.mark.parametrize(
+    ("failure", "requests", "reason"), NO_ANSWER.values(), ids=NO_ANSWER
+)
+def test_voyage_that_gives_no_answer_raises_one_error_with_the_reason(
+    monkeypatch,
+    failure: Callable[[], Exception],
+    requests: int,
+    reason: str,
+) -> None:
+    sent = []
+
+    def fail(request, timeout):
+        sent.append(request)
+        raise failure()
+
+    provider = VoyageEmbeddingProvider(
+        api_key="test-key",
+        request_interval_seconds=0,
+        max_retries=2,
+        sleep_fn=lambda _seconds: None,
+    )
+    monkeypatch.setattr(embeddings, "urlopen", fail)
+
+    with pytest.raises(EmbeddingUnavailableError) as raised:
+        provider.embed_text("TSMC")
+
+    assert str(raised.value).startswith("Voyage gave no answer (")
+    assert reason in str(raised.value)
+    # Only a busy service is asked again.
+    assert len(sent) == requests
+
+
+def test_the_reason_is_short_and_never_holds_the_key(monkeypatch) -> None:
+    def refuse(request, timeout):
+        raise error_status(401, "The key test-key is not valid. " * 100)
+
+    monkeypatch.setattr(embeddings, "urlopen", refuse)
+
+    with pytest.raises(EmbeddingUnavailableError) as raised:
+        VoyageEmbeddingProvider(api_key="test-key").embed_text("TSMC")
+
+    assert "test-key" not in str(raised.value)
+    assert len(str(raised.value)) < 350
+
+
+def test_a_route_answers_502_with_the_reason(monkeypatch) -> None:
+    """No route catches the error; the app answers for all of them at once."""
+
+    def no_connection(request, timeout):
+        raise urllib.error.URLError("connection refused")
+
+    # Ask looks for company names before it searches, so it reads these two.
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(
+        bind=engine, tables=[Company.__table__, CompanyAlias.__table__]
+    )
+
+    def empty_database() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    monkeypatch.setattr(embeddings, "urlopen", no_connection)
+    monkeypatch.setattr(
+        app,
+        "dependency_overrides",
+        {
+            get_db: empty_database,
+            get_embedding_provider: lambda: VoyageEmbeddingProvider(api_key="test-key"),
+            get_read_only_llm_provider: lambda: MockProvider(),
+        },
+    )
+
+    response = TestClient(app).post(
+        "/ask",
+        json={"question": "What limits substrate supply?"},
+        headers={"X-Confirm-Provider-Action": "true"},
+    )
+    engine.dispose()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Voyage gave no answer (URLError: <urlopen error connection refused>)."
+    )
 
 
 class BatchEmbeddingResponse:
