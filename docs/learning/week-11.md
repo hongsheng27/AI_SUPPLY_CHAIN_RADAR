@@ -93,9 +93,10 @@ time and stay out of each other's files as far as possible.
   Eight scripts go, and so do three search functions and two types that nothing
   used.
 
-刪掉的腳本，和刪掉的理由。程式碼都還在 git 歷史裡。
+五個分支一共刪掉 11 支腳本：這個分支八支，其他分支三支，在最後兩列。程式碼都還在 git 歷史裡。
 
-The scripts that go, and why. All of them are still in the git history.
+Eleven scripts go in all: eight in this branch, and three in the others, in the last
+two rows. All of them are still in the git history.
 
 | 腳本 / Script | 為什麼刪 / Why it goes |
 | --- | --- |
@@ -107,6 +108,8 @@ The scripts that go, and why. All of them are still in the git history.
 | `query_company_graph_context` | 自己抄了一份查圖的邏輯，上下游也標錯；公司頁面看得到一樣的東西 / Its own copy of the graph lookup, with the same mistake in direction; the company page shows the same |
 | `search_document_chunks` | 只做向量那一半，卻說是產品的搜尋 / Only the vector half, though it says it is what the product runs |
 | `backfill_signal_graph_mapping`（和它的 `signal_graph_backfill_service` / and its service） | 另一套較弱的比對規則，不看別名；`resolve_signal_companies` 做得更好 / A second, weaker matching rule that ignores aliases; `resolve_signal_companies` does it better |
+| `extract_one_signal`、`persist_one_signal`（地基 / Foundation） | 第 4 週起就啟動不了，因為要用的函式已經不在 / Have not started since week 4, because the function they need is gone |
+| `seed_prompt_versions`（新增文件 / Add a document） | 會把今天的 prompt 記成 `v1`；改用 `register_prompt_version --all` / Would record today's prompt as `v1`; `register_prompt_version --all` takes its place |
 
 圖的頁面原本說有 89 條「舊的關係值」會顯示成 unknown。其實那 89 條的種類都正確，只是沒有附來源文件，所以改成照實說。
 
