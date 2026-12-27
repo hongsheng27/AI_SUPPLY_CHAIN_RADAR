@@ -66,6 +66,7 @@ class SourceListItem(BaseModel):
     title: str = Field(min_length=1)
     source_type: SourceType
     url: str | None = None
+    published_at: date | None = None
     signal_count: int = Field(ge=0)
     extraction_run_count: int = Field(ge=0)
 

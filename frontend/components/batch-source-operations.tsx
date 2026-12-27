@@ -13,6 +13,7 @@ import {
   extractOneSourceAction,
   indexOneSourceAction,
 } from "@/app/sources/(list)/actions";
+import { plural, providerName } from "@/components/workspace-ui";
 import type {
   BatchExtractionResult,
   BatchIndexResult,
@@ -62,26 +63,105 @@ function createIndexFailureResult(
   };
 }
 
-function resultTone(status: BatchOperationStatus | "error") {
-  if (status === "success") {
-    return "border-support/25 bg-support/8 text-support";
-  }
+function describeOutcome(
+  phase: ProviderPhase,
+  results: { status: string }[],
+  verb: string,
+) {
+  const count = (status: string) =>
+    results.filter((result) => result.status === status).length;
+  const parts = [
+    [count("success"), verb],
+    [count("failed"), "failed"],
+    [count("skipped"), "skipped because it was done before"],
+  ] as const;
 
-  if (status === "partial") {
-    return "border-source/25 bg-source/8 text-ink";
-  }
-
-  return "border-weaken/25 bg-weaken/8 text-weaken";
+  return (
+    <p
+      role={phase === "failed" ? "alert" : "status"}
+      className={`notice mt-4 ${count("failed") ? "notice-against" : ""}`}
+    >
+      {parts
+        .filter(([number]) => number > 0)
+        .map(([number, word]) => `${number} ${word}`)
+        .join(", ")}
+      .
+      {count("failed")
+        ? " The ones that failed are still selected, so you can try them again."
+        : ""}
+    </p>
+  );
 }
 
+function Progress({
+  position,
+  total,
+  seconds,
+  source,
+}: {
+  position: number;
+  total: number;
+  seconds: number;
+  source: SourceListItem;
+}) {
+  return (
+    <div role="status" className="notice mt-4">
+      <p className="font-semibold">
+        {position} of {total}: {source.title}
+        <span className="ml-3 font-normal text-muted">
+          {formatElapsedTime(seconds)}
+        </span>
+      </p>
+      <progress
+        className="mt-2 block h-1.5 w-full accent-ink"
+        max={total}
+        value={position - 1}
+        aria-label="Documents done"
+      />
+      <p className="mt-1.5 text-muted">
+        Keep this page open: the next document starts when this one is done.
+      </p>
+    </div>
+  );
+}
+
+function Results({
+  rows,
+}: {
+  rows: { id: number; title: string; outcome: string; error: string | null }[];
+}) {
+  if (!rows.length) return null;
+  return (
+    <ul className="mt-4 border-b border-line">
+      {rows.map(({ id, title, outcome, error }) => (
+        <li key={id} className="border-t border-line py-2.5">
+          <p className="flex flex-wrap justify-between gap-x-6">
+            <Link href={`/sources/${id}`} className="link font-semibold">
+              {title}
+            </Link>
+            <span className={error ? "text-against" : "text-muted"}>
+              {outcome}
+            </span>
+          </p>
+          {error ? (
+            <p className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-sm text-against">
+              {error}
+            </p>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The two things the models do with documents, for the ones that are selected.
+// It shows itself only when there is a selection or something to report.
 export function BatchSourceOperations({
-  sourceCount,
   selectedSources,
   capabilities,
   onBusyChange,
   onProviderActionComplete,
 }: {
-  sourceCount: number;
   selectedSources: SourceListItem[];
   capabilities: ProviderCapabilities;
   onBusyChange: (busy: boolean) => void;
@@ -115,15 +195,6 @@ export function BatchSourceOperations({
   const indexing = indexPhase === "running";
   const busy = extracting || indexing;
   const selectedSourceCount = selectedSources.length;
-  const succeededCount = extractResults.filter(
-    (result) => result.status === "success",
-  ).length;
-  const failedCount = extractResults.filter(
-    (result) => result.status === "failed",
-  ).length;
-  const skippedCount = extractResults.filter(
-    (result) => result.status === "skipped",
-  ).length;
   const failedSourceIds = extractResults
     .filter((result) => result.status === "failed")
     .map((result) => result.source_id);
@@ -131,15 +202,6 @@ export function BatchSourceOperations({
     failedSourceIds.length > 0 &&
     failedSourceIds.length === selectedSources.length &&
     selectedSources.every((source) => failedSourceIds.includes(source.id));
-  const indexSucceededCount = indexResults.filter(
-    (result) => result.status === "success",
-  ).length;
-  const indexFailedCount = indexResults.filter(
-    (result) => result.status === "failed",
-  ).length;
-  const indexSkippedCount = indexResults.filter(
-    (result) => result.status === "skipped",
-  ).length;
   const failedIndexSourceIds = indexResults
     .filter((result) => result.status === "failed")
     .map((result) => result.source_id);
@@ -360,313 +422,130 @@ export function BatchSourceOperations({
     }
   }
 
+  if (
+    !selectedSourceCount &&
+    extractPhase === "idle" &&
+    indexPhase === "idle"
+  ) {
+    return null;
+  }
+
   return (
-    <section className="mt-8 rounded-3xl border border-line bg-panel p-6 sm:p-7">
-      <div className="flex flex-col gap-3 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Explicit provider actions</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
-            Process the source corpus
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-            The selection below is shared by both actions. Only the action you
-            press calls its provider; completed extractions and existing
-            embeddings are skipped.
-          </p>
-        </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-          {selectedSourceCount} of {sourceCount} selected for provider actions
-        </span>
-      </div>
-
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
-        <form
-          onSubmit={handleExtractionSubmit}
-          className="rounded-2xl border border-line p-5"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Batch extraction
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                LLM · {capabilities.llm_provider}
-              </p>
-            </div>
-            <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
-              {capabilities.real_llm_enabled ? "real provider" : "mock provider"}
-            </span>
-          </div>
-
-          <label className="mt-5 flex items-start gap-3 text-xs leading-5 text-muted">
+    <section
+      aria-label="Work on the selected documents"
+      className="wrap mb-8 border-y border-ink bg-paper py-7"
+    >
+      <h2 className="heading">
+        {selectedSourceCount
+          ? `${plural(selectedSourceCount, "document")} selected`
+          : "Done"}
+      </h2>
+      <div className="mt-4 grid gap-x-14 gap-y-9 lg:grid-cols-2">
+        <form onSubmit={handleExtractionSubmit}>
+          <h3 className="font-bold">Find the signals</h3>
+          <label className="mt-1.5 flex items-start gap-3">
             <input
               type="checkbox"
               checked={extractConfirmed}
               onChange={(event) => setExtractConfirmed(event.target.checked)}
               required
               disabled={busy || selectedSourceCount === 0}
-              className="mt-0.5 size-4 accent-ink"
+              className="mt-1 size-4 shrink-0 accent-ink"
             />
             <span>
-              I confirm this batch may call the configured LLM and persist one
-              ExtractionRun per processed source.
+              Yes, send them to {providerName(capabilities.llm_provider)} and keep what it
+              finds. Documents that were read before are skipped.
+              {capabilities.real_llm_enabled ? " This costs money." : ""}
             </span>
           </label>
-
           <button
             type="submit"
             disabled={busy || selectedSourceCount === 0}
-            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-panel transition hover:bg-support disabled:cursor-wait disabled:opacity-60"
+            className="btn btn-ink mt-3.5"
           >
-            {indexing
-              ? "Not running · indexing in progress"
-              : extracting
-              ? `Processing ${currentIndex} of ${batchTotal}…`
-              : selectedSourceCount === 0
-                ? "Select sources below"
-                : retryingFailedSources
-                  ? `Retry failed (${selectedSourceCount}) · ${capabilities.llm_provider}`
-                  : `Extract selected (${selectedSourceCount}) · ${capabilities.llm_provider}`}
+            {extracting
+              ? "Reading…"
+              : retryingFailedSources
+                ? "Try again"
+                : "Find signals"}
           </button>
 
           {extracting && currentSource ? (
-            <div
-              role="status"
-              className="mt-4 rounded-xl border border-source/25 bg-source/8 px-4 py-3"
-            >
-              <div className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">
-                <span>
-                  Processing {currentIndex} of {batchTotal}
-                </span>
-                <span className="font-mono text-[10px] text-muted">
-                  {formatElapsedTime(elapsedSeconds)} elapsed
-                </span>
-              </div>
-              <p className="mt-2 truncate text-xs text-muted">
-                Source #{currentSource.id} · {currentSource.title}
-              </p>
-              <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                {extractResults.length} completed · {batchTotal - currentIndex}{" "}
-                remaining after this source
-              </p>
-              <p className="mt-2 text-[11px] leading-4 text-muted">
-                Keep this page open. Each source finishes before the next
-                provider request begins.
-              </p>
-            </div>
+            <Progress
+              position={currentIndex}
+              total={batchTotal}
+              seconds={elapsedSeconds}
+              source={currentSource}
+            />
           ) : null}
-
-          {extractPhase !== "idle" && extractPhase !== "running" ? (
-            <p
-              role={extractPhase === "failed" ? "alert" : "status"}
-              className={`mt-4 rounded-xl border px-4 py-3 text-xs leading-5 ${resultTone(extractPhase)}`}
-            >
-              Extraction complete: {succeededCount} succeeded, {failedCount}{" "}
-              failed, {skippedCount} skipped.
-              {failedCount > 0
-                ? " Failed sources remain selected below; confirm and press Retry failed to try them again."
-                : " The completed selection has been cleared."}
-            </p>
-          ) : null}
+          {extractPhase !== "idle" && !extracting
+            ? describeOutcome(extractPhase, extractResults, "read")
+            : null}
+          <Results
+            rows={extractResults.map((result) => ({
+              id: result.source_id,
+              title: result.title,
+              outcome:
+                result.status === "success"
+                  ? `${plural(result.persisted_signal_count, "signal")}, ${result.rejected_signal_count} rejected`
+                  : result.status,
+              error: result.error_message,
+            }))}
+          />
         </form>
 
-        <form
-          onSubmit={handleIndexSubmit}
-          className="rounded-2xl border border-line p-5"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Batch indexing
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                Embeddings · {capabilities.embedding_provider}
-              </p>
-            </div>
-            <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
-              {capabilities.real_embedding_enabled
-                ? "real provider"
-                : "mock provider"}
-            </span>
-          </div>
-
-          <label className="mt-5 flex items-start gap-3 text-xs leading-5 text-muted">
+        <form onSubmit={handleIndexSubmit}>
+          <h3 className="font-bold">Make them searchable for Ask</h3>
+          <label className="mt-1.5 flex items-start gap-3">
             <input
               type="checkbox"
               checked={indexConfirmed}
               onChange={(event) => setIndexConfirmed(event.target.checked)}
               required
               disabled={busy || selectedSourceCount === 0}
-              className="mt-0.5 size-4 accent-ink"
+              className="mt-1 size-4 shrink-0 accent-ink"
             />
             <span>
-              I confirm this batch may call the configured embedding provider
-              and persist vectors for unindexed chunks.
+              Yes, send their text to {providerName(capabilities.embedding_provider)} and keep
+              the result. Passages that are ready are skipped.
             </span>
           </label>
-
           <button
             type="submit"
             disabled={busy || selectedSourceCount === 0}
-            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-panel transition hover:bg-support disabled:cursor-wait disabled:opacity-60"
+            className="btn btn-ink mt-3.5"
           >
-            {extracting
-              ? "Not running · extraction in progress"
-              : indexing
-                ? `Indexing ${currentIndexPosition} of ${indexBatchTotal}…`
-                : selectedSourceCount === 0
-                  ? "Select sources below"
-                  : retryingFailedIndexes
-                    ? `Retry failed (${selectedSourceCount}) · ${capabilities.embedding_provider}`
-                    : `Index selected (${selectedSourceCount}) · ${capabilities.embedding_provider}`}
+            {indexing
+              ? "Preparing…"
+              : retryingFailedIndexes
+                ? "Try again"
+                : "Make searchable"}
           </button>
 
           {indexing && currentIndexSource ? (
-            <div
-              role="status"
-              className="mt-4 rounded-xl border border-source/25 bg-source/8 px-4 py-3"
-            >
-              <div className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">
-                <span>
-                  Indexing {currentIndexPosition} of {indexBatchTotal}
-                </span>
-                <span className="font-mono text-[10px] text-muted">
-                  {formatElapsedTime(indexElapsedSeconds)} elapsed
-                </span>
-              </div>
-              <p className="mt-2 truncate text-xs text-muted">
-                Source #{currentIndexSource.id} · {currentIndexSource.title}
-              </p>
-              <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                {indexResults.length} completed ·{" "}
-                {indexBatchTotal - currentIndexPosition} remaining after this
-                source
-              </p>
-              <p className="mt-2 text-[11px] leading-4 text-muted">
-                Keep this page open. Each source finishes before the next
-                indexing request begins.
-              </p>
-            </div>
+            <Progress
+              position={currentIndexPosition}
+              total={indexBatchTotal}
+              seconds={indexElapsedSeconds}
+              source={currentIndexSource}
+            />
           ) : null}
-
-          {indexPhase !== "idle" && indexPhase !== "running" ? (
-            <p
-              role={indexPhase === "failed" ? "alert" : "status"}
-              className={`mt-4 rounded-xl border px-4 py-3 text-xs leading-5 ${resultTone(indexPhase)}`}
-            >
-              Indexing complete: {indexSucceededCount} succeeded,{" "}
-              {indexFailedCount} failed, {indexSkippedCount} skipped.
-              {indexFailedCount > 0
-                ? " Failed sources remain selected below; confirm and press Retry failed to try them again."
-                : " The completed selection has been cleared."}
-            </p>
-          ) : null}
+          {indexPhase !== "idle" && !indexing
+            ? describeOutcome(indexPhase, indexResults, "ready")
+            : null}
+          <Results
+            rows={indexResults.map((result) => ({
+              id: result.source_id,
+              title: result.title,
+              outcome:
+                result.status === "success"
+                  ? `${result.newly_embedded_chunk_count} of ${plural(result.chunk_count, "passage")} new`
+                  : result.status,
+              error: result.error_message,
+            }))}
+          />
         </form>
       </div>
-
-      {extractResults.length > 0 ? (
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[780px] divide-y divide-line text-left text-sm">
-            <thead className="bg-canvas text-[10px] uppercase tracking-[0.1em] text-muted">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Extraction source</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Run</th>
-                <th className="px-4 py-3 font-semibold">Signals</th>
-                <th className="px-4 py-3 font-semibold">Rejected</th>
-                <th className="px-4 py-3 font-semibold">Error</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {extractResults.map((result) => (
-                <tr key={result.source_id}>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/sources/${result.source_id}`}
-                      className="font-semibold text-source underline-offset-4 hover:underline"
-                    >
-                      {result.title}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{result.status}</td>
-                  <td className="px-4 py-3">{result.extraction_run_id ?? "—"}</td>
-                  <td className="px-4 py-3">{result.persisted_signal_count}</td>
-                  <td className="px-4 py-3">{result.rejected_signal_count}</td>
-                  <td className="max-w-sm px-4 py-3 text-xs text-weaken">
-                    {result.error_message ? (
-                      <details>
-                        <summary className="cursor-pointer font-semibold">
-                          View error
-                        </summary>
-                        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-5">
-                          {result.error_message}
-                        </pre>
-                      </details>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {indexResults.length > 0 ? (
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[860px] divide-y divide-line text-left text-sm">
-            <thead className="bg-canvas text-[10px] uppercase tracking-[0.1em] text-muted">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Index source</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Chunks</th>
-                <th className="px-4 py-3 font-semibold">Embedded</th>
-                <th className="px-4 py-3 font-semibold">New vectors</th>
-                <th className="px-4 py-3 font-semibold">Provider</th>
-                <th className="px-4 py-3 font-semibold">Error</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {indexResults.map((result) => (
-                <tr key={result.source_id}>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/sources/${result.source_id}`}
-                      className="font-semibold text-source underline-offset-4 hover:underline"
-                    >
-                      {result.title}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{result.status}</td>
-                  <td className="px-4 py-3">{result.chunk_count}</td>
-                  <td className="px-4 py-3">{result.embedded_chunk_count}</td>
-                  <td className="px-4 py-3">
-                    {result.newly_embedded_chunk_count}
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {result.embedding_provider ?? "—"}
-                  </td>
-                  <td className="max-w-xs px-4 py-3 text-xs text-weaken">
-                    {result.error_message ? (
-                      <details>
-                        <summary className="cursor-pointer font-semibold">
-                          View error
-                        </summary>
-                        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-5">
-                          {result.error_message}
-                        </pre>
-                      </details>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
     </section>
   );
 }

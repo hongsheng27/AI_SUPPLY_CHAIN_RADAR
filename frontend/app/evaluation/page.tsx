@@ -1,73 +1,59 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
-import {
-  EmptyState,
-  WorkspaceHeader,
-} from "@/components/workspace-ui";
+import { EmptyState, PageHead, plural } from "@/components/workspace-ui";
 import { fetchEvaluationRuns } from "@/lib/api/workspace";
 
-function resultRate(passed: number, total: number) {
-  return total ? `${Math.round((passed / total) * 100)}%` : "—";
-}
+export const metadata: Metadata = { title: "Extraction checks" };
 
 export default async function EvaluationPage() {
   const evaluation = await fetchEvaluationRuns();
+
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <WorkspaceHeader
-        code="EVAL"
-        eyebrow="Validation / Stored baseline"
-        title="Evaluation dashboard"
-        description="Stored run metadata and expected-vs-actual results. This page never starts a new evaluation."
-        meta={
-          <span className="font-mono text-xs text-muted">
-            {evaluation.labeled_case_count} labeled cases
-          </span>
-        }
-      />
-      <div className="mt-6 rounded-2xl border border-missing/25 bg-missing/8 p-4 text-xs leading-6 text-missing">
-        {evaluation.limitation_note}
-      </div>
-      <section className="mt-8">
+    <>
+      <PageHead title="Extraction checks">
+        <p className="text-lg text-muted">
+          Stored runs that compare what the model extracted with{" "}
+          {plural(evaluation.labeled_case_count, "labelled example")}. Opening
+          this page starts no run.
+        </p>
         {evaluation.items.length ? (
-          <div className="space-y-4">
+          <p className="notice">{evaluation.limitation_note}</p>
+        ) : null}
+      </PageHead>
+      <div className="wrap pb-14">
+        {evaluation.items.length ? (
+          <ul>
             {evaluation.items.map((run) => (
-              <Link
-                key={run.id}
-                href={`/evaluation/${run.id}`}
-                className="grid gap-5 rounded-3xl border border-line bg-panel p-6 transition hover:border-ink/25 md:grid-cols-[minmax(0,1fr)_repeat(4,110px)] md:items-center"
-              >
-                <div>
-                  <p className="eyebrow">Evaluation run #{run.id}</p>
-                  <h2 className="mt-2 font-semibold">
-                    {run.model_provider} / {run.model_name}
-                  </h2>
-                  <p className="mt-1 text-xs text-muted">
-                    {run.prompt_name ?? "Prompt not linked"}{" "}
-                    {run.prompt_version ?? ""}
-                  </p>
-                </div>
-                {[
-                  ["Pass rate", resultRate(run.passed_cases, run.total_cases)],
-                  ["Passed", run.passed_cases],
-                  ["Partial", run.partial_cases],
-                  ["Failed", run.failed_cases],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl bg-canvas/70 p-3">
-                    <p className="text-[10px] text-muted">{label}</p>
-                    <p className="mt-1 font-semibold">{value}</p>
-                  </div>
-                ))}
-              </Link>
+              <li key={run.id} className="border-t border-line">
+                <Link
+                  href={`/evaluation/${run.id}`}
+                  className="grid gap-x-14 gap-y-1 py-4 hover:bg-paper md:grid-cols-2"
+                >
+                  <span>
+                    <span className="block font-semibold">{run.model_name}</span>
+                    <span className="text-sm text-muted">
+                      {run.model_provider}, prompt{" "}
+                      {run.prompt_version ?? "not recorded"}
+                    </span>
+                  </span>
+                  <span>
+                    <b>
+                      {run.passed_cases} of {run.total_cases} right
+                    </b>
+                    , {run.partial_cases} partly, {run.failed_cases} wrong
+                  </span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
           <EmptyState
-            title="No evaluation runs."
-            body="This dashboard reads stored runs only and will not create a baseline automatically."
+            title="No run is stored"
+            body="The results of the checks that were run by script are in docs/evaluation.md."
           />
         )}
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { extractSourceAction } from "@/app/sources/[sourceId]/actions";
+import { providerName } from "@/components/workspace-ui";
 import type {
   ExtractionFormState,
   ProviderCapabilities,
@@ -16,34 +17,32 @@ const initialState: ExtractionFormState = {
 export function ExtractionButton({
   sourceId,
   capabilities,
+  again,
 }: {
   sourceId: number;
   capabilities: ProviderCapabilities;
+  // Whether the document has been read before.
+  again: boolean;
 }) {
   const action = extractSourceAction.bind(null, sourceId);
-  const [state, formAction, pending] = useActionState(
-    action,
-    initialState,
-  );
+  const [state, formAction, pending] = useActionState(action, initialState);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="max-w-md">
       <button
         type="submit"
         disabled={pending}
-        className="rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-panel disabled:cursor-wait disabled:opacity-60"
+        className={`btn ${again ? "" : "btn-ink"}`}
       >
-        {pending
-          ? "Running extraction…"
-          : `Run extraction · ${capabilities.llm_provider}`}
+        {pending ? "Reading…" : again ? "Find the signals again" : "Find signals"}
       </button>
-      <p className="mt-2 max-w-xs text-xs leading-5 text-muted">
-        Explicit action using configured LLM provider{" "}
-        <strong>{capabilities.llm_provider}</strong>. Persists an
-        ExtractionRun.
+      <p className="mt-2 text-sm text-muted">
+        {again
+          ? `Calls ${providerName(capabilities.llm_provider)} and replaces the signals below. A thesis then has to judge the new ones.`
+          : `Calls ${providerName(capabilities.llm_provider)} to read the document.`}
       </p>
       {state.status === "error" ? (
-        <p role="alert" className="mt-2 text-xs text-weaken">
+        <p role="alert" className="notice notice-against mt-3">
           {state.message}
         </p>
       ) : null}

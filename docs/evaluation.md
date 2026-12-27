@@ -33,7 +33,8 @@ size. The detailed records, in Chinese, are in
 - **Ask citations.** An exact id means the citation names a passage that was
   given to the model. It does not mean the passage backs the sentence. The
   excerpts are less exact: 118 of 199 matched their passage word for word, and
-  the rest were shortened or reworded, although the page shows them as quotes.
+  the rest were shortened or reworded. The page highlights an excerpt only when
+  the document has those exact words, and says so when it does not.
 - **Thesis candidates.** The reference answers come from the same model that
   judges in the product, so this measures retrieval against the system's own
   judge, not against the truth.

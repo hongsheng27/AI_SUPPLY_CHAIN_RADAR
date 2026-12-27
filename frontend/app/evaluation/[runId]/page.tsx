@@ -1,14 +1,24 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { formatEnum } from "@/components/workspace-ui";
+import {
+  BackLink,
+  formatEnum,
+  PageHead,
+  sentenceCase,
+} from "@/components/workspace-ui";
 import { fetchEvaluationRun } from "@/lib/api/workspace";
+import type { EvaluationResultStatus } from "@/lib/api/workspace-contract";
 
-function statusClass(value: string) {
-  if (value === "pass") return "semantic-chip--support";
-  if (value === "fail") return "border-weaken/20 bg-weaken/8 text-weaken";
-  return "semantic-chip--missing";
-}
+export const metadata: Metadata = { title: "Extraction check" };
+
+const RESULT: Record<EvaluationResultStatus, { word: string; tone: string }> = {
+  pass: { word: "Right", tone: "text-for" },
+  partial: { word: "Partly right", tone: "" },
+  fail: { word: "Wrong", tone: "text-against" },
+  not_evaluated: { word: "Not checked", tone: "text-muted" },
+};
 
 export default async function EvaluationRunPage(
   props: PageProps<"/evaluation/[runId]">,
@@ -17,116 +27,96 @@ export default async function EvaluationRunPage(
   if (!/^[1-9]\d*$/.test(runId)) notFound();
   const run = await fetchEvaluationRun(Number(runId));
   if (!run) notFound();
-  const metricEntries = Object.entries(run.metrics ?? {}).filter(
-    ([, value]) => typeof value === "number",
+  const metrics = Object.entries(run.metrics ?? {}).filter(
+    (entry): entry is [string, number] => typeof entry[1] === "number",
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <Link href="/evaluation" className="eyebrow hover:text-ink">
-        ← Back to evaluation
-      </Link>
-      <header className="mt-7 border-b border-line pb-8">
-        <p className="eyebrow">Stored run #{run.id}</p>
-        <h1 className="mt-4 text-4xl font-semibold tracking-[-0.045em]">
-          {run.model_provider} / {run.model_name}
-        </h1>
-        <p className="mt-3 text-sm text-muted">
-          {run.prompt_name ?? "Prompt not linked"} ·{" "}
-          {run.prompt_version ?? "version not recorded"}
+    <>
+      <PageHead
+        above={<BackLink href="/evaluation">Extraction checks</BackLink>}
+        title={`${run.passed_cases} of ${run.total_cases} right`}
+      >
+        <p className="text-lg text-muted">
+          {run.model_name} from {run.model_provider}, prompt{" "}
+          {run.prompt_version ?? "not recorded"}. {run.partial_cases} partly
+          right, {run.failed_cases} wrong.
         </p>
-      </header>
+        <p className="notice">{run.limitation_note}</p>
+      </PageHead>
 
-      <section className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          ["Total", run.total_cases],
-          ["Passed", run.passed_cases],
-          ["Partial", run.partial_cases],
-          ["Failed", run.failed_cases],
-        ].map(([label, value]) => (
-          <article key={label} className="rounded-2xl border border-line bg-panel p-5">
-            <p className="eyebrow">{label}</p>
-            <p className="mt-3 text-3xl font-semibold">{value}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="mt-8 rounded-3xl border border-line bg-panel p-6">
-        <p className="eyebrow">Field-level metrics</p>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {metricEntries.map(([key, value]) => (
-            <div key={key} className="rounded-xl bg-canvas/70 p-4">
-              <p className="text-[10px] text-muted">{formatEnum(key)}</p>
-              <p className="mt-2 font-mono text-lg font-semibold">
-                {typeof value === "number" && value <= 1
-                  ? `${Math.round(value * 100)}%`
-                  : String(value)}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-10">
-        <p className="eyebrow">Case drill-down</p>
-        <h2 className="mt-2 text-2xl font-semibold">Expected vs actual</h2>
-        <div className="mt-5 space-y-4">
-          {run.results.map((result) => (
-            <article
-              key={result.id}
-              className="rounded-3xl border border-line bg-panel p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className={`semantic-chip ${statusClass(result.result)}`}>
-                  {result.result}
-                </span>
-                {result.source_document_id ? (
-                  <Link
-                    href={`/sources/${result.source_document_id}`}
-                    className="text-xs font-semibold text-source hover:underline"
-                  >
-                    {result.source_title ?? "Source"} →
-                  </Link>
-                ) : null}
+      {metrics.length ? (
+        <section className="sheet wrap border-y border-ink py-7">
+          <h2 className="heading">Field by field</h2>
+          <dl className="mt-3 grid gap-x-12 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+            {metrics.map(([key, value]) => (
+              <div key={key}>
+                <dt>{sentenceCase(key)}</dt>
+                <dd className="text-2xl font-extrabold">
+                  {value <= 1 ? `${Math.round(value * 100)}%` : value}
+                </dd>
               </div>
-              <p className="mt-4 line-clamp-3 text-xs leading-6 text-muted">
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
+      <section className="wrap pb-14 pt-8">
+        <h2 className="heading mb-4">Example by example</h2>
+        {run.results.map((result) => (
+          <article
+            key={result.id}
+            className="grid gap-x-14 gap-y-3 border-t border-line py-5 md:grid-cols-2"
+          >
+            <div>
+              <h3 className={`font-bold ${RESULT[result.result].tone}`}>
+                {RESULT[result.result].word}
+              </h3>
+              <p className="mt-1 line-clamp-4 font-serif text-[1.0625rem]">
                 {result.input_text}
               </p>
-              <div className="mt-5 grid gap-3 md:grid-cols-3">
+              {result.source_document_id ? (
+                <Link
+                  href={`/sources/${result.source_document_id}`}
+                  className="link text-[0.9375rem] font-semibold"
+                >
+                  {result.source_title ?? "The document"}
+                </Link>
+              ) : null}
+            </div>
+            <table className="self-start text-left text-[0.9375rem]">
+              <thead>
+                <tr className="text-muted">
+                  <th className="pr-4 font-normal" />
+                  <th className="pr-4 font-normal">Label</th>
+                  <th className="font-normal">Model</th>
+                </tr>
+              </thead>
+              <tbody>
                 {[
                   [
                     "Company",
                     result.expected_company_name,
                     result.actual_company_name,
                   ],
+                  ["Step", result.expected_node_name, result.actual_node_name],
                   [
-                    "Node",
-                    result.expected_node_name,
-                    result.actual_node_name,
-                  ],
-                  [
-                    "Signal type",
+                    "Type",
                     result.expected_signal_type,
                     result.actual_signal_type,
                   ],
                 ].map(([label, expected, actual]) => (
-                  <div key={label} className="rounded-xl bg-canvas/70 p-4 text-xs">
-                    <p className="font-semibold">{label}</p>
-                    <p className="mt-2 text-muted">
-                      Expected: {expected ?? "null"}
-                    </p>
-                    <p className="mt-1">Actual: {actual ?? "null"}</p>
-                  </div>
+                  <tr key={label} className="align-top">
+                    <th className="pr-4 font-semibold">{label}</th>
+                    <td className="pr-4">{formatEnum(expected ?? "none")}</td>
+                    <td>{formatEnum(actual ?? "none")}</td>
+                  </tr>
                 ))}
-              </div>
-            </article>
-          ))}
-        </div>
+              </tbody>
+            </table>
+          </article>
+        ))}
       </section>
-
-      <p className="mt-8 rounded-2xl border border-missing/20 bg-missing/7 p-4 text-xs leading-6 text-missing">
-        {run.limitation_note}
-      </p>
-    </div>
+    </>
   );
 }

@@ -148,6 +148,7 @@ def list_source_documents(
             title=source_document.title,
             source_type=source_document.source_type,
             url=source_document.url,
+            published_at=source_document.published_at,
             signal_count=int(signal_count),
             extraction_run_count=int(extraction_run_count),
         )

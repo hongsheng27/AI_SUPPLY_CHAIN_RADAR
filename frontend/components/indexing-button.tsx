@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { indexSourceAction } from "@/app/sources/[sourceId]/actions";
+import { providerName } from "@/components/workspace-ui";
 import type {
   IndexingFormState,
   SourceSearchIndexRead,
@@ -14,6 +15,7 @@ const initialState: IndexingFormState = {
   message: "",
 };
 
+// Shown until the whole document can be searched.
 export function IndexingButton({
   sourceId,
   searchIndex,
@@ -24,57 +26,22 @@ export function IndexingButton({
   capabilities: ProviderCapabilities;
 }) {
   const action = indexSourceAction.bind(null, sourceId);
-  const [state, formAction, pending] = useActionState(
-    action,
-    initialState,
-  );
-  const indexed = searchIndex.status === "indexed";
-
-  const label = pending
-    ? "Indexing for search…"
-    : indexed
-      ? "Indexed for search"
-      : searchIndex.status === "partial"
-        ? `Resume indexing · ${capabilities.embedding_provider}`
-        : `Index for search · ${capabilities.embedding_provider}`;
+  const [state, formAction, pending] = useActionState(action, initialState);
+  if (searchIndex.status === "indexed") return null;
 
   return (
-    <form action={formAction}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
-          Search index
-        </p>
-        <span
-          className={`rounded-full border px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] ${
-            indexed
-              ? "border-support/25 bg-support/8 text-support"
-              : "border-line bg-canvas text-muted"
-          }`}
-        >
-          {searchIndex.status.replaceAll("_", " ")}
-        </span>
-      </div>
-
-      <button
-        type="submit"
-        disabled={pending || indexed}
-        className={`mt-3 w-full rounded-xl px-5 py-3 text-sm font-semibold disabled:cursor-default ${
-          indexed
-            ? "border border-support/25 bg-support/8 text-support"
-            : "bg-ink text-panel disabled:cursor-wait disabled:opacity-60"
-        }`}
-      >
-        {label}
+    <form action={formAction} className="max-w-md">
+      <button type="submit" disabled={pending} className="btn">
+        {pending ? "Preparing…" : "Make searchable for Ask"}
       </button>
-
-      <p className="mt-2 text-xs leading-5 text-muted">
-        {searchIndex.embedded_chunk_count} /{" "}
-        {searchIndex.chunk_count || "—"} chunks embedded. Explicit
-        action uses <strong>{capabilities.embedding_provider}</strong>.
+      <p className="mt-2 text-sm text-muted">
+        Calls {providerName(capabilities.embedding_provider)}.
+        {searchIndex.status === "partial"
+          ? ` ${searchIndex.embedded_chunk_count} of ${searchIndex.chunk_count} passages are ready.`
+          : ""}
       </p>
-
       {state.status === "error" ? (
-        <p role="alert" className="mt-2 text-xs text-weaken">
+        <p role="alert" className="notice notice-against mt-3">
           {state.message}
         </p>
       ) : null}

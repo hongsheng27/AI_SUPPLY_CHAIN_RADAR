@@ -154,7 +154,7 @@ function summarizeBatchResults(
 
   return {
     status,
-    message: `${succeeded} source(s) saved, ${failed} failed.`,
+    message: `${succeeded} saved, ${failed} failed.`,
     results,
   };
 }
@@ -171,28 +171,28 @@ export async function createManualSourceAction(
   const fieldErrors: ManualSourceActionState["fieldErrors"] = {};
 
   if (!title) {
-    fieldErrors.title = "Enter a source title.";
+    fieldErrors.title = "Enter a title.";
   }
 
   if (!isSourceType(sourceType)) {
-    fieldErrors.source_type = "Choose a valid source type.";
+    fieldErrors.source_type = "Choose a type.";
   }
 
   if (rawUrl && url === null) {
-    fieldErrors.url = "Use a complete http:// or https:// URL.";
+    fieldErrors.url = "Use a full address that starts with http:// or https://.";
   }
 
   if (!rawText) {
-    fieldErrors.raw_text = "Paste the source text.";
+    fieldErrors.raw_text = "Paste the text.";
   } else if (rawText.length > MAX_RAW_TEXT_LENGTH) {
     fieldErrors.raw_text =
-      "Keep the source text under 200,000 characters for this form.";
+      "Keep the text under 200,000 characters.";
   }
 
   if (Object.keys(fieldErrors).length > 0 || !isSourceType(sourceType)) {
     return {
       status: "error",
-      message: "Check the highlighted fields and try again.",
+      message: "Check the fields marked below and try again.",
       fieldErrors,
     };
   }
@@ -209,11 +209,12 @@ export async function createManualSourceAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The source could not be saved: ${describeApiRequestError(error)}`,
+      message: `The document could not be saved: ${describeApiRequestError(error)}`,
     };
   }
 
   revalidatePath("/sources");
+  revalidatePath("/");
   redirect(`/sources/${result.source.id}`);
 }
 
@@ -244,7 +245,7 @@ export async function createBatchSourcesAction(
   if (metadataEntries === null) {
     return {
       status: "error",
-      message: "The metadata review payload is missing or invalid.",
+      message: "The details of the files did not arrive. Choose the files again.",
       results: [],
     };
   }
@@ -252,7 +253,7 @@ export async function createBatchSourcesAction(
   if (metadataEntries.length !== fileEntries.length) {
     return {
       status: "error",
-      message: "The selected files and metadata review rows do not match.",
+      message: "The files and their details do not match. Choose the files again.",
       results: [],
     };
   }
@@ -294,7 +295,7 @@ export async function createBatchSourcesAction(
 
   for (const [index, entry] of fileEntries.entries()) {
     if (!(entry instanceof File)) {
-      results.push(failedUploadResult(`file-${index + 1}`, "Invalid file input."));
+      results.push(failedUploadResult(`file-${index + 1}`, "This is not a file."));
       continue;
     }
 
@@ -319,7 +320,7 @@ export async function createBatchSourcesAction(
 
     if (metadata === null) {
       results.push(
-        failedUploadResult(entry.name, "Review and correct this file's metadata."),
+        failedUploadResult(entry.name, "Some of this file's details are missing or wrong."),
       );
       continue;
     }
@@ -328,7 +329,7 @@ export async function createBatchSourcesAction(
       results.push(
         failedUploadResult(
           entry.name,
-          "The Source URL is assigned to more than one file in this batch.",
+          "This address is given to more than one file.",
         ),
       );
       continue;
@@ -374,7 +375,7 @@ export async function createBatchSourcesAction(
       results.push(
         failedUploadResult(
           entry.name,
-          `The source could not be saved: ${describeApiRequestError(error)}`,
+          `The document could not be saved: ${describeApiRequestError(error)}`,
         ),
       );
     }
@@ -382,6 +383,7 @@ export async function createBatchSourcesAction(
 
   if (results.some((result) => result.status !== "failed")) {
     revalidatePath("/sources");
+    revalidatePath("/");
   }
 
   const summary = summarizeBatchResults(results);

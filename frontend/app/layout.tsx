@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Libre_Franklin, Source_Serif_4 } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const franklin = Libre_Franklin({
+  variable: "--font-franklin",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Only for words quoted from a document, so they never look like the app's own.
+const sourceSerif = Source_Serif_4({
+  variable: "--font-source-serif",
   subsets: ["latin"],
 });
 
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
     template: "%s · AI Supply Chain Radar",
   },
   description:
-    "An evidence-first AI research workbench for supply-chain intelligence.",
+    "Which documents back a supply-chain thesis, and which speak against it.",
 };
 
 export default function RootLayout({
@@ -30,9 +31,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${franklin.variable} ${sourceSerif.variable} antialiased`}
     >
-      <body className="min-h-full">
+      <body>
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { mapEvidenceStepAction } from "@/app/theses/[thesisId]/actions";
-import { formatEnum, plural } from "@/components/workspace-ui";
+import { PageHead, plural, providerName } from "@/components/workspace-ui";
 import type {
   AgentProgress,
   ChangedAssumption,
@@ -12,6 +12,7 @@ import type {
   MapEvidenceStepResult,
   ProviderCapabilities,
 } from "@/lib/api/workspace-contract";
+import { STATE_LABEL } from "@/lib/judgments";
 
 type Progress = { runId: number; done: number; total: number; failed: number };
 
@@ -28,7 +29,7 @@ function formatElapsedTime(totalSeconds: number) {
 
 // Done counts failed pairs too: a pair is done once the run has tried it.
 function pairsLine({ done, total, failed }: Progress) {
-  return `${done} of ${total} pairs done, ${failed} failed`;
+  return `${done} of ${plural(total, "pair")} done${failed ? `, ${failed} failed` : ""}`;
 }
 
 // The round the step in flight works on (week-10.md §2.6 階段三). Round one
@@ -40,30 +41,41 @@ function stageLine({ phase, agent }: Round) {
     return null;
   }
   if (!agent.planned) {
-    return "Round one · judging the planned candidates";
+    return "Judging the signals the search found";
   }
 
   const agents = agent.ran + agent.queued;
   return phase === "agent"
-    ? `Round two · agent ${agent.ran + 1} of ${agents} is searching`
-    : `Round two · judging what agent ${agent.ran} of ${agents} nominated`;
+    ? `Agent ${agent.ran + 1} of ${agents} is looking for what the search missed`
+    : `Judging what agent ${agent.ran} of ${agents} found`;
 }
 
 // Batch evidence mapping (week-10.md §2.5): the page drives a run one step per
 // request, as the batch source operations do, until the API says it is done.
 // The run lives on the server, so leaving or reloading the page loses nothing:
 // the page reads the open run back and continues it from where it stopped.
+//
+// It is the top of the thesis page: the button beside the title opens the panel
+// below it. An open run starts with the panel open.
 export function ThesisEvidenceMapping({
   thesisId,
+  title,
+  above,
   capabilities,
   openRun,
+  children,
 }: {
   thesisId: number;
+  title: string;
+  above: React.ReactNode;
   capabilities: ProviderCapabilities;
   // The thesis's open run as the server read it, if there is one.
   openRun: Progress | null;
+  // What stands under the title.
+  children: React.ReactNode;
 }) {
   const router = useRouter();
+  const [expanded, setExpanded] = useState(openRun !== null);
   const [phase, setPhase] = useState<MappingPhase>("idle");
   const [confirmed, setConfirmed] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -238,171 +250,156 @@ export function ThesisEvidenceMapping({
   // has one.
   const roundTwo = round?.agent?.planned ? round.agent : null;
   const buttonLabel = running
-    ? progress
-      ? round?.phase === "agent"
-        ? `Agent searching · ${pairsLine(progress)}…`
-        : `Judging · ${pairsLine(progress)}…`
-      : "Opening a run…"
+    ? "Judging…"
     : openRun
-      ? `Continue run #${openRun.runId} · ${openRun.done} of ${openRun.total} done`
-      : `Map evidence · ${capabilities.llm_provider}`;
+      ? "Continue judging"
+      : "Start judging";
 
   return (
-    <section className="mt-8 rounded-3xl border border-line bg-panel p-6 sm:p-7">
-      <div className="flex flex-col gap-3 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Explicit provider action</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
-            Map evidence to these assumptions
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-            Opening a run plans candidate signals for each assumption, which
-            embeds signal summaries. Each step then asks the judge about up to
-            ten candidate pairs. A pair judged before is never judged again.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
-            LLM · {capabilities.llm_provider} ·{" "}
-            {capabilities.real_llm_enabled ? "real" : "mock"}
-          </span>
-          <span className="rounded-full border border-line bg-canvas px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
-            Embeddings · {capabilities.embedding_provider} ·{" "}
-            {capabilities.real_embedding_enabled ? "real" : "mock"}
-          </span>
-        </div>
-      </div>
-
-      <form onSubmit={handleSubmit} className="mt-6 max-w-2xl">
-        <label className="flex items-start gap-3 text-xs leading-5 text-muted">
-          <input
-            type="checkbox"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-            required
-            disabled={running}
-            className="mt-0.5 size-4 accent-ink"
-          />
-          <span>
-            I confirm this run may call the configured LLM once for each
-            candidate pair, and the embedding provider while it plans, and
-            persist the judgments.
-          </span>
-        </label>
-
-        <button
-          type="submit"
-          disabled={running}
-          className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-panel transition hover:bg-support disabled:cursor-wait disabled:opacity-60"
-        >
-          {buttonLabel}
-        </button>
-      </form>
-
-      {running ? (
-        <div
-          role="status"
-          className="mt-4 max-w-2xl rounded-xl border border-source/25 bg-source/8 px-4 py-3"
-        >
-          <div className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">
-            <span>
-              {shown
-                ? `Run #${shown.runId} · ${pairsLine(shown)}`
-                : "Planning candidates…"}
-            </span>
-            <span className="font-mono text-[10px] text-muted">
-              {formatElapsedTime(elapsedSeconds)} elapsed
-            </span>
-          </div>
-          {stage ? (
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.08em] text-source">
-              {stage}
-            </p>
-          ) : null}
-          <p className="mt-2 text-[11px] leading-4 text-muted">
-            Keep this page open while it runs. If you leave or reload it, the
-            page stops asking after the step in progress, which still finishes
-            on the server; the run stays open and this button continues it.
-          </p>
+    <>
+      <PageHead
+        above={above}
+        title={title}
+        action={
           <button
             type="button"
-            onClick={() => {
-              stopRequested.current = true;
-              setStopping(true);
-            }}
-            disabled={stopping}
-            className="mt-3 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas disabled:cursor-wait disabled:opacity-60"
+            className="btn btn-ink"
+            aria-expanded={expanded}
+            aria-controls="judge-signals"
+            onClick={() => setExpanded(!expanded)}
           >
-            {stopping ? "Stopping after this step…" : "Stop after this step"}
+            Judge new signals
           </button>
-        </div>
-      ) : null}
+        }
+      >
+        {children}
+      </PageHead>
 
-      {!running && openRun && phase === "idle" ? (
-        <p
-          role="status"
-          className="mt-4 max-w-2xl rounded-xl border border-source/25 bg-source/8 px-4 py-3 text-xs leading-5 text-ink"
-        >
-          Run #{openRun.runId} is open: {pairsLine(openRun)}. Continue it to
-          judge the rest.
-        </p>
-      ) : null}
-
-      {phase === "stopped" && message ? (
-        <p
-          role="alert"
-          className="mt-4 max-w-2xl rounded-xl border border-weaken/25 bg-weaken/8 px-4 py-3 text-xs leading-5 text-weaken"
-        >
-          {message}
-          {shown ? ` So far: ${pairsLine(shown)}.` : null}
-        </p>
-      ) : null}
-
-      {phase === "done" && progress ? (
-        <div
-          role="status"
-          className="mt-4 max-w-3xl rounded-xl border border-support/25 bg-support/8 px-4 py-3 text-xs leading-5 text-ink"
-        >
-          <p className="font-semibold">
-            Run #{progress.runId} finished: {pairsLine(progress)}.
+      <section
+        id="judge-signals"
+        hidden={!expanded}
+        aria-label="Judge new signals"
+        className="wrap mb-8 border-y border-ink bg-paper py-7"
+      >
+        <div className="max-w-2xl">
+          <p>
+            This looks for signals that fit each assumption, then asks{" "}
+            {providerName(capabilities.llm_provider)} about each pair: for, against or
+            neither. A pair that was judged before is not judged again.
           </p>
-          {changed && changed.length ? (
-            <>
-              <p className="mt-2">
-                This run changed the evidence state of {changed.length}{" "}
-                {changed.length === 1 ? "assumption" : "assumptions"}:
+
+          <form onSubmit={handleSubmit} className="mt-4">
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                required
+                disabled={running}
+                className="mt-1 size-4 shrink-0 accent-ink"
+              />
+              <span>
+                Yes, call {providerName(capabilities.llm_provider)} once for each new pair and{" "}
+                {providerName(capabilities.embedding_provider)} for the search, and keep the
+                answers.
+                {capabilities.real_llm_enabled ? " These calls cost money." : ""}
+              </span>
+            </label>
+            <button
+              type="submit"
+              disabled={running}
+              className="btn btn-ink mt-4"
+            >
+              {buttonLabel}
+            </button>
+          </form>
+
+          {running ? (
+            <div role="status" className="notice mt-5">
+              <p className="font-semibold">
+                {shown
+                  ? `Run ${shown.runId}: ${pairsLine(shown)}`
+                  : "Looking for signals…"}
+                <span className="ml-3 font-normal text-muted">
+                  {formatElapsedTime(elapsedSeconds)}
+                </span>
               </p>
-              <ul className="mt-2 space-y-1.5">
-                {changed.map((change) => (
-                  <li key={change.assumption_id}>
-                    <span className="font-semibold">{change.description}</span>{" "}
-                    <span className="text-muted">
-                      {formatEnum(change.before)} → {formatEnum(change.after)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="mt-2">
-              No assumption changed its evidence state in this run.
-            </p>
-          )}
-          {roundTwo ? (
-            <p className="mt-2">
-              {roundTwo.ran
-                ? `Round two: ${plural(roundTwo.ran, "agent")} looked for what round one missed. Any judgment an agent brought in is marked “found by agent”.`
-                : "Round two: no assumption called for an agent."}
+              {shown && shown.total ? (
+                <progress
+                  className="mt-2 block h-1.5 w-full accent-ink"
+                  max={shown.total}
+                  value={shown.done}
+                  aria-label="Pairs done"
+                />
+              ) : null}
+              {stage ? <p className="mt-1.5">{stage}.</p> : null}
+              <p className="mt-1.5 text-muted">
+                Keep this page open. If you leave, the step in progress still
+                finishes, and you can continue the run later.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  stopRequested.current = true;
+                  setStopping(true);
+                }}
+                disabled={stopping}
+                className="btn mt-3"
+              >
+                {stopping ? "Stopping after this step…" : "Stop after this step"}
+              </button>
+            </div>
+          ) : null}
+
+          {!running && openRun && phase === "idle" ? (
+            <p role="status" className="notice mt-5">
+              Run {openRun.runId} is not finished: {pairsLine(openRun)}.
+              Continue it to judge the rest.
             </p>
           ) : null}
-          {progress.failed > 0 ? (
-            <p className="mt-2 text-muted">
-              Failed pairs are not tried again in this run; the next run plans
-              them afresh.
+
+          {phase === "stopped" && message ? (
+            <p role="alert" className="notice notice-against mt-5">
+              {message}
+              {shown ? ` So far: ${pairsLine(shown)}.` : null}
             </p>
+          ) : null}
+
+          {phase === "done" && progress ? (
+            <div role="status" className="notice mt-5 space-y-2">
+              <p className="font-semibold">
+                Run {progress.runId} finished: {pairsLine(progress)}.
+              </p>
+              {changed && changed.length ? (
+                <>
+                  <p>{plural(changed.length, "assumption")} changed:</p>
+                  <ul className="space-y-1.5">
+                    {changed.map((change) => (
+                      <li key={change.assumption_id}>
+                        <b>{change.description}</b> From{" "}
+                        {STATE_LABEL[change.before].toLowerCase()} to{" "}
+                        {STATE_LABEL[change.after].toLowerCase()}.
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>No assumption changed its state.</p>
+              )}
+              {roundTwo ? (
+                <p>
+                  {roundTwo.ran
+                    ? `${plural(roundTwo.ran, "agent")} looked for what the search missed. Signals they brought in say “Found by the agent”.`
+                    : "No assumption needed an agent to look further."}
+                </p>
+              ) : null}
+              {progress.failed > 0 ? (
+                <p>The next run tries the failed pairs again.</p>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
-    </section>
+      </section>
+    </>
   );
 }
