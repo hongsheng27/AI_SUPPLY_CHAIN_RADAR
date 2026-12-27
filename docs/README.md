@@ -25,5 +25,5 @@ Not descriptions of the current system:
 | --- | --- |
 | [learning/](learning/) | One note for each week of building, in Chinese. Paths and numbers are those of that week |
 | [history/](history/) | The first plan and data model, kept as they were |
-| [demo-script.md](demo-script.md) | An early demo plan, to be rewritten before recording |
+| [demo-script.md](demo-script.md) | How to show the project in two minutes, and what must not be on screen |
 | [future-iterations.md](future-iterations.md) | Ideas that were put off |

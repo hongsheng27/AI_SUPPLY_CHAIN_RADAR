@@ -1,192 +1,69 @@
-# AI Supply Chain Radar — 3–5 Minute Demo
+# Demo script
 
-## Before recording
+How to show this project in about two minutes, live or as a recording.
+
+## Before you start
+
+**What may be on screen.** The 26 documents are private, so their text must not
+appear in anything public. The only text to show is
+[the sample article](samples/sample-article.md), which was written for this repo.
+Counts and document titles are fine. In practice:
+
+| Page | Safe to show | Keep out of the picture |
+| --- | --- | --- |
+| Theses (home) | All of it | |
+| A thesis | The cards and the chart. The chosen signal only when it comes from the sample article | The lists of quotes under the chart |
+| Document | The sample article | Every other document |
+| Ask | An answer that cites the sample article | Any part that cites another document |
+| Graph | The map | The page behind "Stated in a document" |
+
+**Use a copy of the database.** The demo adds a document and new judgments. Restore
+a dump into a second Postgres, and start the backend with its `DATABASE_URL`.
+
+**Start both servers.** Build the frontend first, so the developer badge is not in
+the picture:
 
 ```bash
-.venv/bin/alembic upgrade head
 .venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8010
-cd frontend
-npm run dev -- --port 3001
 ```
 
-For a no-cost demo, set both providers to mock before starting FastAPI:
-
-```env
-LLM_PROVIDER=mock
-EMBEDDING_PROVIDER=mock
+```bash
+cd frontend && npm run build && npm run start -- --port 3001
 ```
 
-Mock query embeddings are not semantically compatible with chunks previously
-indexed by Voyage. If Ask is part of the no-cost demo, prepare chunks with the
-same mock embedding provider; otherwise use the real provider path below.
+**Cost.** With DeepInfra and Voyage, the whole demo costs about one or two cents.
+The mock models are free, but their signals and answers are made up, so they only
+show that the buttons work.
 
-For the verified real-provider path, also set:
+**The model does not answer the same way twice.** The sample article gives 5 to 11
+signals, and the judgments can differ. Go through it once before you record.
 
-```env
-LLM_PROVIDER=claude
-EMBEDDING_PROVIDER=voyage
-ANTHROPIC_MAX_TOKENS=4096
-```
+## The two minutes
 
-Verify `/capabilities` and the badges in Ask/Source detail before pressing a
-provider button. Never show API keys on screen.
+| Time | Screen | Do | Say |
+| --- | --- | --- | --- |
+| 0:00 | Theses | Point at the blue and red marks | You have a story about AI hardware. This splits it into assumptions, and shows which documents speak for or against each one. |
+| 0:15 | Documents, **Add a document** | Upload the sample article, set its date, save | Saving calls no model. Every paid step waits for a button. |
+| 0:25 | The article | **Make searchable for Ask**, then **Find signals** | The model reads it once and returns typed signals. |
+| 0:40 | The article, **In the text** | Scroll past the yellow sentences | Each signal must quote the article word for word. If the quote is not in the text, the code drops the signal. |
+| 0:50 | The thesis, **Judge new signals** | Tick the box, **Start judging** | Each call sees one assumption and one signal. A pair that was judged before is not paid for again. |
+| 1:05 | The chart | Open the new block, then the card of another assumption | The same sentence can be for one assumption and against another. There is no overall score: the reader decides. |
+| 1:25 | Ask | Type "Why does packaging capacity tend to run short before wafer capacity?" | Each claim leads to its source. Only words that the document really has are highlighted. |
+| 1:35 | Graph | Click **ABF Substrate** | A supply map, mostly entered by hand. It finds signals one step away that the other searches miss. |
+| 1:45 | [Evaluation](evaluation.md) | Show the results table | What was measured, and where it is weak. |
 
-## 0:00–0:30 — Problem and boundary
+## If you have one minute
 
-Open the dashboard.
+Skip Ask and the graph. Show the article with its yellow sentences, then the chart
+with the new block open. Those two pictures carry the main idea: every judgment
+leads back to a sentence that is really there.
 
-Say:
+## What not to claim
 
-> Supply-chain research often loses the connection between an assertion and its
-> original evidence. This workbench connects persisted sources, structured
-> signals, SQL graph context, cited answers, evaluation, and per-assumption
-> evidence. It deliberately does not make an overall investment verdict.
-
-Point to the tracked-theses block: one square per assumption, coloured by its
-evidence state, and what each thesis's latest mapping run changed. Then the row
-counts and the evidence-gap count.
-
-## 0:30–1:10 — Source truth and extraction boundary
-
-Open Sources, then `TSMC 2025 Annual Report`.
-
-Show:
-
-- persisted source text;
-- linked signals and `evidence_text`;
-- ExtractionRun history;
-- provider mode beside `Run extraction`;
-- search-index status and stored embedding count;
-- the confirmation required for a real provider.
-
-Say:
-
-> Page load is read-only. Extraction happens only after an explicit click and
-> creates an ExtractionRun. Every persisted signal keeps
-> `source_document_id`. Search indexing is a separate explicit action: it
-> creates missing chunks and embeds only chunks that do not already have a
-> vector.
-
-Do not press extraction or indexing unless the intended provider mode and cost
-are verified. Repeating `Index for search` on a fully indexed source should not
-call the embedding provider again.
-
-## 1:10–1:45 — Company and SQL graph
-
-Open Companies → TSMC, then CoWoS / Advanced Packaging.
-
-Show:
-
-- direct company-node exposure;
-- incoming and outgoing `from_node -> relation_type -> to_node` edges;
-- recent signals that link back to Source detail;
-- visible warnings for legacy edge enum/source-document debt.
-
-Say:
-
-> This page only renders stored SQL relationships. It does not infer a hidden
-> multi-hop path. The warnings make older seed-data limitations visible instead
-> of silently normalizing them.
-
-If time allows, open Graph Explorer and rotate, zoom, or drag the persisted
-company/node graph. Explain that names and record details come from the same
-read-only SQL graph endpoint; 3D positioning does not create new relationships.
-
-## 1:45–2:35 — Ask with citations and trace
-
-Open Ask.
-
-Question:
-
-```text
-What evidence suggests TSMC is expanding advanced packaging capacity?
-```
-
-Confirm that the displayed provider modes are intended, tick the real-provider
-confirmation only if appropriate, and submit.
-
-Show:
-
-- Markdown-rendered answer and confidence;
-- citations linked to local Source details;
-- missing information;
-- detected companies, graph relationships, retrieved sources, and chunk IDs.
-
-Say:
-
-> Why This Answer is a system trace, not chain-of-thought. It shows observable
-> retrieval inputs and source links without exposing hidden model reasoning.
-
-Optional real-provider acceptance question, if the manually added 揚博 source
-is available:
-
-```text
-根據目前資料，揚博訂單能見度到何時？另外今天股價與最新月營收？
-```
-
-Expected behavior:
-
-- answer the order-visibility part from retrieved local evidence;
-- cite the corresponding SourceDocument / DocumentChunk;
-- state that live price and latest monthly revenue are unavailable;
-- do not browse the web or invent current facts.
-
-Say:
-
-> This is a closed-corpus RAG boundary. One submission uses one query embedding
-> and one retrieval set. Claude can organize a compound answer, but it cannot
-> silently add live-web knowledge.
-
-## 2:35–3:20 — Evaluation limitations
-
-Open Evaluation → Run 8.
-
-Show:
-
-- total/pass/partial/fail;
-- field-level metrics;
-- expected vs actual company, node, and signal type;
-- the five-case limitation note.
-
-Say:
-
-> These are five-case end-to-end regression metrics. They include exact entity
-> and node resolution limitations, so I do not market them as pure LLM accuracy
-> or a statistical benchmark.
-
-## 3:20–4:10 — Per-assumption evidence
-
-Open Thesis evidence → the sample thesis.
-
-Show:
-
-- workflow status `draft`;
-- one currently supported assumption;
-- assumptions with `missing_evidence`;
-- ThesisImpact reason, weight, graph distance, and linked source signal.
-
-Say:
-
-> Evidence state is derived at read time from ThesisImpact rows. Missing evidence
-> is not weakening evidence, and draft is workflow state—not an AI judgment.
-
-## 4:10–4:40 — Deterministic report and architecture
-
-Open Weekly reports.
-
-Generate a report only if a persisted demo row is desired. This action uses SQL
-and a deterministic template; it does not call an LLM.
-
-Finish on `docs/architecture.md`.
-
-Say:
-
-> The current product is a closed-corpus engineering MVP. The next validation
-> milestone is a bounded real-world case with external primary sources,
-> counterevidence, source snapshots, run provenance, and human review.
-
-If discussing failure handling, add:
-
-> A Claude extraction is successful only when the provider finishes with
-> `stop_reason=tool_use`. Truncated `max_tokens` responses are stored as failed
-> runs with usage and error details rather than accepted as partial success.
+- **Not that the judge is accurate.** A human reader agreed with 12 of the 34 labels
+  that pointed either way. Call each one a lead to check.
+- **Not that the graph improves Ask.** It made no measurable difference there. It
+  helps a thesis: 31 of 312 pairs were found only through it.
+- **Not that a word-for-word quote proves the summary.** It proves that the sentence
+  exists.
+- **Not a buy or sell signal.** The project gives no investment advice.
