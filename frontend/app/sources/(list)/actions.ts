@@ -5,6 +5,7 @@ import type {
   IndexOneSourceActionResult,
 } from "@/lib/api/source-contract";
 import { extractSources, indexSources } from "@/lib/api/sources";
+import { describeApiRequestError } from "@/lib/api/workspace";
 
 export async function extractOneSourceAction(
   sourceId: number,
@@ -34,10 +35,7 @@ export async function extractOneSourceAction(
   } catch (error) {
     return {
       result: null,
-      error_message:
-        error instanceof Error
-          ? error.message
-          : "The extraction request failed before a result was returned.",
+      error_message: describeApiRequestError(error),
     };
   }
 }
@@ -70,10 +68,7 @@ export async function indexOneSourceAction(
   } catch (error) {
     return {
       result: null,
-      error_message:
-        error instanceof Error
-          ? error.message
-          : "The indexing request failed before a result was returned.",
+      error_message: describeApiRequestError(error),
     };
   }
 }

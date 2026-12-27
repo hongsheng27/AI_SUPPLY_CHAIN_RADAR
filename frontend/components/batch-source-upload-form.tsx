@@ -4,18 +4,29 @@ import Link from "next/link";
 import { useActionState, useMemo, useRef, useState } from "react";
 
 import { createBatchSourcesAction } from "@/app/sources/new/actions";
+import { plural, sentenceCase } from "@/components/workspace-ui";
 import {
   documentLanguages,
   sourceRegions,
   sourceTypes,
   type BatchSourceMetadataDraft,
   type BatchSourceUploadActionState,
+  type DocumentLanguage,
   type SourceListItem,
 } from "@/lib/api/source-contract";
 
 const MAX_RAW_TEXT_LENGTH = 200_000;
 const MAX_BATCH_FILES = 50;
 const SUPPORTED_FILE_EXTENSIONS = [".txt", ".md"] as const;
+
+const LANGUAGE_LABEL: Record<DocumentLanguage, string> = {
+  zh_tw: "Traditional Chinese",
+  zh_cn: "Simplified Chinese",
+  en: "English",
+  ja: "Japanese",
+  other: "Other",
+  unknown: "Unknown",
+};
 
 type CorpusPreflightItem = {
   fileName: string;
@@ -24,6 +35,24 @@ type CorpusPreflightItem = {
   status: "ready" | "blocked";
   reason: string;
 };
+
+// A labelled input of one file's details.
+function Detail({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`block text-[0.9375rem] font-semibold ${className}`}>
+      {label}
+      {children}
+    </label>
+  );
+}
 
 type BatchSourceUploadFormProps = {
   existingSources: SourceListItem[];
@@ -80,7 +109,7 @@ async function inspectSourceFile(
       byteSize: file.size,
       characterCount: 0,
       status: "blocked",
-      reason: `Only the first ${MAX_BATCH_FILES} files can enter one batch.`,
+      reason: `Only the first ${MAX_BATCH_FILES} files can go up at once.`,
     };
   }
 
@@ -90,7 +119,7 @@ async function inspectSourceFile(
       byteSize: file.size,
       characterCount: 0,
       status: "blocked",
-      reason: "Only .txt and .md files are supported.",
+      reason: "Only .txt and .md files can be read.",
     };
   }
 
@@ -100,7 +129,7 @@ async function inspectSourceFile(
       byteSize: file.size,
       characterCount: 0,
       status: "blocked",
-      reason: "The same file name appears more than once in this selection.",
+      reason: "This file name was chosen more than once.",
     };
   }
 
@@ -110,7 +139,7 @@ async function inspectSourceFile(
       byteSize: 0,
       characterCount: 0,
       status: "blocked",
-      reason: "The file is empty (0 bytes).",
+      reason: "The file is empty.",
     };
   }
 
@@ -133,7 +162,7 @@ async function inspectSourceFile(
       byteSize: file.size,
       characterCount: rawText.length,
       status: "blocked",
-      reason: "The file contains only whitespace.",
+      reason: "The file has no text in it.",
     };
   }
 
@@ -143,7 +172,7 @@ async function inspectSourceFile(
       byteSize: file.size,
       characterCount: rawText.length,
       status: "blocked",
-      reason: `The file exceeds ${MAX_RAW_TEXT_LENGTH.toLocaleString()} characters.`,
+      reason: `The file is longer than ${MAX_RAW_TEXT_LENGTH.toLocaleString("en-US")} characters.`,
     };
   }
 
@@ -152,7 +181,7 @@ async function inspectSourceFile(
     byteSize: file.size,
     characterCount: rawText.length,
     status: "ready",
-    reason: "Ready for metadata review.",
+    reason: "Ready.",
   };
 }
 
@@ -324,19 +353,12 @@ export function BatchSourceUploadForm({
     <form
       action={formAction}
       onSubmit={() => setSubmittedSelectionVersion(selectionVersion)}
-      className="space-y-7"
+      className="mt-4 space-y-7"
     >
-      <div>
-        <label
-          htmlFor="batch-source-files"
-          className="block text-sm font-semibold text-ink"
-        >
-          Source files
+      <div className="max-w-4xl">
+        <label htmlFor="batch-source-files" className="font-semibold">
+          Text or Markdown files, up to {MAX_BATCH_FILES}
         </label>
-        <p className="mt-1 text-xs leading-5 text-muted">
-          Select up to 50 plain-text or Markdown reports. This step only saves
-          SourceDocument rows; it does not call an AI or embedding provider.
-        </p>
         <input
           ref={fileInputRef}
           id="batch-source-files"
@@ -347,115 +369,76 @@ export function BatchSourceUploadForm({
           required
           onChange={handleFilesChange}
           aria-busy={preflightPending}
-          className="mt-3 block w-full rounded-xl border border-line bg-panel px-4 py-3 text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:py-2 file:text-xs file:font-semibold file:text-panel hover:file:bg-support"
+          className="field mt-1.5 block file:mr-4 file:rounded-sm file:border-0 file:bg-ink file:px-3 file:py-1 file:font-semibold file:text-white"
         />
       </div>
 
       {preflightPending ? (
-        <div
-          role="status"
-          className="rounded-2xl border border-line bg-canvas px-4 py-4 text-sm text-muted"
-        >
-          Inspecting file contents before metadata review…
-        </div>
+        <p role="status" className="text-muted">
+          Looking through the files…
+        </p>
       ) : null}
 
       {preflightItems.length > 0 && !preflightPending ? (
-        <section className="space-y-4 rounded-2xl border border-line bg-canvas p-4 sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Corpus preflight
-              </p>
-              <h3 className="mt-2 text-lg font-semibold text-ink">
-                {readyFileCount} ready · {blockedFileCount} blocked
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Only ready files continue to metadata review and form submission.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full border border-line bg-panel px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-                {preflightItems.length} selected
-              </span>
-              <button
-                type="button"
-                onClick={clearSelection}
-                disabled={pending}
-                className="rounded-full border border-line bg-panel px-3 py-1.5 text-[10px] font-semibold text-muted transition hover:border-weaken/40 hover:text-weaken disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Clear selection
-              </button>
-            </div>
+        <section className="max-w-4xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-bold">
+              {plural(readyFileCount, "file")} ready
+              {blockedFileCount ? `, ${blockedFileCount} left out` : ""}
+            </h3>
+            <button
+              type="button"
+              onClick={clearSelection}
+              disabled={pending}
+              className="btn"
+            >
+              Start over
+            </button>
           </div>
 
           {!existingSourceCheckAvailable ? (
-            <p className="rounded-xl border border-source/25 bg-source/8 px-3 py-2 text-xs leading-5 text-ink">
-              The source API was unavailable when this page loaded. File checks
-              still work, but existing database URLs cannot be identified until
-              upload.
+            <p className="notice mt-3">
+              The stored documents could not be read just now, so an address
+              that is already stored shows up only when the files are saved.
             </p>
           ) : null}
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <ul className="mt-3">
             {preflightItems.map((item, index) => (
-              <article
+              <li
                 key={`${item.fileName}-${index}`}
-                className={`min-w-0 rounded-xl border p-3 ${
-                  item.status === "ready"
-                    ? "border-support/25 bg-support/8"
-                    : "border-weaken/25 bg-weaken/8"
-                }`}
+                className="grid gap-x-6 border-t border-line py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 break-all font-mono text-xs font-semibold text-ink">
-                    {item.fileName}
-                  </p>
-                  <span
-                    className={`shrink-0 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] ${
-                      item.status === "ready" ? "text-support" : "text-weaken"
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </div>
-                <p className="mt-2 font-mono text-[10px] text-muted">
-                  {formatByteSize(item.byteSize)} ·{" "}
-                  {item.characterCount.toLocaleString()} characters
-                </p>
-                <p className="mt-2 text-xs leading-5 text-muted">
+                <span className="font-semibold [overflow-wrap:anywhere]">
+                  {item.fileName}
+                </span>
+                <span
+                  className={
+                    item.status === "ready" ? "text-muted" : "text-against"
+                  }
+                >
                   {item.reason}
-                </p>
-              </article>
+                  {item.status === "ready"
+                    ? ` ${plural(item.characterCount, "character")}, ${formatByteSize(item.byteSize)}.`
+                    : ""}
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ) : null}
 
-      <input
-        type="hidden"
-        name="metadata"
-        value={JSON.stringify(drafts)}
-      />
+      <input type="hidden" name="metadata" value={JSON.stringify(drafts)} />
 
       {drafts.length > 0 ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-semibold text-ink">
-                Review metadata
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Defaults are prefilled for 定錨 reports. Confirm every title and
-                date, and add a direct source URL when one is available.
-              </p>
-            </div>
-            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-              {drafts.length} file{drafts.length === 1 ? "" : "s"}
-            </span>
-          </div>
+        <section>
+          <h3 className="font-bold">Check the details</h3>
+          <p className="max-w-3xl text-muted">
+            Publisher, type, language and region are filled in for 定錨 reports.
+            Every file needs its own title and dates.
+          </p>
 
-          <div className="space-y-4">
+          <div className="mt-4">
             {drafts.map((draft, index) => {
               const normalizedUrl = draft.url.trim();
               const duplicateUrl = duplicateDraftUrls.has(normalizedUrl);
@@ -464,283 +447,212 @@ export function BatchSourceUploadForm({
                 : undefined;
 
               return (
-                <section
+                <fieldset
                   key={`${draft.fileName}-${index}`}
-                  className="rounded-2xl border border-line bg-panel p-4 sm:p-5"
+                  className="min-w-0 border-t border-ink py-5"
                 >
-                <div className="flex items-start gap-3 border-b border-line pb-4">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-canvas font-mono text-[10px] font-semibold text-muted">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                      File
-                    </p>
-                    <p className="mt-1 break-all font-mono text-xs text-ink">
+                  <div className="flex items-start justify-between gap-4">
+                    <p className="font-bold [overflow-wrap:anywhere]">
                       {draft.fileName}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => removeReadyFile(index)}
+                      disabled={pending}
+                      aria-label={`Leave out ${draft.fileName}`}
+                      className="link shrink-0 text-[0.9375rem] font-semibold"
+                    >
+                      Leave out
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeReadyFile(index)}
-                    disabled={pending}
-                    aria-label={`Remove ${draft.fileName} from this batch`}
-                    title="Remove from batch"
-                    className="ml-auto grid size-8 shrink-0 place-items-center rounded-lg border border-line text-sm text-muted transition hover:border-weaken/40 hover:text-weaken disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    ×
-                  </button>
-                </div>
 
-                <div className="mt-4 grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-12">
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-5">
-                    Title
-                    <input
-                      value={draft.title}
-                      required
-                      onChange={(event) =>
-                        updateDraft(index, { title: event.target.value })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    />
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-7">
-                    Source URL <span className="font-normal">(optional)</span>
-                    <input
-                      value={draft.url}
-                      type="url"
-                      placeholder="https://…"
-                      onChange={(event) =>
-                        updateDraft(index, { url: event.target.value })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    />
-                    {!normalizedUrl ? (
-                      <span className="mt-2 block text-[11px] font-normal leading-4 text-muted">
-                        Leave blank when there is no direct page for this source.
-                        A shared channel or event homepage should not be reused
-                        across different documents.
-                      </span>
-                    ) : null}
-                    {duplicateUrl ? (
-                      <span className="mt-2 block text-[11px] font-normal leading-4 text-weaken">
-                        This URL is used by more than one file in this batch.
-                        Give each independent source its real URL or combine
-                        sections from the same source.
-                      </span>
-                    ) : existingSource ? (
-                      <span className="mt-2 block text-[11px] font-normal leading-4 text-source">
-                        Existing Source #{existingSource.id}: {existingSource.title}.
-                        Upload will reuse that record.
-                      </span>
-                    ) : null}
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-3">
-                    Published
-                    <input
-                      value={draft.publishedAt}
-                      type="date"
-                      required
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          publishedAt: event.target.value,
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    />
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-3">
-                    Retrieved
-                    <input
-                      value={draft.retrievedAt}
-                      type="date"
-                      required
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          retrievedAt: event.target.value,
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    />
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-3">
-                    Source
-                    <input
-                      value={draft.sourceName}
-                      required
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          sourceName: event.target.value,
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    />
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-3">
-                    Type
-                    <select
-                      value={draft.sourceType}
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          sourceType: event.target
-                            .value as BatchSourceMetadataDraft["sourceType"],
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Detail label="Title" className="sm:col-span-2">
+                      <input
+                        value={draft.title}
+                        required
+                        onChange={(event) =>
+                          updateDraft(index, { title: event.target.value })
+                        }
+                        className="field mt-1"
+                      />
+                    </Detail>
+                    <Detail
+                      label="Address of the original (optional)"
+                      className="sm:col-span-2"
                     >
-                      {sourceTypes.map((sourceType) => (
-                        <option key={sourceType} value={sourceType}>
-                          {sourceType}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-6">
-                    Language
-                    <select
-                      value={draft.language}
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          language: event.target
-                            .value as BatchSourceMetadataDraft["language"],
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    >
-                      {documentLanguages.map((language) => (
-                        <option key={language} value={language}>
-                          {language}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="min-w-0 text-xs font-semibold text-muted xl:col-span-6">
-                    Region
-                    <select
-                      value={draft.region}
-                      onChange={(event) =>
-                        updateDraft(index, {
-                          region: event.target
-                            .value as BatchSourceMetadataDraft["region"],
-                        })
-                      }
-                      className="mt-2 block w-full min-w-0 rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-source"
-                    >
-                      {sourceRegions.map((region) => (
-                        <option key={region} value={region}>
-                          {region}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <input
+                        value={draft.url}
+                        type="url"
+                        placeholder="https://…"
+                        onChange={(event) =>
+                          updateDraft(index, { url: event.target.value })
+                        }
+                        className="field mt-1"
+                      />
+                      {duplicateUrl ? (
+                        <span className="mt-1 block text-against">
+                          More than one file has this address. Give each its own.
+                        </span>
+                      ) : existingSource ? (
+                        <span className="mt-1 block font-normal text-muted">
+                          Already stored as “{existingSource.title}”. Saving
+                          keeps that one.
+                        </span>
+                      ) : null}
+                    </Detail>
+                    <Detail label="Published">
+                      <input
+                        value={draft.publishedAt}
+                        type="date"
+                        required
+                        onChange={(event) =>
+                          updateDraft(index, { publishedAt: event.target.value })
+                        }
+                        className="field mt-1"
+                      />
+                    </Detail>
+                    <Detail label="Fetched">
+                      <input
+                        value={draft.retrievedAt}
+                        type="date"
+                        required
+                        onChange={(event) =>
+                          updateDraft(index, { retrievedAt: event.target.value })
+                        }
+                        className="field mt-1"
+                      />
+                    </Detail>
+                    <Detail label="Publisher">
+                      <input
+                        value={draft.sourceName}
+                        required
+                        onChange={(event) =>
+                          updateDraft(index, { sourceName: event.target.value })
+                        }
+                        className="field mt-1"
+                      />
+                    </Detail>
+                    <Detail label="Type">
+                      <select
+                        value={draft.sourceType}
+                        onChange={(event) =>
+                          updateDraft(index, {
+                            sourceType: event.target
+                              .value as BatchSourceMetadataDraft["sourceType"],
+                          })
+                        }
+                        className="field mt-1"
+                      >
+                        {sourceTypes.map((sourceType) => (
+                          <option key={sourceType} value={sourceType}>
+                            {sentenceCase(sourceType)}
+                          </option>
+                        ))}
+                      </select>
+                    </Detail>
+                    <Detail label="Language">
+                      <select
+                        value={draft.language}
+                        onChange={(event) =>
+                          updateDraft(index, {
+                            language: event.target
+                              .value as BatchSourceMetadataDraft["language"],
+                          })
+                        }
+                        className="field mt-1"
+                      >
+                        {documentLanguages.map((language) => (
+                          <option key={language} value={language}>
+                            {LANGUAGE_LABEL[language]}
+                          </option>
+                        ))}
+                      </select>
+                    </Detail>
+                    <Detail label="Region">
+                      <select
+                        value={draft.region}
+                        onChange={(event) =>
+                          updateDraft(index, {
+                            region: event.target
+                              .value as BatchSourceMetadataDraft["region"],
+                          })
+                        }
+                        className="field mt-1"
+                      >
+                        {sourceRegions.map((region) => (
+                          <option key={region} value={region}>
+                            {region === "us" ? "US" : sentenceCase(region)}
+                          </option>
+                        ))}
+                      </select>
+                    </Detail>
                   </div>
-                </section>
+                </fieldset>
               );
             })}
           </div>
-        </div>
+        </section>
       ) : null}
 
       {state.status !== "idle" && actionBelongsToCurrentSelection ? (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            state.status === "success"
-              ? "border-support/25 bg-support/8 text-support"
-              : state.status === "partial"
-                ? "border-source/25 bg-source/8 text-ink"
-                : "border-weaken/25 bg-weaken/8 text-weaken"
-          }`}
-          role="status"
-        >
-          {state.message}
-        </div>
-      ) : null}
-
-      {state.results.length > 0 && actionBelongsToCurrentSelection ? (
-        <div className="overflow-hidden rounded-2xl border border-line">
-          <table className="w-full divide-y divide-line text-left text-sm">
-            <thead className="bg-canvas text-[10px] uppercase tracking-[0.1em] text-muted">
-              <tr>
-                <th className="px-4 py-3 font-semibold">File</th>
-                <th className="px-4 py-3 font-semibold">Result</th>
-                <th className="px-4 py-3 font-semibold">Detail</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line bg-panel">
-              {state.results.map((result, index) => (
-                <tr key={`${result.fileName}-${index}`}>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {result.fileName}
-                  </td>
-                  <td className="px-4 py-3">{result.status}</td>
-                  <td className="px-4 py-3 text-muted">
-                    {result.sourceId ? (
-                      <Link
-                        href={`/sources/${result.sourceId}`}
-                        className="font-semibold text-source underline-offset-4 hover:underline"
-                      >
-                        Open source #{result.sourceId}
-                      </Link>
-                    ) : (
-                      result.error
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {actionBelongsToCurrentSelection &&
-      (state.status === "error" || state.status === "partial") ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas px-4 py-3">
-          <p className="text-xs leading-5 text-muted">
-            Clear the failed selection to start over. This does not delete any
-            SourceDocument that was already created by a partially successful
-            batch.
-          </p>
-          <button
-            type="button"
-            onClick={clearSelection}
-            disabled={pending}
-            className="rounded-lg border border-line bg-panel px-3 py-2 text-xs font-semibold text-muted transition hover:border-weaken/40 hover:text-weaken disabled:cursor-not-allowed disabled:opacity-50"
+        <div role="status">
+          <p
+            className={`notice ${state.status === "error" ? "notice-against" : ""}`}
           >
-            Clear failed batch
-          </button>
+            {state.message}
+          </p>
+          <ul className="mt-3 max-w-4xl">
+            {state.results.map((result, index) => (
+              <li
+                key={`${result.fileName}-${index}`}
+                className="grid gap-x-6 border-t border-line py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+              >
+                <span className="font-semibold [overflow-wrap:anywhere]">
+                  {result.fileName}
+                </span>
+                {result.sourceId ? (
+                  <Link href={`/sources/${result.sourceId}`} className="link">
+                    Open the document
+                  </Link>
+                ) : (
+                  <span className="text-against">{result.error}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {state.status === "success" ? null : (
+            <button
+              type="button"
+              onClick={clearSelection}
+              disabled={pending}
+              className="btn mt-3"
+            >
+              Choose other files
+            </button>
+          )}
         </div>
       ) : null}
 
-      <div className="flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-xl text-xs leading-5 text-muted">
-          Uploading persists SourceDocument rows only. Extraction and search
-          indexing remain separate, explicit provider actions.
-        </p>
-        <button
-          type="submit"
-          disabled={
-            pending ||
-            preflightPending ||
-            drafts.length === 0 ||
-            duplicateDraftUrls.size > 0 ||
-            uploadCompleteForCurrentSelection
-          }
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-panel transition hover:bg-support focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {pending
-            ? "Uploading sources…"
-            : uploadCompleteForCurrentSelection
-              ? "Sources uploaded"
-              : "Upload reviewed sources"}
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={
+          pending ||
+          preflightPending ||
+          drafts.length === 0 ||
+          duplicateDraftUrls.size > 0 ||
+          uploadCompleteForCurrentSelection
+        }
+        className="btn btn-ink"
+      >
+        {pending
+          ? "Saving…"
+          : uploadCompleteForCurrentSelection
+            ? "Saved"
+            : drafts.length
+              ? `Save ${plural(drafts.length, "document")}`
+              : "Save the documents"}
+      </button>
     </form>
   );
 }

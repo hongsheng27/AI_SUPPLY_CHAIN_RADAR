@@ -20,7 +20,8 @@ from backend.app.rag.embeddings import (
     EmbeddingProvider,
     MockEmbeddingProvider,
 )
-from backend.app.services.candidate_generation import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.theses.candidate_generation import (
     CANDIDATE_CAP,
     COMPANY,
     NODE,
@@ -37,7 +38,6 @@ from backend.app.services.candidate_generation import (
     semantic_scores,
     top_k_signal_ids,
 )
-from backend.app.services.entity_resolution import CompanyResolver
 from backend.tests.test_candidate_generation import (
     TABLES,
     add_company,

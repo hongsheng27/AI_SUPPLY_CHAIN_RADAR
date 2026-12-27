@@ -29,8 +29,8 @@ from backend.app.core.config import get_settings
 from backend.app.core.database import Base
 from backend.app.main import app
 from backend.app.models import ExtractedSignal, PipelineRun
-from backend.app.services import evidence_mapping_service
-from backend.app.services.evidence_mapping_service import JudgeUnavailableError
+from backend.app.services.theses import evidence_mapping_service
+from backend.app.services.theses.evidence_mapping_service import JudgeUnavailableError
 from backend.tests.test_evidence_mapping_judging import (
     PROVIDER_ERRORS,
     judged_pairs,

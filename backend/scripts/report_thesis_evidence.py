@@ -8,7 +8,7 @@ from backend.app.models.thesis import (
     ThesisAssumption,
 )
 from backend.app.schemas.thesis import ThesisImpactType
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.evidence_state import (
     current_impacts_by_assumption,
     derive_assumption_evidence_state,
 )

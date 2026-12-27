@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.core.database import Base
 from backend.app.models import CompanyAlias, ExtractedSignal
-from backend.app.services.entity_resolution import normalize_company_text
+from backend.app.services.graph.entity_resolution import normalize_company_text
 from backend.scripts import resolve_signal_companies
 from backend.scripts.resolve_signal_companies import (
     apply_resolutions,

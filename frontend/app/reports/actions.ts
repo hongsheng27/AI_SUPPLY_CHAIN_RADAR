@@ -30,7 +30,7 @@ export async function generateReportAction(
     return {
       status: "error",
       message:
-        "The deterministic report could not be generated. Check the date range and API.",
+        "The report could not be written. Check the dates, and that the API is running.",
     };
   }
   revalidatePath("/reports");

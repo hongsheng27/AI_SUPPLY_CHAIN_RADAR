@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.database import Base
 from backend.app.models.company import Company
 from backend.app.models.company_alias import CompanyAlias
-from backend.app.services.entity_resolution import (
+from backend.app.services.graph.entity_resolution import (
     CompanyResolver,
     candidate_forms,
     normalize_company_text,

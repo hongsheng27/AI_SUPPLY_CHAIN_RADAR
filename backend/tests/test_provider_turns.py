@@ -29,7 +29,7 @@ from backend.app.ai.providers.turns import (
     UserMessage,
     check_conversation,
 )
-from backend.app.services.run_trace import USAGE_KEYS
+from backend.app.services.common.run_trace import USAGE_KEYS
 
 
 def tool(name: str) -> dict[str, Any]:

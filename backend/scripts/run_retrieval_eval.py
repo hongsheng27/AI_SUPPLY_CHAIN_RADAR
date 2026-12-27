@@ -8,7 +8,7 @@ one and the baseline is attributable to that single change. Combining changes
 before measuring them individually is what made the earlier prompt work
 undecomposable.
 
-    dense         the indexed corpus, dense retrieval. What the product runs.
+    dense         the indexed corpus, dense retrieval only.
     baseline_pre_title
                   the corpus as indexed before titles were embedded. The
                   baseline every reported gain is measured against.
@@ -17,12 +17,18 @@ undecomposable.
                   from the chunk holding it, boundaries unchanged.
     bm25          the indexed corpus, lexical retrieval only.
     hybrid        the indexed corpus, RRF over the dense and lexical rankings.
+                  What Ask runs for a question that names no company.
     title_hybrid  the title index, fused the same way. Two changes rather than
                   one, so it is read against title and hybrid individually --
                   it answers whether the two compose or overlap.
 
-    --graph       orthogonal to the above: expands the query with supply-chain
-                  context before retrieving, which is what the product does.
+    --graph       what Ask runs for every question. plan_search finds the
+                  companies the question names and gives the queries: the plain
+                  question, and one more per company with the names of its
+                  supply-chain nodes and their neighbours. The product's search
+                  runs each query and fuses all the rankings. Both functions are
+                  the ones Ask calls, not copies, so --graph goes only with
+                  hybrid and the product's own tokenizer.
 
 Dense retrieval always runs through the product's own pgvector SQL, and variants
 live in the database for the same reason, so the harness measures the shipped
@@ -48,23 +54,24 @@ from sqlalchemy import func, select
 
 from backend.app.core.database import SessionLocal
 from backend.app.models.document_chunk import DocumentChunk
-from backend.app.rag.embeddings import build_embedding_provider
+from backend.app.rag.embeddings import EmbeddingProvider, build_embedding_provider
 from backend.app.rag.hybrid import (
     FUSION_DEPTH_MULTIPLIER,
     fuse_to_documents,
+    search_document_chunks_multi_query,
     shared_chunk_count,
 )
-from backend.app.rag.lexical import DEFAULT_TOKENIZER, TOKENIZERS
-from backend.app.rag.lexical_index import LexicalIndex, build_lexical_index
+from backend.app.rag.lexical import TOKENIZERS
+from backend.app.rag.lexical_index import (
+    DEFAULT_TOKENIZER,
+    LexicalIndex,
+    build_lexical_index,
+)
 from backend.app.rag.retrieval import (
     search_chunk_variant_by_embedding,
     search_document_chunks_by_embedding,
 )
-from backend.app.services.ask_service import (
-    build_graph_guided_retrieval_query,
-    detect_company_from_question,
-    expand_graph_context,
-)
+from backend.app.services.ask.ask_service import plan_search
 from backend.scripts.retrieval_eval_set import RETRIEVAL_CASES, RetrievalCase
 from backend.scripts.retrieval_eval_set_en import HOLDOUT_CASES_EN
 
@@ -119,10 +126,13 @@ def corpus_size(db) -> dict[str, int]:
     }
 
 
-class QueryEmbeddingCache:
-    """One query embeds once, ever."""
+class QueryEmbeddingCache(EmbeddingProvider):
+    """One query embeds once, ever.
 
-    def __init__(self, path: Path, provider) -> None:
+    A provider itself, so the product's own search can read from it.
+    """
+
+    def __init__(self, path: Path, provider: EmbeddingProvider) -> None:
         self.path = path
         self.provider = provider
         self.cache: dict[str, list[float]] = {}
@@ -147,26 +157,8 @@ class QueryEmbeddingCache:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.cache), encoding="utf-8")
 
-    def get(self, query: str) -> list[float]:
-        return self.cache[query]
-
-
-def graph_expanded_query(db, question: str) -> str:
-    """The query string the product retrieves with when graph guidance is on.
-
-    A question naming no company the graph knows comes back unchanged, so the
-    expansion is inert for it.
-    """
-
-    company = detect_company_from_question(db, question)
-
-    if company is None:
-        return question
-
-    return build_graph_guided_retrieval_query(
-        question=question,
-        graph_context=expand_graph_context(db, company),
-    )
+    def embed_text(self, text: str, *, input_type: str | None = None) -> list[float]:
+        return self.cache[text]
 
 
 def distinct_document_ids(document_ids: Iterable[int]) -> list[int]:
@@ -255,6 +247,24 @@ def retrieve(
     return distinct_documents(dense_documents(db, config, query_embedding, top_k))
 
 
+def retrieve_as_ask_does(
+    db,
+    queries: list[str],
+    embeddings: QueryEmbeddingCache,
+    top_k: int,
+) -> list[int]:
+    """The search Ask makes, reading its query vectors from the cache."""
+
+    return distinct_documents(
+        search_document_chunks_multi_query(
+            db=db,
+            queries=queries,
+            provider=embeddings,
+            top_k=top_k,
+        )
+    )
+
+
 def document_recall(retrieved: list[int], expected: tuple[int, ...]) -> float:
     if not expected:
         raise ValueError(
@@ -318,19 +328,26 @@ def main() -> None:
     parser.add_argument(
         "--graph",
         action="store_true",
-        help="Expand the query with supply-chain context first, as the product does.",
+        help="Search the way Ask does: the question, plus one query per company "
+        "it names. Needs --config hybrid.",
     )
     parser.add_argument(
         "--tokenizer",
         choices=TOKENIZERS,
         default=DEFAULT_TOKENIZER,
-        help="How lexical retrieval turns text into terms. Ignored by dense "
-        "configurations, which read vectors.",
+        help="How lexical retrieval turns text into terms; the product's by "
+        "default. Ignored by dense configurations, which read vectors.",
     )
     parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     parser.add_argument("--index-dir", type=Path, default=Path("outputs/eval"))
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+
+    if args.graph and (args.config != "hybrid" or args.tokenizer != DEFAULT_TOKENIZER):
+        parser.error(
+            "--graph measures Ask, which runs --config hybrid with "
+            f"--tokenizer {DEFAULT_TOKENIZER}."
+        )
 
     cases = load_cases(args.lang, args.split)
 
@@ -344,13 +361,13 @@ def main() -> None:
     )
 
     with SessionLocal() as db:
-        resolved = {
-            case.id: (graph_expanded_query(db, case.query) if args.graph else case.query)
+        queries = {
+            case.id: plan_search(db, case.query).queries if args.graph else [case.query]
             for case in cases
         }
         # bm25 needs no vectors; every other configuration does.
         if args.config != "bm25":
-            embeddings.warm(sorted(set(resolved.values())))
+            embeddings.warm([query for group in queries.values() for query in group])
 
         lexical = (
             build_lexical_index(
@@ -358,7 +375,7 @@ def main() -> None:
                 variant_name=VARIANT_OF.get(args.config),
                 tokenizer=args.tokenizer,
             )
-            if args.config in {"bm25"} | FUSED
+            if args.config in {"bm25"} | FUSED and not args.graph
             else None
         )
 
@@ -367,18 +384,24 @@ def main() -> None:
         # fusion had nothing to fuse.
         fusion_overlaps: list[int] = []
         for case in cases:
-            query = resolved[case.id]
-            retrieved = retrieve(
-                db=db,
-                config=args.config,
-                query=query,
-                query_embedding=(
-                    embeddings.get(query) if args.config != "bm25" else []
-                ),
-                lexical=lexical,
-                top_k=args.top_k,
-                fusion_overlaps=fusion_overlaps,
-            )
+            if args.graph:
+                retrieved = retrieve_as_ask_does(
+                    db, queries[case.id], embeddings, args.top_k
+                )
+            else:
+                retrieved = retrieve(
+                    db=db,
+                    config=args.config,
+                    query=case.query,
+                    query_embedding=(
+                        embeddings.embed_text(case.query)
+                        if args.config != "bm25"
+                        else []
+                    ),
+                    lexical=lexical,
+                    top_k=args.top_k,
+                    fusion_overlaps=fusion_overlaps,
+                )
             if len(retrieved) > args.top_k:
                 raise AssertionError(
                     f"{args.config} returned {len(retrieved)} documents for "

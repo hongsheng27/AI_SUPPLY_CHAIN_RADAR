@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
     get_llm_provider,
@@ -41,9 +42,6 @@ from backend.app.schemas.ask import (
     AskResponse,
     WhyThisAnswerTrace,
 )
-from backend.app.services.extraction_run_service import (
-    ExtractionRunFailedError,
-)
 from backend.scripts.seed_supply_chain_graph import RELATIONS
 from backend.tests.helpers import (
     add_whole_document_segments,
@@ -73,9 +71,7 @@ TEST_TABLES = [
 ]
 
 
-class GroundedExtractionProvider:
-    last_usage = None
-
+class GroundedExtractionProvider(LLMProvider):
     def generate_tool_input(
         self,
         *,
@@ -103,9 +99,8 @@ class GroundedExtractionProvider:
         }
 
 
-class TruncatedExtractionProvider:
+class TruncatedExtractionProvider(LLMProvider):
     model = "test-claude"
-    last_usage: dict[str, int] | None = None
 
     def generate_tool_input(
         self,
@@ -371,7 +366,7 @@ def test_graph_visualization_uses_persisted_edges_without_ai(
         "company_count": 1,
         "node_relation_count": 1,
         "company_exposure_count": 1,
-        "legacy_edge_count": 2,
+        "unsourced_edge_count": 0,
     }
     assert {edge["relation_type"] for edge in payload["edges"]} == {"unknown"}
     assert {edge["source_document_id"] for edge in payload["edges"]} == {1}
@@ -560,26 +555,24 @@ def test_truncated_extraction_persists_failed_run_usage(
     app.dependency_overrides[get_llm_provider] = lambda: provider
 
     try:
-        with pytest.raises(
-            ExtractionRunFailedError,
-            match="Claude response was truncated",
-        ) as exc_info:
-            workspace_client.post(
-                "/sources/1/extract",
-                headers={
-                    "X-Confirm-Provider-Action": "true",
-                },
-            )
+        response = workspace_client.post(
+            "/sources/1/extract",
+            headers={
+                "X-Confirm-Provider-Action": "true",
+            },
+        )
     finally:
         app.dependency_overrides.pop(get_llm_provider, None)
 
     detail = workspace_client.get("/sources/1").json()
     run = detail["extraction_runs"][0]
 
-    assert exc_info.value.run_id == run["id"]
+    assert response.status_code == 502
+    assert response.json()["detail"] == run["error_message"]
     assert run["status"] == "failed"
-    assert run["input_token_count"] == 100
-    assert run["output_token_count"] == 4096
+    # Both attempts: the retry was paid for too.
+    assert run["input_token_count"] == 200
+    assert run["output_token_count"] == 8192
     # Wrapped with which segment failed, and that the retry was spent. A run reads
     # many segments now, so "which one" is the part worth recording.
     assert "Claude response was truncated at max_tokens=4096." in run["error_message"]

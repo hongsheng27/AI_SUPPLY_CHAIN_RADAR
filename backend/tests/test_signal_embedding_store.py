@@ -21,7 +21,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.models import SignalEmbedding
 from backend.app.rag.embeddings import EmbeddingProvider, VoyageEmbeddingProvider
-from backend.app.services.candidate_generation import (
+from backend.app.services.theses.candidate_generation import (
     PooledSignal,
     SignalEmbeddingCache,
     SignalPool,

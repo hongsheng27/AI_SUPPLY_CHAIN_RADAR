@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import {
   confirmThesis,
   decomposeThesis,
-  describeThesisRequestError,
+  describeApiRequestError,
   mapThesisEvidence,
 } from "@/lib/api/workspace";
 import type { MapEvidenceStepResult } from "@/lib/api/workspace-contract";
@@ -57,11 +57,11 @@ export async function redecomposeThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The decomposition failed, so the draft is unchanged: ${describeThesisRequestError(error)}`,
+      message: `The decomposition failed, so the draft is unchanged: ${describeApiRequestError(error)}`,
     };
   }
 
-  revalidatePath("/theses");
+  revalidatePath("/");
   revalidatePath(`/theses/${thesisId}`);
   // Outside the try block: redirect works by throwing.
   redirect(thesisPath(thesisId, unmatchedNodeNames));
@@ -95,11 +95,11 @@ export async function confirmThesisAction(
   } catch (error) {
     return {
       status: "error",
-      message: `The thesis was not confirmed: ${describeThesisRequestError(error)}`,
+      message: `The thesis was not confirmed: ${describeApiRequestError(error)}`,
     };
   }
 
-  revalidatePath("/theses");
+  revalidatePath("/");
   revalidatePath(`/theses/${thesisId}`);
   redirect(`/theses/${thesisId}`);
 }
@@ -128,6 +128,6 @@ export async function mapEvidenceStepAction(
       error_message: null,
     };
   } catch (error) {
-    return { response: null, error_message: describeThesisRequestError(error) };
+    return { response: null, error_message: describeApiRequestError(error) };
   }
 }

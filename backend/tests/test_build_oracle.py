@@ -30,7 +30,7 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.candidate_generation import load_signal_pool
+from backend.app.services.theses.candidate_generation import load_signal_pool
 from backend.scripts import build_oracle
 from backend.scripts.build_oracle import (
     OracleRefusedError,

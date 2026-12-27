@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.database import Base
 from backend.app.models import Company, CompanyAlias
-from backend.app.services.entity_resolution import (
+from backend.app.services.graph.entity_resolution import (
     CompanyResolver,
     detect_companies_in_text,
     normalize_company_text,

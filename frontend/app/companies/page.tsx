@@ -1,78 +1,68 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
-import {
-  EmptyState,
-  WorkspaceHeader,
-} from "@/components/workspace-ui";
+import { Ticks } from "@/components/signal-ticks";
+import { EmptyState, PageHead } from "@/components/workspace-ui";
 import { fetchCompanies } from "@/lib/api/workspace";
+import { companyLabel } from "@/lib/supply-chain";
+
+export const metadata: Metadata = { title: "Companies" };
 
 export default async function CompaniesPage() {
   const companies = await fetchCompanies();
+  const rows = [...companies.items].sort(
+    (a, b) => b.signal_count - a.signal_count,
+  );
+  const most = Math.max(1, ...rows.map(({ signal_count }) => signal_count));
+
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <WorkspaceHeader
-        code="CMP"
-        eyebrow="Research / Company context"
-        title="Company graph"
-        description="Stored company metadata, direct node exposures, and source-grounded signals. No fuzzy entity resolution or inferred relationships."
-        meta={
-          <span className="font-mono text-xs text-muted">
-            {companies.total} persisted companies
-          </span>
-        }
-      />
-      <section className="mt-8">
-        {companies.items.length === 0 ? (
-          <EmptyState
-            title="No companies are persisted."
-            body="Seed or ingest verified company records before using this workspace."
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {companies.items.map((company) => (
+    <>
+      <PageHead title="Companies">
+        <p className="text-lg text-muted">
+          Those the documents say most about come first. One mark is one
+          signal.
+        </p>
+      </PageHead>
+      {rows.length ? (
+        <ul className="wrap grid gap-x-16 pb-14 lg:grid-cols-2">
+          {rows.map((company) => (
+            <li key={company.id} className="border-t border-line">
               <Link
-                key={company.id}
                 href={`/companies/${company.id}`}
-                className="group rounded-3xl border border-line bg-panel p-6 transition hover:-translate-y-0.5 hover:border-ink/25 hover:shadow-[0_12px_30px_rgba(39,54,46,0.08)]"
+                className="grid h-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-5 py-3 hover:bg-paper"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-                      {company.ticker ?? `Company #${company.id}`}
-                    </p>
-                    <h2 className="mt-2 text-xl font-semibold">
-                      {company.name}
-                    </h2>
-                    {company.name_en &&
-                    company.name_en !== company.name ? (
-                      <p className="mt-1 text-xs text-muted">
-                        {company.name_en}
-                      </p>
-                    ) : null}
-                  </div>
-                  <span className="text-muted transition group-hover:translate-x-1 group-hover:text-ink">
-                    →
+                <span>
+                  <span className="block break-keep font-semibold leading-snug">
+                    {companyLabel(company.name, company.name_en)}
                   </span>
-                </div>
-                <dl className="mt-7 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-canvas/70 p-3">
-                    <dt className="text-[10px] text-muted">Direct exposures</dt>
-                    <dd className="mt-1 text-lg font-semibold">
-                      {company.exposure_count}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-canvas/70 p-3">
-                    <dt className="text-[10px] text-muted">Signals</dt>
-                    <dd className="mt-1 text-lg font-semibold">
-                      {company.signal_count}
-                    </dd>
-                  </div>
-                </dl>
+                  {company.ticker ? (
+                    <span className="text-sm text-muted">
+                      {company.ticker}
+                      {company.exchange ? `, ${company.exchange}` : ""}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="w-7 shrink-0 text-right font-bold">
+                    {company.signal_count}
+                    <span className="sr-only"> signals</span>
+                  </span>
+                  {company.signal_count ? (
+                    <Ticks count={company.signal_count} most={most} />
+                  ) : null}
+                </span>
               </Link>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="wrap">
+          <EmptyState
+            title="No companies yet"
+            body="Companies are stored before documents are read, so that signals can be tied to them."
+          />
+        </div>
+      )}
+    </>
   );
 }

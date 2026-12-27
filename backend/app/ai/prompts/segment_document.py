@@ -14,16 +14,19 @@ controls, so the decision cannot rest on a format.
 
 SEGMENT_DOCUMENT_TOOL_NAME = "record_document_segments"
 
-SEGMENT_DOCUMENT_PROMPT_TEMPLATE = """You are dividing a Chinese industry research \
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+SEGMENT_DOCUMENT_PROMPT_VERSION = "v2-en"
+SEGMENT_DOCUMENT_PROMPT_TEMPLATE = """You are dividing an industry research \
 document into the units an extraction pipeline will read one at a time.
 
 Return one entry per unit, in the order they appear in the document.
 
 For each unit:
-- anchor: the first 12 to 30 characters of the unit, copied EXACTLY from the \
-document. Copy the characters as they are, including full-width punctuation and \
-spacing. Do not translate, correct, summarise or re-punctuate. If the anchor is \
-not a verbatim substring of the document the entry is unusable.
+- anchor: the first 8 to 15 words of the unit, copied EXACTLY from the document. \
+In text that has no spaces between words, the first 12 to 30 characters. Copy the \
+characters as they are, including punctuation, spacing and line breaks. Do not \
+translate, correct, summarise or re-punctuate. If the anchor is not a verbatim \
+substring of the document the entry is unusable.
 - subject: the company this unit is about, written as the document writes it, or \
 null if the unit is not about one identifiable company.
 
@@ -60,8 +63,8 @@ def build_segment_document_tool() -> dict:
                             "anchor": {
                                 "type": "string",
                                 "description": (
-                                    "12-30 characters copied exactly from the "
-                                    "start of the unit."
+                                    "The first words of the unit, copied exactly "
+                                    "from the document."
                                 ),
                             },
                             "subject": {

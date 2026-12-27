@@ -4,19 +4,21 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { BatchSourceOperations } from "@/components/batch-source-operations";
-import type { SourceListResponse } from "@/lib/api/source-contract";
+import { EmptyState, plural, sentenceCase } from "@/components/workspace-ui";
+import type { SourceListItem } from "@/lib/api/source-contract";
 import type { ProviderCapabilities } from "@/lib/api/workspace-contract";
+import { formatDate } from "@/lib/timeline";
 
-function formatSourceType(value: string) {
-  return value.replaceAll("_", " ");
-}
+const ROW =
+  "grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-1 md:grid-cols-[1.75rem_9.5rem_minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-x-5";
 
 export function SourceCorpusWorkspace({
   sources,
   capabilities,
   initialSelectedSourceIds = [],
 }: {
-  sources: SourceListResponse;
+  // Newest first.
+  sources: SourceListItem[];
   capabilities: ProviderCapabilities;
   initialSelectedSourceIds?: number[];
 }) {
@@ -24,168 +26,116 @@ export function SourceCorpusWorkspace({
     initialSelectedSourceIds,
   );
   const [providerActionBusy, setProviderActionBusy] = useState(false);
-  const allSourceIds = sources.items.map((source) => source.id);
-  const selectedSourceIdSet = new Set(selectedSourceIds);
-  const selectedSources = sources.items.filter((source) =>
-    selectedSourceIdSet.has(source.id),
-  );
-  const allSelected =
-    allSourceIds.length > 0 && selectedSourceIds.length === allSourceIds.length;
+  const selected = new Set(selectedSourceIds);
+  const allSelected = sources.length > 0 && selected.size === sources.length;
+  const most = Math.max(1, ...sources.map((source) => source.signal_count));
 
   function toggleSource(sourceId: number) {
-    if (providerActionBusy) {
-      return;
-    }
-
-    setSelectedSourceIds((currentSourceIds) =>
-      currentSourceIds.includes(sourceId)
-        ? currentSourceIds.filter((currentId) => currentId !== sourceId)
-        : [...currentSourceIds, sourceId],
+    setSelectedSourceIds((current) =>
+      current.includes(sourceId)
+        ? current.filter((id) => id !== sourceId)
+        : [...current, sourceId],
     );
   }
 
-  function toggleAllSources() {
-    if (providerActionBusy) {
-      return;
-    }
-
-    setSelectedSourceIds(allSelected ? [] : allSourceIds);
-  }
-
-  function handleProviderActionComplete(failedSourceIds: number[]) {
-    setSelectedSourceIds(failedSourceIds);
+  if (!sources.length) {
+    return (
+      <EmptyState
+        title="No documents yet"
+        body="Add one, and the model finds the signals in it."
+      >
+        <Link href="/sources/new" className="btn btn-ink">
+          Add a document
+        </Link>
+      </EmptyState>
+    );
   }
 
   return (
     <>
       <BatchSourceOperations
-        sourceCount={sources.total}
-        selectedSources={selectedSources}
+        selectedSources={sources.filter(({ id }) => selected.has(id))}
         capabilities={capabilities}
         onBusyChange={setProviderActionBusy}
-        onProviderActionComplete={handleProviderActionComplete}
+        onProviderActionComplete={setSelectedSourceIds}
       />
 
-      <section className="mt-8 overflow-hidden rounded-3xl border border-line bg-panel">
-        {sources.items.length > 0 ? (
-          <div className="flex flex-col gap-3 border-b border-line px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm">
-              <span className="font-semibold">{selectedSourceIds.length}</span>
-              <span className="ml-1 text-xs text-muted">
-                of {sources.total} sources selected for provider actions
-              </span>
-            </p>
-            <button
-              type="button"
-              onClick={toggleAllSources}
-              disabled={providerActionBusy}
-              className="w-fit rounded-xl border border-line bg-canvas px-3 py-2 text-xs font-semibold transition hover:border-ink/30 hover:text-source focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-50"
-            >
-              {allSelected ? "Clear selection" : "Select all"}
-            </button>
-          </div>
-        ) : null}
-
-        <div className="hidden grid-cols-[40px_minmax(0,1fr)_180px_120px_140px_140px] gap-4 border-b border-line bg-canvas/60 px-6 py-4 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted md:grid">
-          <span>Select</span>
-          <span>Source</span>
-          <span>Type</span>
-          <span>Signals</span>
-          <span>Extraction runs</span>
-          <span>Reference</span>
-        </div>
-
-        <div className="divide-y divide-line">
-          {sources.items.length === 0 ? (
-            <div className="grid min-h-[320px] place-items-center px-6 py-12 text-center">
-              <div className="max-w-md">
-                <span className="inline-flex rounded-full border border-line bg-canvas px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  0 persisted sources
-                </span>
-
-                <h2 className="mt-5 text-2xl font-semibold tracking-[-0.03em]">
-                  No source documents yet.
-                </h2>
-
-                <p className="mt-3 text-sm leading-6 text-muted">
-                  The API is available, but the source collection is empty. Add
-                  a real SourceDocument through the verified ingestion
-                  workflow, then reload this workspace.
-                </p>
-
-                <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-                  No placeholder documents are shown
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          {sources.items.map((source) => (
-            <article
+      <div className="wrap pb-14">
+        <label
+          className={`${ROW} min-h-11 cursor-pointer items-center border-t border-ink text-[0.9375rem] font-bold`}
+        >
+          <input
+            type="checkbox"
+            checked={allSelected}
+            onChange={() =>
+              setSelectedSourceIds(allSelected ? [] : sources.map(({ id }) => id))
+            }
+            disabled={providerActionBusy}
+            aria-label="Select every document"
+            className="size-4 accent-ink"
+          />
+          <span className="max-md:hidden">Date</span>
+          <span>Document</span>
+          <span className="max-md:hidden">Signals found in it</span>
+        </label>
+        <ul className="border-b border-line">
+          {sources.map((source) => (
+            <li
               key={source.id}
-              className={`group relative grid cursor-pointer grid-cols-[32px_minmax(0,1fr)] gap-4 px-6 py-5 transition hover:bg-canvas/55 focus-within:bg-canvas/55 md:grid-cols-[40px_minmax(0,1fr)_180px_120px_140px_140px] md:items-center ${
-                selectedSourceIdSet.has(source.id) ? "bg-source/5" : ""
+              className={`${ROW} relative border-t border-line py-3 hover:bg-paper ${
+                selected.has(source.id) ? "bg-paper" : ""
               }`}
             >
-              <div className="relative z-20 pt-0.5 md:pt-0">
-                <input
-                  type="checkbox"
-                  checked={selectedSourceIdSet.has(source.id)}
-                  onChange={() => toggleSource(source.id)}
-                  disabled={providerActionBusy}
-                  aria-label={`Select source ${source.id}: ${source.title}`}
-                  className="size-4 cursor-pointer accent-ink disabled:cursor-wait disabled:opacity-50"
-                />
-              </div>
-
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-                  Source #{source.id}
-                </p>
-                <h2 className="mt-1 truncate text-sm font-semibold">
-                  <Link
-                    href={`/sources/${source.id}`}
-                    className="underline-offset-4 transition after:absolute after:inset-0 after:content-[''] group-hover:text-source group-hover:underline focus-visible:text-source focus-visible:underline focus-visible:outline-none focus-visible:after:-outline-offset-2 focus-visible:after:outline-2 focus-visible:after:outline-source"
-                  >
-                    {source.title}
-                  </Link>
-                </h2>
-              </div>
-
-              <span className="col-start-2 w-fit rounded-full border border-source/25 bg-source/8 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-source md:col-auto">
-                {formatSourceType(source.source_type)}
+              <input
+                type="checkbox"
+                checked={selected.has(source.id)}
+                onChange={() => toggleSource(source.id)}
+                disabled={providerActionBusy}
+                aria-label={`Select ${source.title}`}
+                className="relative z-10 size-4 accent-ink max-md:mt-1"
+              />
+              <span className="text-[0.9375rem] text-muted max-md:order-3 max-md:col-start-2">
+                {formatDate(source.published_at)}
               </span>
-
-              <p className="col-start-2 text-sm md:col-auto">
-                <span className="font-semibold">{source.signal_count}</span>
-                <span className="ml-1 text-xs text-muted">signals</span>
-              </p>
-
-              <p className="col-start-2 text-sm md:col-auto">
-                <span className="font-semibold">
-                  {source.extraction_run_count}
-                </span>
-                <span className="ml-1 text-xs text-muted">runs</span>
-              </p>
-
-              {source.url ? (
-                <a
-                  href={source.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="relative z-10 col-start-2 text-xs font-semibold text-source underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-source md:col-auto"
+              <span>
+                {/* The link covers the row, so all of it can be clicked. */}
+                <Link
+                  href={`/sources/${source.id}`}
+                  className="font-semibold leading-snug underline-offset-4 after:absolute after:inset-0 hover:underline"
                 >
-                  Open source ↗
-                </a>
-              ) : (
-                <span className="col-start-2 text-xs text-muted md:col-auto">
-                  Local source
+                  {source.title}
+                </Link>
+                <span className="block text-sm text-muted">
+                  {sentenceCase(source.source_type)}
                 </span>
-              )}
-            </article>
+              </span>
+              <span className="flex items-center gap-3 max-md:order-4 max-md:col-start-2">
+                {source.extraction_run_count ? (
+                  <>
+                    <span className="w-8 shrink-0 text-right font-bold">
+                      {source.signal_count}
+                      <span className="sr-only"> signals</span>
+                    </span>
+                    <span aria-hidden className="grow">
+                      <span
+                        className="block h-3 bg-ink"
+                        style={{ width: `${(source.signal_count / most) * 100}%` }}
+                      />
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[0.9375rem] text-muted">
+                    Not read by the model yet
+                  </span>
+                )}
+              </span>
+            </li>
           ))}
-        </div>
-      </section>
+        </ul>
+        <p className="mt-4 text-sm text-muted">
+          {plural(sources.length, "document")} in all.
+        </p>
+      </div>
     </>
   );
 }

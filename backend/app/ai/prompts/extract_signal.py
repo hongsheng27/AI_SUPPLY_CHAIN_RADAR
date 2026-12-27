@@ -57,6 +57,9 @@ def build_extract_signal_tool() -> dict:
     }
 
 
+# Recorded under this label. A changed text needs a new one (test_prompt_labels).
+EXTRACT_SIGNAL_PROMPT_VERSION = "v1.9-en"
+
 # The allowed node list is written into the template literally rather than
 # substituted at render time. A controlled vocabulary change alters what the
 # model may output -- during the Week 9.5 spike, adding the eighteenth node
@@ -64,8 +67,8 @@ def build_extract_signal_tool() -> dict:
 # placeholder filled from the database it would change the prompt with no new
 # PromptVersion; baked in, it forces one.
 #
-# English since R6 (recorded as signal_extraction v1.9-en), translated rule for rule
-# from the Chinese template, which ai_radar records as v1.8.
+# English since R6, translated rule for rule from the Chinese template, which
+# ai_radar records as v1.8.
 EXTRACT_SIGNAL_PROMPT_TEMPLATE = """You are the structured extractor of an AI infrastructure supply-chain research system.
 
 Rules:

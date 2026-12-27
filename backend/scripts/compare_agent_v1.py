@@ -63,9 +63,14 @@ from backend.app.models import (
     ThesisAssumption,
 )
 from backend.app.rag.lexical_index import corpus_fingerprint
-from backend.app.services.agent_runtime import AgentBudget, AgentOutcome, AgentTask
-from backend.app.services.agent_runtime import run_agent as run_agent_loop
-from backend.app.services.agent_stage import (
+from backend.app.services.common.run_trace import TRACE_DIR, RunTrace, trace_folder
+from backend.app.services.theses.agent_runtime import (
+    AgentBudget,
+    AgentOutcome,
+    AgentTask,
+)
+from backend.app.services.theses.agent_runtime import run_agent as run_agent_loop
+from backend.app.services.theses.agent_stage import (
     AGENT_STRATEGY,
     EITHER,
     EVIDENCE_SHOWN,
@@ -78,21 +83,24 @@ from backend.app.services.agent_stage import (
     agent_prompt_version_id,
     first_round_diagnostics,
 )
-from backend.app.services.agent_tools import (
+from backend.app.services.theses.agent_tools import (
     SUMMARY_CHARS,
     CheckedSubmission,
     PassageSearch,
     ThesisAgentTools,
     clip,
 )
-from backend.app.services.candidate_generation import RETRIEVAL_V1, load_signal_pool
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses.candidate_generation import (
+    RETRIEVAL_V1,
+    load_signal_pool,
+)
+from backend.app.services.theses.evidence_mapping_service import (
     judge_prompt_version_id,
     name_of,
     repo_path,
 )
-from backend.app.services.run_trace import TRACE_DIR, RunTrace, trace_folder
-from backend.app.services.thesis_service import derive_assumption_evidence_state
+from backend.app.services.theses.evidence_state import derive_assumption_evidence_state
+from backend.app.services.theses.run_ledger import StrategyPlan
 
 EVAL_DIR = ROOT_DIR / "outputs" / "eval"
 DEFAULT_ORACLE = EVAL_DIR / "oracle-2026-12-14.jsonl"
@@ -371,11 +379,15 @@ def build_agent_task(
     )
     diagnostics = first_round_diagnostics(
         {
-            RETRIEVAL_V1: {
-                "channel_counts": plan.channel_counts,
-                "candidate_ids": list(plan.candidate_ids),
-                "dropped": list(plan.dropped),
-            }
+            RETRIEVAL_V1: StrategyPlan(
+                channel_counts=plan.channel_counts,
+                candidate_ids=list(plan.candidate_ids),
+                dropped=list(plan.dropped),
+                # Counts a run keeps; the diagnostics do not read them.
+                judged=0,
+                skipped_existing=0,
+                failed=0,
+            )
         }
     )
     system, opening = render_agent_prompt(
@@ -790,7 +802,7 @@ def main(argv: list[str] | None = None) -> None:
     from backend.app.ai.providers.factory import build_llm_provider
     from backend.app.core.database import SessionLocal
     from backend.app.rag.embeddings import build_embedding_provider
-    from backend.app.services.agent_tools import hybrid_search
+    from backend.app.services.theses.agent_tools import hybrid_search
 
     with SessionLocal() as db:
         comparison = Comparison(

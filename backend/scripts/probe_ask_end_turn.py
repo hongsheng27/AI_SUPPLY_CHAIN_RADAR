@@ -55,8 +55,9 @@ from backend.app.rag.context_builder import (
     format_rag_context,
 )
 from backend.app.rag.embeddings import build_embedding_provider
+from backend.app.rag.hybrid import search_document_chunks_multi_query
 from backend.app.schemas.ask import AnswerWithCitationsResult
-from backend.app.services.ask_service import retrieve_graph_guided_chunks
+from backend.app.services.ask.ask_service import plan_search
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT_DIR / "outputs" / "probes"
@@ -149,9 +150,10 @@ def build_ask_prompt(question: str) -> str:
 
     db = SessionLocal()
     try:
-        _, graph_context, _, chunks = retrieve_graph_guided_chunks(
+        plan = plan_search(db, question)
+        chunks = search_document_chunks_multi_query(
             db=db,
-            question=question,
+            queries=plan.queries,
             provider=build_embedding_provider(),
             top_k=TOP_K,
         )
@@ -160,7 +162,7 @@ def build_ask_prompt(question: str) -> str:
 
     return build_answer_with_citations_prompt(
         question=question,
-        graph_context=graph_context,
+        graph_context=plan.graph_context,
         rag_context=format_rag_context(build_cited_context_chunks(chunks)),
     )
 
@@ -215,7 +217,7 @@ def print_plan() -> None:
     calls = len(variants(rules))
 
     print("Planned calls:\n")
-    print("  Voyage   1 embedding of the question, as Ask retrieves (free tier)")
+    print("  Voyage   1 request for the question's searches, as Ask sends (free tier)")
     print(
         f"  Claude   {calls} calls to Sonnet 5, about {input_tokens:,} input tokens each,"
         f" output capped at {MAX_TOKENS:,}"

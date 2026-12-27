@@ -37,13 +37,13 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services import evidence_mapping_service
-from backend.app.services.candidate_generation import (
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.theses import evidence_mapping_service
+from backend.app.services.theses.candidate_generation import (
     RetrievalV1Strategy,
     SignalEmbeddingCache,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.evidence_mapping_service import (
+from backend.app.services.theses.evidence_mapping_service import (
     RUN_TYPE,
     MappingRefusedError,
     open_mapping_run,

@@ -22,7 +22,11 @@ from backend.app.models import (
     SupplyChainNodeRelation,
     ThesisAssumption,
 )
-from backend.app.services.candidate_generation import (
+from backend.app.services.graph.entity_resolution import (
+    CompanyResolver,
+    detect_companies_in_text,
+)
+from backend.app.services.theses.candidate_generation import (
     CANDIDATE_CAP,
     COMPANY,
     NODE,
@@ -34,10 +38,6 @@ from backend.app.services.candidate_generation import (
     one_hop_node_ids,
     rank_key,
     rule_channel_hits,
-)
-from backend.app.services.entity_resolution import (
-    CompanyResolver,
-    detect_companies_in_text,
 )
 
 TABLES = [
@@ -100,7 +100,7 @@ def relate(db: Session, from_node_id: int, to_node_id: int) -> None:
         SupplyChainNodeRelation(
             from_node_id=from_node_id,
             to_node_id=to_node_id,
-            relation_type="supplies",
+            relation_type="supplier_to",
         )
     )
     db.flush()

@@ -9,7 +9,7 @@ from backend.app.schemas.workspace import (
     WeeklyReportListResponse,
     WeeklyReportRead,
 )
-from backend.app.services.weekly_report_service import (
+from backend.app.services.reports.weekly_report_service import (
     generate_weekly_report,
     get_weekly_report,
     list_weekly_reports,

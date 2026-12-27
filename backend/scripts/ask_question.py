@@ -7,7 +7,7 @@ from backend.app.rag.embeddings import (
     MockEmbeddingProvider,
     VoyageEmbeddingProvider,
 )
-from backend.app.services.ask_service import answer_question
+from backend.app.services.ask.ask_service import answer_question
 
 
 def build_embedding_provider(provider_name: str) -> EmbeddingProvider:

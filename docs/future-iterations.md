@@ -16,8 +16,8 @@
 >
 > The authoritative MVP scope remains:
 >
-> - `AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md` (content is v0.4)
-> - `AI_SUPPLY_CHAIN_RADAR_PROJECT_PLAN .md`
+> - `docs/history/data-model.md` (content is v0.4)
+> - `docs/history/project-plan.md`
 > - the archived Week 9 record and the current Week 10 learning plan
 >
 > Do not use this document to add fields, tables, agents, web research, monitoring,

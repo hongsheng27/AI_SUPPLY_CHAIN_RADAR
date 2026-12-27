@@ -15,7 +15,7 @@ from backend.app.schemas.workspace import (
     AskActionResponse,
     AskRequest,
 )
-from backend.app.services.ask_service import answer_question
+from backend.app.services.ask.ask_service import answer_question
 
 router = APIRouter(prefix="/ask", tags=["ask"])
 

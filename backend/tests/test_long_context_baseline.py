@@ -30,9 +30,9 @@ from backend.app.models import (
     PromptVersion,
     ThesisAssumption,
 )
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.evidence_mapping_service import stored_path
-from backend.app.services.thesis_service import build_assumption_context
+from backend.app.services.theses.candidate_generation import load_signal_pool
+from backend.app.services.theses.evidence_mapping_service import stored_path
+from backend.app.services.theses.judge import build_assumption_context
 from backend.scripts import long_context_baseline, register_prompt_version
 from backend.scripts.long_context_baseline import (
     BaselineRefusedError,
@@ -579,10 +579,9 @@ def test_a_listing_line_is_one_signal() -> None:
 
 
 def test_the_selection_prompt_can_be_recorded_as_a_version() -> None:
-    assert register_prompt_version.TEMPLATES["candidate_selection"] == (
-        "select_candidates",
-        SELECT_CANDIDATES_PROMPT_TEMPLATE,
-    )
+    recorded = register_prompt_version.TEMPLATES["candidate_selection"]
+
+    assert recorded.text == SELECT_CANDIDATES_PROMPT_TEMPLATE
 
 
 # --- refusals -------------------------------------------------------------------

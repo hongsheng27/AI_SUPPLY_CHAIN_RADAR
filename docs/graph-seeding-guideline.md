@@ -1,316 +1,99 @@
-# Graph Seeding Guideline
+# How the graph is kept
 
-## 1. Purpose
+The graph says which company works in which step of the supply chain, and how the
+steps depend on each other. It is written by hand. No model adds to it, and adding
+a document does not change it.
 
-This document defines how a human or an independent subagent may propose additions to:
+## What is in it
 
-- `Company`
-- `SupplyChainNode`
-- `CompanyNodeExposure`
-- `SupplyChainNodeRelation`
+| Entry | Table | Count | What it says |
+| --- | --- | --- | --- |
+| Company | `Company` | 87 | One company. All but two have a ticker |
+| Other name | `CompanyAlias` | 78 | Another name for a company, and where that name comes from |
+| Node | `SupplyChainNode` | 18 | One step of the supply chain, such as HBM |
+| Company link | `CompanyNodeExposure` | 84 | This company works in this step |
+| Node link | `SupplyChainNodeRelation` | 9 | How one step depends on another |
 
-It is a review contract, not permission to change the database autonomously.
+All of it comes from two files: `backend/scripts/seed_supply_chain_graph.py`, and
+`backend/scripts/seed_company_aliases.py` for the other names.
 
-Authority order:
+## What belongs in it
 
-1. `AI_SUPPLY_CHAIN_RADAR_DATA_MODEL_V0_3.md` (content version v0.4)
-2. `AI_SUPPLY_CHAIN_RADAR_PROJECT_PLAN.md`
-3. This guideline
-4. Existing seed code
-
-If existing code or stored data conflicts with the data model, report the conflict. Do not copy the conflicting pattern into new data.
-
-## 2. Hard boundaries
-
-- A company is an actor. A supply-chain node is an industry layer, product class, capability, or demand concept.
-- A newly observed company does not automatically justify a new node.
-- Do not add schema fields while performing graph seeding.
-- Do not invent enum values.
-- Do not infer an overall investment thesis verdict.
-- Exposure and relation proposals must be traceable to a real `SourceDocument`.
-- Do not fabricate, paraphrase, or combine evidence excerpts. `evidence_text` must be a verbatim substring of the source.
-- Keep provider abstraction intact. Graph seeding does not authorize a Claude or embedding-provider call.
-- Do not create temporary alias, fuzzy-match, or normalization logic. `CompanyAlias` remains a deferred feature.
-- A subagent may prepare a patch and validation report, but must not execute the seed against the database without explicit user confirmation.
-
-## 3. Entity definitions
-
-### 3.1 Company
-
-`Company` represents one canonical legal or market entity.
-
-A candidate company may be added only when:
-
-1. The source clearly identifies a real company.
-2. It is not an alias, abbreviation, translated name, or ticker for an existing company.
-3. Its canonical identity can be verified from an authoritative source such as an exchange filing or official investor-relations page.
-4. The required seed fields can be populated without guessing.
-
-Canonical identity verification and graph evidence are different:
-
-- Exchange or official corporate information may verify `ticker`, `exchange`, `name`, `name_en`, country, and website.
-- A project `SourceDocument` must support any proposed exposure or node relation.
-
-Examples:
+**A company**, when a document names it clearly, the stock exchange or its own site
+confirms who it is, and it is not another name for one that is already there.
 
 ```text
-國巨                  -> Company
-YAGEO                 -> possible alias of 國巨, not a second Company
-Passive Components   -> SupplyChainNode, not a Company
+國巨                 a company
+YAGEO                another name for 國巨
+Passive Components   a node, not a company
 ```
 
-If identity matching is uncertain, use `defer`. Do not create a probable duplicate.
-
-### 3.2 SupplyChainNode
-
-`SupplyChainNode` represents a reusable industry layer or supply-chain concept.
-
-A candidate node should satisfy all of the following:
-
-1. It is not a company, ticker, one-time event, financial metric, or article-specific phrase.
-2. Existing nodes cannot describe it accurately without semantic distortion.
-3. It appears across multiple signals, companies, or source documents, or represents a clearly necessary missing layer in the graph.
-4. It is stable enough to remain useful beyond the current report.
-5. It is inside the AI infrastructure supply-chain product scope.
-6. It can participate in at least one meaningful company exposure or node relation.
-
-Prefer `null` over forcing a signal into the nearest allowed node. Consumer-device, automotive, macro-market, or general financial signals may legitimately have no node.
-
-Bad node candidates:
-
-```text
-Tesla FY2026 Q2 margin decline   # one event
-國巨                              # company
-2026 memory price increase       # time-bound signal
-```
-
-Potentially valid node candidates:
-
-```text
-Memory (DRAM / NAND / NOR)
-Semiconductor Packaging & Testing (OSAT)
-Passive Components / MLCC
-```
-
-Node granularity must be reviewed across the whole current corpus. Do not add a narrow node merely to classify one signal.
-
-#### Direct product-layer convention
-
-For `ExtractedSignal` classification and company exposure mapping, use the company's direct product or service layer as the primary node. Do not use a downstream demand driver merely because the company benefits from it.
-
-Examples:
-
-```text
-政美應用提供 CoWoS 檢測設備
-Signal node: Semiconductor & Advanced Packaging Equipment
-Node relation: Equipment --supplier_to--> CoWoS / Advanced Packaging
-
-禾伸堂的 MLCC 受惠於 800V HVDC
-Signal node: Passive Components / MLCC
-Node relation: Passive Components / MLCC --supplier_to--> Power / Cooling
-```
-
-If one source sentence contains multiple direct product layers, split it into atomic signals when the evidence supports that split. If it cannot be split without inventing or weakening evidence, use `null` or defer classification instead of assigning multiple approximate nodes.
-
-This convention keeps one primary node per signal. Cross-layer effects belong in `SupplyChainNodeRelation`, while a company's participation in multiple layers is represented by multiple `CompanyNodeExposure` records.
-
-### 3.3 CompanyNodeExposure
-
-`CompanyNodeExposure` connects one canonical company to one existing or approved node.
-
-Ask:
-
-> What source-backed relationship does this company have to this supply-chain concept?
-
-Requirements:
-
-1. Both the company and node resolve to canonical records.
-2. The node follows the direct product-layer convention above.
-3. The relationship is explicit or directly supported by a real `SourceDocument`.
-4. The evidence refers to the same company and node relationship.
-5. The relation type is a valid SSOT `relation_type`.
-6. If the connection is only contextual or ambiguous, defer it.
-
-For broad initial company-to-node coverage, prefer the conservative `exposed_to` value unless the source clearly establishes a more specific allowed relation.
-
-Do not use values such as `manufacturer` or `supplier`; they are not members of the SSOT enum.
-
-### 3.4 SupplyChainNodeRelation
-
-`SupplyChainNodeRelation` connects two nodes and represents reusable supply-chain structure.
-
-A company addition normally does not require a new node relation. Propose a relation only when:
-
-1. Both endpoints are approved nodes.
-2. The direction has a clear meaning.
-3. The relationship is stable beyond a single company or event.
-4. It is supported by a real `SourceDocument`.
-5. It improves graph traversal without creating a speculative path.
-
-Example:
-
-```text
-Passive Components / MLCC --supplier_to--> AI Server Components
-```
-
-Do not use convenient but invalid labels such as `drives`, `requires`, `pulls_through`, or `supplies`.
-
-## 4. Allowed relation types
-
-The SSOT `relation_type` enum is:
-
-```text
-supplier_to
-customer_of
-upstream_of
-downstream_of
-peer_of
-exposed_to
-depends_on
-benefits_from
-risk_from
-related_to
-unknown
-```
-
-Every proposed exposure and relation must use exactly one of these values. Before a seed patch is accepted, validate values through the project's Pydantic `RelationType`, not only through string comparison.
-
-## 5. Classification workflow
-
-Process candidates in this order:
-
-```text
-Extracted company label
-    |
-    +-- exact canonical Company exists? ----------> reuse it
-    |
-    +-- known alias of an existing Company? ------> defer to CompanyAlias
-    |
-    +-- verified new legal/market entity? --------> propose Company
-    |
-    +-- otherwise --------------------------------> defer
-
-Observed supply-chain concept
-    |
-    +-- existing node is semantically exact? -----> reuse it
-    |
-    +-- outside product scope? --------------------> keep node null
-    |
-    +-- repeated, stable missing layer? ----------> propose Node
-    |
-    +-- otherwise --------------------------------> defer
-
-Approved Company + approved Node
-    |
-    +-- source proves direct participation? ------> propose Exposure
-    |
-    +-- otherwise --------------------------------> no edge
-
-Approved Node + approved Node
-    |
-    +-- source proves stable directed structure? -> propose Relation
-    |
-    +-- otherwise --------------------------------> no edge
-```
-
-Classify in dependency order: companies and nodes first, exposures second, relations last.
-
-## 6. Required review manifest
-
-Before editing executable seed data, the subagent must produce a review manifest. These are review fields, not new database schema fields.
-
-```yaml
-- candidate_type: company | node | exposure | relation
-  observed_label: ""
-  canonical_name: ""
-  existing_match: null
-  proposed_from: null
-  proposed_to: null
-  relation_type: null
-  source_document_id: null
-  evidence_text: null
-  identity_source: null
-  reason: ""
-  confidence: high | medium | low
-  decision: add | reuse | defer | reject
-```
-
-Rules:
-
-- `identity_source` is for canonical company verification.
-- `source_document_id` and `evidence_text` are required for exposure and relation proposals.
-- `evidence_text` must be checked as an exact substring of the referenced `SourceDocument.raw_text`.
-- `medium` and `low` confidence node, exposure, and relation candidates default to `defer`.
-- Composite extracted labels such as `Google, 台積電` must be split or rejected during extraction review; they are not canonical companies.
-
-## 7. Subagent deliverables
-
-An independent graph-seeding subagent must return:
-
-1. Corpus audit summary:
-   - source documents reviewed
-   - extraction runs reviewed
-   - signal count
-   - existing-node, null-node, and suspicious-node counts
-2. Review manifest grouped by company, node, exposure, and relation.
-3. Explicit lists of:
-   - reused entities
-   - proposed additions
-   - deferred aliases
-   - rejected or out-of-scope concepts
-4. Any SSOT/code/database inconsistencies discovered.
-5. A proposed seed patch only after the manifest is internally validated.
-6. Validation results, without executing the seed.
-
-The report must distinguish observed facts from the subagent's taxonomy inference.
-
-## 8. Validation gates
-
-Before human review:
-
-- Company names are unique.
-- `(exchange, ticker)` pairs are unique.
-- Every exposure references an existing or proposed company and node.
-- Every relation references existing or proposed nodes.
-- Every relation type passes Pydantic `RelationType` validation.
-- Every evidence excerpt is an exact substring of its `SourceDocument.raw_text`.
-- No company label was promoted to a node.
-- No alias was added as a second canonical company.
-- No new node exists only to avoid a legitimate `null` classification.
-- Seed execution and real-provider calls have not occurred.
-
-Automated tests passing does not replace taxonomy review. Tests must specifically cover enum validation and referential integrity of the seed lists.
-
-## 9. Human approval gate
-
-The user reviews, at minimum:
-
-- each new canonical company identity
-- each new node name and scope
-- each exposure mapping
-- each node-relation direction
-- every deferred alias decision
-
-Only after explicit approval may the main agent:
-
-1. finalize the executable seed patch
-2. run the relevant checks and tests
-3. show the exact database change that would occur
-4. request confirmation to execute the seed
-
-Database seeding is a separate approval from accepting the classification proposal.
-
-## 10. Known legacy issue
-
-At the time this guideline was introduced, existing seed code and stored graph data included non-SSOT relationship strings such as:
-
-```text
-manufacturer
-supplier
-drives
-pulls_through
-requires
-supplies
-```
-
-Do not propagate these values. Their cleanup requires a separately reviewed compatibility and data-migration decision because existing database rows and graph responses may depend on them.
+**Another name**, when it can be checked without trusting a model. For a listed
+company the listing decides: its ticker, or the English name it is registered under.
+A translation once called 金山電 "Kaimei", which is a different company. An alias
+taken from it would have turned one mistake into a rule.
+
+**A node**, when several companies or articles need it, no existing node fits, and it
+will still make sense after today's news. An event, a price or a company is not a
+node. If nothing fits a signal, its node stays empty, which is better than the
+nearest wrong one.
+
+**A company link**, to the step where the company's own product belongs, not to the
+demand it benefits from. A maker of inspection machines for CoWoS belongs to
+Equipment, and the link from Equipment to CoWoS says the rest. All 84 use the type
+`exposed_to`.
+
+**A node link**, when it holds beyond one company and one event.
+
+## Which end is the supplier
+
+The arrow does not say. The type does:
+
+| Type | Supplier | Customer |
+| --- | --- | --- |
+| `supplier_to`, `upstream_of` | From | To |
+| `customer_of`, `downstream_of`, `depends_on` | To | From |
+| `related_to` and the others | Neither | Neither |
+
+"CoWoS `depends_on` ABF Substrate" points at the supplier. "Equipment `supplier_to`
+CoWoS" points at the customer. Until week 11, Ask looked only at the arrow and called
+ABF Substrate downstream of CoWoS.
+
+## Adding something
+
+1. Find it in a document, and note the document and the exact words. Check who the
+   company is.
+2. Add the row to the list in the right file, and the document to
+   [the record of sources](history/week-09-graph-evidence.md).
+3. Run the tests. They check that no name appears twice, that both ends of a link
+   exist, that its type is known, and that an alias matches its listing. They also
+   know the counts above, so update those.
+4. Have a person approve the rows. A link changes what every page shows and which
+   evidence a thesis finds. An AI assistant may propose rows, but does not store them.
+5. Store them. Both commands add what is missing and can be run again:
+
+   ```bash
+   .venv/bin/python -m backend.scripts.seed_supply_chain_graph
+   .venv/bin/python -m backend.scripts.seed_company_aliases
+   ```
+
+6. Signals that were stored earlier do not change by themselves. The first command
+   lists the names that are still not found. The second shows which stored signals
+   would now get a company, and `--apply` links them:
+
+   ```bash
+   .venv/bin/python -m backend.scripts.report_unmapped_graph_entities
+   .venv/bin/python -m backend.scripts.resolve_signal_companies
+   ```
+
+## What is missing
+
+- **The links are less well backed than the signals.** A document is on record for 81
+  of the 93 links. The other 12 are makers of circuit boards and substrates from the
+  first version. In the database itself almost no link names its document, and the
+  pages say so.
+- **Some companies and nodes stand alone.** 14 companies have no node, and 5 nodes
+  have no link to another node. One step along the graph finds nothing for those.
+- **One link is known to be missing**: wet-process equipment also goes to makers of
+  ABF substrates. It was left out until the week 10 measurements were done, so that
+  they all describe the same graph.

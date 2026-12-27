@@ -1,5 +1,5 @@
 import { WorkspaceLoading } from "@/components/workspace-ui";
 
-export default function DashboardLoading() {
-  return <WorkspaceLoading label="dashboard" />;
+export default function HomeLoading() {
+  return <WorkspaceLoading label="theses" />;
 }

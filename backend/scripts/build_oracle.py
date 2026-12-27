@@ -48,19 +48,19 @@ from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import ROOT_DIR, SessionLocal
 from backend.app.models import ExtractedSignal, InvestmentThesis, ThesisAssumption
 from backend.app.schemas.thesis import ThesisImpactMappingResult, ThesisImpactType
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.evidence_mapping_service import (
-    judge_prompt_version_id,
-    repo_path,
-    stored_path,
-)
-from backend.app.services.run_trace import (
+from backend.app.services.common.run_trace import (
     TRACE_DIR,
     RunTrace,
     describe_error,
     trace_folder,
 )
-from backend.app.services.thesis_service import map_signal_to_assumption
+from backend.app.services.theses.candidate_generation import load_signal_pool
+from backend.app.services.theses.evidence_mapping_service import (
+    judge_prompt_version_id,
+    repo_path,
+    stored_path,
+)
+from backend.app.services.theses.judge import map_signal_to_assumption
 
 REGISTRATION = "docs/learning/week-10-registration.md"
 EVAL_DIR = ROOT_DIR / "outputs" / "eval"

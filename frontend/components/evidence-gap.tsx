@@ -9,30 +9,25 @@ import { formatStoredLocal } from "@/lib/stored-time";
 // The channel names candidate_generation.py records, and agent_stage.py's
 // one channel: the agent's accepted nominations.
 const CHANNEL_LABELS: Record<string, string> = {
-  node: "node",
-  node_1hop: "one hop from the node",
-  company: "company",
-  semantic: "semantic",
-  agent: "the agent",
+  node: "on the same step",
+  node_1hop: "one step away",
+  company: "about its companies",
+  semantic: "close in meaning",
+  agent: "found by the agent",
 };
 
-function ScanLines({ scan }: { scan: StrategyScan }) {
+function ScanLine({ scan }: { scan: StrategyScan }) {
   const channels = Object.entries(scan.channel_counts)
-    .map(([channel, count]) => `${CHANNEL_LABELS[channel] ?? channel} ${count}`)
-    .join(" · ");
+    .map(([channel, count]) => `${count} ${CHANNEL_LABELS[channel] ?? channel}`)
+    .join(", ");
 
   return (
     <li>
-      <p className="font-mono text-[11px] text-ink">{scan.strategy}</p>
-      <p className="mt-1">
-        {plural(scan.candidates, "candidate")}
-        {channels ? ` from ${channels}` : ""}
-        {scan.dropped ? `; ${scan.dropped} more cut at the cap` : ""}.
-      </p>
-      <p>
-        {scan.judged} judged in this run · {scan.skipped_existing} judged
-        before · {scan.failed} failed.
-      </p>
+      {plural(scan.candidates, "signal")} considered
+      {channels ? ` (${channels})` : ""}
+      {scan.dropped ? `, ${scan.dropped} more left out at the limit` : ""}:{" "}
+      {scan.judged} judged in this run, {scan.skipped_existing} before,{" "}
+      {scan.failed} failed. Search: {scan.strategy}.
     </li>
   );
 }
@@ -45,35 +40,25 @@ export function EvidenceGap({
   gap: Gap;
   state: EvidenceState;
 }) {
-  const candidates = gap.scans.reduce((sum, scan) => sum + scan.candidates, 0);
   const failed = gap.scans.reduce((sum, scan) => sum + scan.failed, 0);
 
   return (
-    <div className="rounded-2xl border border-line bg-canvas/60 p-4 text-xs leading-5 text-muted">
-      <p className="eyebrow">How run #{gap.run_id} looked</p>
-      <ul className="mt-3 space-y-3">
+    <section className="wrap py-7">
+      <h2 className="heading">What the last run looked at</h2>
+      <ul className="mt-3 max-w-3xl space-y-2">
         {gap.scans.map((scan) => (
-          <ScanLines key={scan.strategy} scan={scan} />
+          <ScanLine key={scan.strategy} scan={scan} />
         ))}
       </ul>
-      {state === "inconclusive_evidence" ? (
-        <p className="mt-3">
-          Every judgment is neutral or unclear: none points either way.
-        </p>
-      ) : null}
-      {state === "missing_evidence" && candidates === 0 ? (
-        <p className="mt-3">No signal came up as a candidate.</p>
-      ) : null}
-      {failed ? (
-        <p className="mt-3">
-          {plural(failed, "pair")} failed and stayed unjudged; the next run
-          tries them again.
-        </p>
-      ) : null}
-      <p className="mt-3">
-        As of the run that ended {formatStoredLocal(gap.ended_at, "at a time not recorded")}. A signal extracted
-        since then was not among its candidates.
+      <p className="mt-3 max-w-3xl text-[0.9375rem] text-muted">
+        {state === "inconclusive_evidence"
+          ? "Every signal it judged speaks neither for nor against. "
+          : ""}
+        {failed ? "The next run tries the failed pairs again. " : ""}
+        Run {gap.run_id} ended{" "}
+        {formatStoredLocal(gap.ended_at, "at a time that was not recorded")}.
+        Signals added since then wait for the next one.
       </p>
-    </div>
+    </section>
   );
 }

@@ -38,9 +38,10 @@ from backend.app.models import (
 )
 from backend.app.rag.retrieval import RetrievedChunk
 from backend.app.schemas.extracted_signal import SignalType
-from backend.app.services import agent_tools
-from backend.app.services.agent_runtime import SUBMIT_TOOL, AgentTask, run_agent
-from backend.app.services.agent_tools import (
+from backend.app.services.common.run_trace import RunTrace
+from backend.app.services.theses import agent_tools
+from backend.app.services.theses.agent_runtime import SUBMIT_TOOL, AgentTask, run_agent
+from backend.app.services.theses.agent_tools import (
     DROP_REASONS,
     EXCERPT_CHARS,
     SEARCHED_CHARS,
@@ -51,7 +52,6 @@ from backend.app.services.agent_tools import (
     ThesisAgentTools,
     ToolInputError,
 )
-from backend.app.services.run_trace import RunTrace
 
 TABLES = [
     Company.__table__,
@@ -142,16 +142,20 @@ def world(db: Session) -> World:
     cowos = add(db, SupplyChainNode(name=COWOS))
     abf = add(db, SupplyChainNode(name="ABF Substrate"))
     accelerator = add(db, SupplyChainNode(name="AI Accelerator"))
+    # Both links leave CoWoS. The type says that ABF is its supplier and the
+    # accelerator its customer.
     add(
         db,
         SupplyChainNodeRelation(
-            from_node_id=abf.id, to_node_id=cowos.id, relation_type="supplies"
+            from_node_id=cowos.id, to_node_id=abf.id, relation_type="depends_on"
         ),
     )
     add(
         db,
         SupplyChainNodeRelation(
-            from_node_id=cowos.id, to_node_id=accelerator.id, relation_type="supplies"
+            from_node_id=cowos.id,
+            to_node_id=accelerator.id,
+            relation_type="supplier_to",
         ),
     )
 
@@ -166,13 +170,13 @@ def world(db: Session) -> World:
     add(
         db,
         CompanyNodeExposure(
-            company_id=tsmc.id, node_id=cowos.id, exposure_type="manufacturer"
+            company_id=tsmc.id, node_id=cowos.id, exposure_type="exposed_to"
         ),
     )
     add(
         db,
         CompanyNodeExposure(
-            company_id=unimicron.id, node_id=abf.id, exposure_type="supplier"
+            company_id=unimicron.id, node_id=abf.id, exposure_type="exposed_to"
         ),
     )
 
@@ -548,17 +552,17 @@ def test_graph_neighbors_of_a_company_come_from_expand_graph_context(
         {
             "kind": "exposed_node",
             "name": COWOS,
-            "relation": f"TSMC -> {COWOS} [manufacturer]",
+            "relation": f"TSMC -> {COWOS} [exposed_to]",
         },
         {
             "kind": "upstream_node",
             "name": "ABF Substrate",
-            "relation": f"ABF Substrate -> {COWOS} [supplies]",
+            "relation": f"{COWOS} -> ABF Substrate [depends_on]",
         },
         {
             "kind": "downstream_node",
             "name": "AI Accelerator",
-            "relation": f"{COWOS} -> AI Accelerator [supplies]",
+            "relation": f"{COWOS} -> AI Accelerator [supplier_to]",
         },
     ]
     assert result["total"] == 3
@@ -574,19 +578,32 @@ def test_graph_neighbors_of_a_node_are_its_suppliers_customers_and_companies(
         {
             "kind": "upstream_node",
             "name": "ABF Substrate",
-            "relation": f"ABF Substrate -> {COWOS} [supplies]",
+            "relation": f"{COWOS} -> ABF Substrate [depends_on]",
         },
         {
             "kind": "downstream_node",
             "name": "AI Accelerator",
-            "relation": f"{COWOS} -> AI Accelerator [supplies]",
+            "relation": f"{COWOS} -> AI Accelerator [supplier_to]",
         },
         {
             "kind": "exposed_company",
             "name": "TSMC",
-            "relation": f"TSMC -> {COWOS} [manufacturer]",
+            "relation": f"TSMC -> {COWOS} [exposed_to]",
         },
     ]
+
+
+def test_graph_neighbors_sees_a_link_from_its_other_end_as_the_other_side(
+    db: Session, world: World
+) -> None:
+    result = call(make_tools(db, world), "graph_neighbors", node="ABF Substrate")
+
+    # CoWoS lists ABF Substrate as its supplier, so here CoWoS is the customer.
+    assert result["neighbors"][0] == {
+        "kind": "downstream_node",
+        "name": COWOS,
+        "relation": f"{COWOS} -> ABF Substrate [depends_on]",
+    }
 
 
 def test_graph_neighbors_cuts_a_long_list_and_says_how_long_it_was(

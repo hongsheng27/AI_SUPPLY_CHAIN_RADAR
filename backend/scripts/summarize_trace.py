@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from backend.app.services.run_trace import (
+from backend.app.services.common.run_trace import (
     PAIR_OUTCOMES,
     USAGE_KEYS,
     find_trace_files,

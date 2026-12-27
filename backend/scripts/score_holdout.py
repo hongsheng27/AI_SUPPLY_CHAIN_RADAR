@@ -30,19 +30,19 @@ from backend.app.models.evaluation import EvaluationCase
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
 from backend.app.schemas.extracted_signal import ExtractedSignalCreate
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.common.current_signals import current_extraction_run_ids
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
-from backend.app.services.entity_resolution import CompanyResolver
-from backend.app.services.evaluation_service import (
+from backend.app.services.evaluation.evaluation_service import (
     EVALUATED_FIELDS,
     GroupEvaluation,
     MappedActualSignal,
     calculate_evaluation_metrics,
     evaluate_case_group,
 )
-from backend.app.services.extraction_run_service import current_extraction_run_ids
-from backend.app.services.graph_mapping import find_node_exact
+from backend.app.services.graph.entity_resolution import CompanyResolver
+from backend.app.services.graph.graph_mapping import find_node_exact
 from backend.scripts.extract_labelled_segments import (
     HOLDOUT_SEGMENTS_V2,
     load_recorded,

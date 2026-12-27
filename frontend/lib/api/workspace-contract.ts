@@ -171,7 +171,7 @@ export type GraphVisualizationResponse = {
     company_count: number;
     node_relation_count: number;
     company_exposure_count: number;
-    legacy_edge_count: number;
+    unsourced_edge_count: number;
   };
   boundary_note: string;
 };
@@ -190,6 +190,7 @@ export type GraphContextItem = {
     | "exposed_node"
     | "upstream_node"
     | "downstream_node"
+    | "related_node"
     | "peer_company";
   name: string;
   relationship: string;
@@ -212,7 +213,7 @@ export type AskResult = {
   graph_context_used: GraphContextItem[];
   retrieved_chunks: RetrievedChunk[];
   why_this_answer: {
-    detected_entity: string | null;
+    detected_companies: string[];
     graph_context_used: string[];
     retrieved_sources: string[];
     chunks_used: number[];
@@ -229,12 +230,6 @@ export type ProviderCapabilities = {
   embedding_provider: "mock" | "voyage";
   real_llm_enabled: boolean;
   real_embedding_enabled: boolean;
-};
-
-export type AskFormState = {
-  status: "idle" | "error" | "success";
-  message: string;
-  response?: AskActionResponse;
 };
 
 export type EvaluationResultStatus =

@@ -24,8 +24,8 @@ from backend.app.models import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.agent_runtime import AgentBudget, AgentOutcome
-from backend.app.services.agent_stage import (
+from backend.app.services.theses.agent_runtime import AgentBudget, AgentOutcome
+from backend.app.services.theses.agent_stage import (
     AGENT_STRATEGY,
     AgentSettings,
     Assignment,
@@ -39,8 +39,15 @@ from backend.app.services.agent_stage import (
     look_key,
     plan_agents,
 )
-from backend.app.services.agent_tools import CheckedSubmission, DroppedId
-from backend.app.services.evidence_mapping_service import RUN_TYPE
+from backend.app.services.theses.agent_tools import CheckedSubmission, DroppedId
+from backend.app.services.theses.evidence_mapping_service import RUN_TYPE
+from backend.app.services.theses.run_ledger import (
+    LookKey,
+    QueuedAgent,
+    read_ledger,
+    write_ledger,
+)
+from backend.tests.ledger_builders import make_ledger, make_plan
 from backend.tests.test_candidate_generation import (
     add_document,
     add_node,
@@ -243,21 +250,19 @@ class World:
     ) -> PipelineRun:
         """A run as open_mapping_run leaves it, given its agent phase."""
 
-        run = PipelineRun(
-            run_type=RUN_TYPE,
-            status=status,
-            run_metadata={
-                "thesis_id": self.thesis.id,
-                "model": model,
-                "strategies": {"retrieval_v1": {"semantic_top_k": 30, "cap": 80}},
-                "prompt_version_ids": {"thesis_impact": None},
-                "signal_pool": {
+        run = PipelineRun(run_type=RUN_TYPE, status=status)
+        write_ledger(
+            run,
+            make_ledger(
+                thesis_id=self.thesis.id,
+                model=model,
+                strategies={"retrieval_v1": {"semantic_top_k": 30, "cap": 80}},
+                prompt_version_ids={"thesis_impact": None},
+                signal_pool={
                     "count": 12,
                     "fingerprint": fingerprint or [12, 13, 99],
                 },
-                "assumptions": {},
-                "trace_file": "unused.jsonl",
-            },
+            ),
         )
         self.db.add(run)
         self.db.flush()
@@ -376,7 +381,7 @@ def closed_agent_run(
     part of what that earlier agent ran under."""
 
     run = world.run(status=status, **run_kwargs)
-    ledger = copy.deepcopy(run.run_metadata)
+    ledger = read_ledger(run)
     assumption = world.db.get(ThesisAssumption, assumption_id)
     looked_with = look_key(
         ledger,
@@ -385,12 +390,15 @@ def closed_agent_run(
         look_for=look_for,
         description=description or assumption.description,
     )
-    ledger["assumptions"] = {
-        str(assumption_id): {
-            AGENT_STRATEGY: {"stop_reason": stop_reason, "looked_with": looked_with}
-        }
-    }
-    run.run_metadata = ledger
+    plan = agent_plan(
+        QueuedAgent(assumption_id=assumption_id, mode=mode, look_for=look_for),
+        AgentOutcome(
+            stop_reason=stop_reason, turns=1, tool_calls=0, tool_errors=0, usage={}
+        ),
+        looked_with,
+    )
+    ledger.assumptions[assumption_id] = {AGENT_STRATEGY: plan}
+    write_ledger(run, ledger)
     world.db.flush()
     return run
 
@@ -515,12 +523,12 @@ def test_an_assumption_without_directional_evidence_says_none(world: World) -> N
 
 def test_the_diagnostics_give_each_first_round_strategy_and_its_cap() -> None:
     plans = {
-        "retrieval_v1": {
-            "channel_counts": {"node": 3, "semantic": 2},
-            "candidate_ids": [1, 2, 3],
-            "dropped": [4],
-        },
-        AGENT_STRATEGY: {"channel_counts": {"agent": 1}, "candidate_ids": [5]},
+        "retrieval_v1": make_plan(
+            channel_counts={"node": 3, "semantic": 2},
+            candidate_ids=[1, 2, 3],
+            dropped=[4],
+        ),
+        AGENT_STRATEGY: make_plan(channel_counts={"agent": 1}, candidate_ids=[5]),
     }
 
     assert first_round_diagnostics(plans) == (
@@ -533,18 +541,16 @@ def test_the_task_carries_the_assumption_mode_and_first_round(world: World) -> N
     with_node = world.assume("high", support=1)
     without_node = world.assume("medium", node=False)
     plans = {
-        "retrieval_v1": {
-            "channel_counts": {"node": 1},
-            "candidate_ids": [1],
-            "dropped": [],
-        }
+        "retrieval_v1": make_plan(channel_counts={"node": 1}, candidate_ids=[1])
     }
 
     task = build_task(
         world.db,
         thesis_id=world.thesis.id,
         assumption=world.db.get(ThesisAssumption, with_node),
-        entry={"mode": "seek_counter", "look_for": "weaken"},
+        entry=QueuedAgent(
+            assumption_id=with_node, mode="seek_counter", look_for="weaken"
+        ),
         plans=plans,
         prompt_version_id=8,
         budget=AgentBudget(max_turns=5, max_tool_calls=9),
@@ -553,7 +559,9 @@ def test_the_task_carries_the_assumption_mode_and_first_round(world: World) -> N
         world.db,
         thesis_id=world.thesis.id,
         assumption=world.db.get(ThesisAssumption, without_node),
-        entry={"mode": "fill_gap", "look_for": "either"},
+        entry=QueuedAgent(
+            assumption_id=without_node, mode="fill_gap", look_for="either"
+        ),
         plans={},
         prompt_version_id=8,
         budget=AgentBudget(),
@@ -587,7 +595,24 @@ USAGE = {
 }
 
 
-LOOKED = {"mode": "fill_gap", "assumption": "0123456789abcdef"}
+LOOKED = {
+    "signal_pool": [12, 13, 99],
+    "chunks": [1, 1, 5],
+    "prompt_version_id": 8,
+    "model": "claude-sonnet-5",
+    "budget": AgentSettings().params(),
+    "mode": "fill_gap",
+    "look_for": "either",
+    "assumption": "0123456789abcdef",
+}
+
+
+def recorded_plan(mode: str, look_for: str, outcome: AgentOutcome) -> dict[str, Any]:
+    """The JSON an agent's plan becomes in the ledger."""
+
+    entry = QueuedAgent(assumption_id=1, mode=mode, look_for=look_for)
+    plan = agent_plan(entry, outcome, LookKey(**LOOKED))
+    return plan.model_dump(mode="json", exclude_unset=True)
 
 
 def test_a_submitted_agent_becomes_a_plan_of_its_accepted_ids() -> None:
@@ -609,7 +634,7 @@ def test_a_submitted_agent_becomes_a_plan_of_its_accepted_ids() -> None:
         submission=submission,
     )
 
-    plan = agent_plan({"mode": "fill_gap", "look_for": "either"}, outcome, LOOKED)
+    plan = recorded_plan("fill_gap", "either", outcome)
 
     assert plan == {
         "channel_counts": {"agent": 1},
@@ -647,7 +672,7 @@ def test_an_agent_that_did_not_submit_leaves_an_empty_plan_and_its_reason() -> N
         exhausted="max_turns",
     )
 
-    plan = agent_plan({"mode": "seek_counter", "look_for": "support"}, outcome, LOOKED)
+    plan = recorded_plan("seek_counter", "support", outcome)
 
     assert plan["candidate_ids"] == []
     assert plan["channel_counts"] == {"agent": 0}

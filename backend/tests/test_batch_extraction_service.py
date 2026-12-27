@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.core.database import Base
 from backend.app.models.company import Company
 from backend.app.models.company_alias import CompanyAlias
@@ -10,11 +11,11 @@ from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.batch_extraction_service import (
-    run_batch_source_extraction,
-)
-from backend.app.services.batch_source_selection_service import (
+from backend.app.services.documents.batch_source_selection_service import (
     SourceDocumentsNotFoundError,
+)
+from backend.app.services.signals.batch_extraction_service import (
+    run_batch_source_extraction,
 )
 from backend.tests.helpers import (
     add_whole_document_segments,
@@ -22,9 +23,8 @@ from backend.tests.helpers import (
 )
 
 
-class SelectiveExtractionProvider:
+class SelectiveExtractionProvider(LLMProvider):
     model = "mock-selective"
-    last_usage = None
 
     def generate_tool_input(
         self,
@@ -242,10 +242,10 @@ def test_batch_extraction_rejects_missing_requested_source_before_running() -> N
 @pytest.mark.parametrize(
     ("segmented", "registered", "message"),
     [
-        (False, True, "has no segments"),
-        (True, False, "register_prompt_version"),
+        (False, True, "The segmentation template is not recorded"),
+        (True, False, "The extraction template is not recorded"),
     ],
-    ids=["unsegmented_document", "unregistered_template"],
+    ids=["unrecorded_segmentation_prompt", "unrecorded_extraction_prompt"],
 )
 def test_batch_extraction_reports_a_refusal_as_that_source_failing(
     segmented: bool,

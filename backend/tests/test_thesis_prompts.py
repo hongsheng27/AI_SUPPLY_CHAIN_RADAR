@@ -168,11 +168,5 @@ def test_a_stored_judge_template_can_be_rerun():
 
 
 def test_both_week_10_prompts_can_be_registered():
-    assert TEMPLATES["thesis_decomposition"] == (
-        "decompose_thesis",
-        DECOMPOSE_THESIS_PROMPT_TEMPLATE,
-    )
-    assert TEMPLATES["thesis_impact"] == (
-        "map_thesis_impact",
-        THESIS_IMPACT_PROMPT_TEMPLATE,
-    )
+    assert TEMPLATES["thesis_decomposition"].text == DECOMPOSE_THESIS_PROMPT_TEMPLATE
+    assert TEMPLATES["thesis_impact"].text == THESIS_IMPACT_PROMPT_TEMPLATE

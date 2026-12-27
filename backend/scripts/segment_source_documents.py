@@ -4,10 +4,12 @@
     .venv/bin/python -m backend.scripts.segment_source_documents --document 21
     .venv/bin/python -m backend.scripts.segment_source_documents
 
-One call per document, so the whole corpus is twenty calls. A document already
-segmented under this version is skipped unless --replace is passed: re-segmenting
-moves ground that golden cases and reported figures stand on, so it has to be
-asked for.
+Extraction segments a document that has no segments, so this is only needed to look
+at a segmentation before extracting, to redo one, or to open a new version.
+
+One call per document. A document already segmented under this version is skipped
+unless --replace is passed: re-segmenting moves ground that golden cases and
+reported figures stand on, so it has to be asked for.
 
 A document whose anchors do not resolve is reported and skipped rather than
 stopping the run, and it is left with no segments at all rather than a partial set,
@@ -22,7 +24,7 @@ from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.document_segment import DocumentSegment
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
     SegmentationError,
     read_segment_text,

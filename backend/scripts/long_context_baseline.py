@@ -62,14 +62,14 @@ from backend.app.models import (
     PromptVersion,
     ThesisAssumption,
 )
-from backend.app.services.evidence_mapping_service import repo_path
-from backend.app.services.run_trace import (
+from backend.app.services.common.run_trace import (
     TRACE_DIR,
     USAGE_KEYS,
     RunTrace,
     trace_folder,
 )
-from backend.app.services.thesis_service import build_assumption_context
+from backend.app.services.theses.evidence_mapping_service import repo_path
+from backend.app.services.theses.judge import build_assumption_context
 from backend.scripts.build_oracle import (
     EVAL_DIR,
     REGISTRATION,
@@ -477,8 +477,8 @@ def run_baseline(
     if prompt_version_id is None:
         raise BaselineRefusedError(
             f"The selection prompt is not recorded as a {PROMPT_TASK_TYPE} prompt "
-            "version, so a run could not say which prompt it used. Record it "
-            f"with register_prompt_version --task {PROMPT_TASK_TYPE}."
+            "version, so a run could not say which prompt it used. Record it: "
+            "python -m backend.scripts.register_prompt_version --all"
         )
     if out.exists():
         raise BaselineRefusedError(

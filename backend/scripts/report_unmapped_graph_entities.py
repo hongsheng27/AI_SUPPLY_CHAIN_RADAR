@@ -12,9 +12,7 @@ from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.extraction_run_service import (
-    get_latest_successful_run_ids_by_source,
-)
+from backend.app.services.common.current_signals import current_extraction_run_ids
 
 DEFAULT_OUTPUT_PATH = Path("outputs/graph/unmapped-entities.md")
 
@@ -64,18 +62,13 @@ def preview(value: str | None, max_length: int = 280) -> str:
     return normalized[:max_length].rstrip() + "…"
 
 
-def load_latest_production_rows(
-    *,
-    provider_name: str,
-) -> tuple[list[SignalAuditRow], int]:
-    with SessionLocal() as db:
-        latest_run_ids_by_source = get_latest_successful_run_ids_by_source(
-            db,
-            model_provider=provider_name,
-        )
-        latest_run_ids = list(latest_run_ids_by_source.values())
+def load_current_rows() -> tuple[list[SignalAuditRow], int]:
+    """The signals the pages show, and how many runs they come from."""
 
-        if not latest_run_ids:
+    with SessionLocal() as db:
+        current_run_ids = list(db.scalars(current_extraction_run_ids()))
+
+        if not current_run_ids:
             return [], 0
 
         statement = (
@@ -98,7 +91,7 @@ def load_latest_production_rows(
                 SupplyChainNode,
                 SupplyChainNode.id == ExtractedSignal.node_id,
             )
-            .where(ExtractedSignal.extraction_run_id.in_(latest_run_ids))
+            .where(ExtractedSignal.extraction_run_id.in_(current_run_ids))
             .order_by(
                 ExtractedSignal.source_document_id,
                 ExtractedSignal.id,
@@ -124,7 +117,7 @@ def load_latest_production_rows(
             if signal.extraction_run_id is not None
         ]
 
-    return audit_rows, len(latest_run_ids)
+    return audit_rows, len(current_run_ids)
 
 
 def group_unmapped_labels(
@@ -238,8 +231,7 @@ def render_group_details(
 def render_report(
     *,
     rows: list[SignalAuditRow],
-    provider_name: str,
-    latest_run_count: int,
+    current_run_count: int,
 ) -> str:
     company_groups = group_unmapped_labels(rows, entity_kind="company")
     node_groups = group_unmapped_labels(rows, entity_kind="node")
@@ -264,18 +256,13 @@ def render_report(
         "# Unmapped Company / Node Report",
         "",
         f"Generated: {datetime.now(UTC).isoformat()}",
-        f"Production provider filter: `{provider_name}`",
         "",
         "## Scope and safety",
         "",
         "- Database access was read-only.",
         (
-            "- Only signals from the latest successful run for this provider per "
-            "SourceDocument are included."
-        ),
-        (
-            "- Mock runs and older successful retries are excluded to avoid "
-            "double counting."
+            "- Only the signals the pages show are included: the newest "
+            "successful run of each document, mock runs left out."
         ),
         "- This report proposes nothing and changes no canonical graph record.",
         (
@@ -286,7 +273,7 @@ def render_report(
         "",
         "## Summary",
         "",
-        f"- Latest successful provider runs inspected: {latest_run_count}",
+        f"- Runs inspected: {current_run_count}",
         f"- Runs with persisted signals represented: {len(represented_source_ids)}",
         f"- Persisted signals inspected: {len(rows)}",
         f"- Unmapped company labels: {len(company_groups)}",
@@ -328,14 +315,9 @@ def render_report(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Generate a read-only Markdown audit of labeled unmapped companies "
-            "and supply-chain nodes from latest successful extraction runs."
+            "Write a Markdown report of the company and node names in the current "
+            "signals that match nothing in the graph. Changes no data."
         )
-    )
-    parser.add_argument(
-        "--provider",
-        default="ClaudeProvider",
-        help="ExtractionRun.model_provider to inspect. Default: ClaudeProvider.",
     )
     parser.add_argument(
         "--output",
@@ -345,20 +327,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rows, latest_run_count = load_latest_production_rows(
-        provider_name=args.provider,
-    )
-    report = render_report(
-        rows=rows,
-        provider_name=args.provider,
-        latest_run_count=latest_run_count,
-    )
+    rows, current_run_count = load_current_rows()
+    report = render_report(rows=rows, current_run_count=current_run_count)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(report, encoding="utf-8")
 
     print(f"Wrote {args.output}")
-    print(f"signals={len(rows)} latest_runs={latest_run_count}")
+    print(f"signals={len(rows)} runs={current_run_count}")
 
 
 if __name__ == "__main__":

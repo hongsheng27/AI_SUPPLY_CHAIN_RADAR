@@ -67,7 +67,7 @@ Rules:
 - In citations, citation_id is the id of the source the excerpt comes from, exactly as shown, such as S1. Excerpts from the same source repeat that source's id.
 - Do not invent source ids or cite sources not present in the retrieved context.
 - If the retrieved context is insufficient, say what is missing in missing_information.
-- Distinguish direct evidence about the detected company from related supply-chain context.
+- Distinguish direct evidence about the detected companies from related supply-chain context.
 - Retrieved context may include both direct evidence and related supply-chain context; do not treat every retrieved source as direct evidence.
 - For company-specific questions, only say a source supports a claim about that company if the source explicitly mentions the company; otherwise label it as related context or omit it.
 - Report what the sources say, including a source's own outlook, preference, or price target, but attribute it to that source rather than presenting it as your own recommendation.

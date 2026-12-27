@@ -3,9 +3,9 @@ import json
 import os
 from typing import Any
 
-from anthropic import Anthropic
+from anthropic import Anthropic, APIConnectionError, APIStatusError
 
-from backend.app.ai.providers.base import LLMProvider
+from backend.app.ai.providers.base import LLMProvider, ProviderUnavailableError
 from backend.app.ai.providers.turns import (
     AssistantTurn,
     Message,
@@ -312,6 +312,21 @@ class ClaudeProvider(LLMProvider):
 
         return {}
 
+    def send(self, **request: Any) -> Any:
+        """Every request leaves here, so the SDK's errors stop here too: what
+        calls a provider never has to know whose SDK it is built on.
+
+        The message is cut because an error status can carry a whole page.
+        """
+
+        try:
+            return self.client.messages.create(**request)
+        except (APIConnectionError, APIStatusError) as error:
+            raise ProviderUnavailableError(
+                f"{self.display_name} gave no answer "
+                f"({type(error).__name__}: {str(error)[:300]})."
+            ) from error
+
     def generate_tool_input(
         self,
         *,
@@ -323,7 +338,7 @@ class ClaudeProvider(LLMProvider):
         self.last_usage = None
         self.last_stop_reason = None
 
-        response = self.client.messages.create(
+        response = self.send(
             model=self.model,
             max_tokens=self.max_tokens,
             tools=[cacheable(tool)],
@@ -400,7 +415,7 @@ class ClaudeProvider(LLMProvider):
         # Checks the conversation first, so a malformed one is never paid for.
         messages = api_messages(conversation)
 
-        response = self.client.messages.create(
+        response = self.send(
             model=self.model,
             max_tokens=self.max_tokens,
             system=[{"type": "text", "text": system, "cache_control": CACHE_CONTROL}],

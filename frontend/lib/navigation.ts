@@ -1,35 +1,14 @@
 export type NavigationItem = {
   href: string;
   label: string;
-  code: string;
+  // Pages that belong to this item without sitting under its address.
+  also: string[];
 };
 
-export type NavigationGroup = {
-  label: string;
-  items: NavigationItem[];
-};
-
-export const navigationGroups: NavigationGroup[] = [
-  {
-    label: "Overview",
-    items: [{ href: "/", label: "Dashboard", code: "OV" }],
-  },
-  {
-    label: "Research",
-    items: [
-      { href: "/sources", label: "Sources", code: "SO" },
-      { href: "/companies", label: "Companies", code: "CO" },
-      { href: "/nodes", label: "Supply-chain nodes", code: "NO" },
-      { href: "/graph", label: "Graph Explorer", code: "3D" },
-      { href: "/ask", label: "Ask", code: "AI" },
-    ],
-  },
-  {
-    label: "Validation",
-    items: [
-      { href: "/theses", label: "Theses", code: "TH" },
-    ],
-  },
+export const navigationItems: NavigationItem[] = [
+  { href: "/", label: "Theses", also: ["/theses"] },
+  { href: "/ask", label: "Ask", also: [] },
+  { href: "/graph", label: "Graph", also: ["/nodes"] },
+  { href: "/companies", label: "Companies", also: [] },
+  { href: "/sources", label: "Documents", also: [] },
 ];
-
-export const navigationItems = navigationGroups.flatMap((group) => group.items);

@@ -1,7 +1,7 @@
 from datetime import date
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SourceType(StrEnum):
@@ -47,6 +47,17 @@ class SourceDocumentCreate(BaseModel):
     region: SourceRegion = SourceRegion.UNKNOWN
     raw_text: str = Field(min_length=1)
 
+    @field_validator("raw_text")
+    @classmethod
+    def use_plain_line_breaks(cls, raw_text: str) -> str:
+        """A browser sends pasted text with \\r\\n, and a model quotes it with \\n.
+
+        A quote has to be found in this text character by character, so one that
+        runs over a line break would always be rejected.
+        """
+
+        return raw_text.replace("\r\n", "\n").replace("\r", "\n")
+
 
 class SourceListItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -55,6 +66,7 @@ class SourceListItem(BaseModel):
     title: str = Field(min_length=1)
     source_type: SourceType
     url: str | None = None
+    published_at: date | None = None
     signal_count: int = Field(ge=0)
     extraction_run_count: int = Field(ge=0)
 

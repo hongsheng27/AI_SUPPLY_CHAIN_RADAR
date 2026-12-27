@@ -48,13 +48,19 @@ from backend.app.models import (
 )
 from backend.app.rag import embeddings
 from backend.app.rag.retrieval import RetrievedChunk
-from backend.app.services import agent_tools
-from backend.app.services.agent_runtime import AgentBudget, AgentOutcome
-from backend.app.services.agent_stage import AgentSettings, Assignment, build_task
-from backend.app.services.agent_tools import CheckedSubmission
-from backend.app.services.candidate_generation import load_signal_pool
-from backend.app.services.run_trace import RunTrace
+from backend.app.services.common.run_trace import RunTrace
+from backend.app.services.theses import agent_tools
+from backend.app.services.theses.agent_runtime import AgentBudget, AgentOutcome
+from backend.app.services.theses.agent_stage import (
+    AgentSettings,
+    Assignment,
+    build_task,
+)
+from backend.app.services.theses.agent_tools import CheckedSubmission
+from backend.app.services.theses.candidate_generation import load_signal_pool
+from backend.app.services.theses.run_ledger import QueuedAgent
 from backend.scripts import compare_agent_v1 as compare
+from backend.tests.ledger_builders import make_plan
 from backend.tests.test_candidate_generation import (
     add_document,
     add_node,
@@ -587,13 +593,15 @@ def test_the_first_message_is_the_one_build_task_writes(
         world.db,
         thesis_id=world.thesis_id,
         assumption=assumption,
-        entry={"mode": assignment.mode, "look_for": assignment.look_for},
+        entry=QueuedAgent(
+            assumption_id=world.a, mode=assignment.mode, look_for=assignment.look_for
+        ),
         plans={
-            "retrieval_v1": {
-                "channel_counts": plan.channel_counts,
-                "candidate_ids": list(plan.candidate_ids),
-                "dropped": list(plan.dropped),
-            }
+            "retrieval_v1": make_plan(
+                channel_counts=plan.channel_counts,
+                candidate_ids=list(plan.candidate_ids),
+                dropped=list(plan.dropped),
+            )
         },
         prompt_version_id=4,
         budget=budget,

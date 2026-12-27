@@ -1,66 +1,68 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { ReportForm } from "@/components/report-form";
-import {
-  EmptyState,
-  WorkspaceHeader,
-} from "@/components/workspace-ui";
+import { EmptyState, PageHead } from "@/components/workspace-ui";
 import { fetchReports } from "@/lib/api/workspace";
+import { formatDate } from "@/lib/timeline";
+
+export const metadata: Metadata = { title: "Weekly reports" };
 
 function dateOnly(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
 export default async function ReportsPage() {
+  // The dates below are the visitor's week, not the week of the build.
+  await connection();
   const reports = await fetchReports();
   const end = new Date();
   const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - 6);
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-      <WorkspaceHeader
-        code="RPT"
-        eyebrow="Reporting / Deterministic output"
-        title="Weekly reports"
-        description="Persisted evidence snapshots generated from SQL and a deterministic template. No hidden LLM prose."
-      />
-      <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_360px]">
+    <>
+      <PageHead title="Weekly reports">
+        <p className="text-lg text-muted">
+          Lists of the stored signals of a period, filled into a fixed template.
+          No model writes them.
+        </p>
+      </PageHead>
+      <div className="wrap grid gap-x-16 gap-y-10 pb-14 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section>
           {reports.items.length ? (
-            <div className="space-y-4">
+            <ul>
               {reports.items.map((report) => (
-                <Link
-                  key={report.id}
-                  href={`/reports/${report.id}`}
-                  className="block rounded-3xl border border-line bg-panel p-6 transition hover:border-ink/25"
-                >
-                  <p className="eyebrow">
-                    {report.start_date} → {report.end_date}
-                  </p>
-                  <h2 className="mt-3 text-lg font-semibold">
+                <li key={report.id} className="border-t border-line py-4">
+                  <Link
+                    href={`/reports/${report.id}`}
+                    className="link text-lg font-semibold"
+                  >
                     {report.title}
-                  </h2>
-                  <p className="mt-3 text-sm leading-6 text-muted">
-                    {report.summary ?? "No report summary."}
+                  </Link>
+                  <p className="text-sm text-muted">
+                    {formatDate(report.start_date)} to{" "}
+                    {formatDate(report.end_date)}
                   </p>
-                </Link>
+                  {report.summary ? (
+                    <p className="mt-1">{report.summary}</p>
+                  ) : null}
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <EmptyState
-              title="No weekly reports."
-              body="Generate a deterministic snapshot when you are ready. Page load does not write a report."
+              title="No report yet"
+              body="Choose a period to write the first one."
             />
           )}
         </section>
-        <aside>
-          <ReportForm
-            defaultStartDate={dateOnly(start)}
-            defaultEndDate={dateOnly(end)}
-          />
-        </aside>
+        <ReportForm
+          defaultStartDate={dateOnly(start)}
+          defaultEndDate={dateOnly(end)}
+        />
       </div>
-    </div>
+    </>
   );
 }

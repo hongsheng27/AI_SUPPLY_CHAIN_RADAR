@@ -99,33 +99,57 @@ def search_document_chunks_hybrid(
     provider: EmbeddingProvider,
     top_k: int = 5,
 ) -> list[RetrievedChunk]:
-    """What the product calls: dense and lexical rankings, fused.
+    """Search with one query: its dense and lexical rankings, fused."""
 
-    Dense retrieval runs the same pgvector SQL it always did, so the only change
-    from the previous behaviour is that a second ranking now gets a vote.
+    return search_document_chunks_multi_query(
+        db=db,
+        queries=[query],
+        provider=provider,
+        top_k=top_k,
+    )
 
-    Falls back to dense alone when the lexical side returns nothing, which happens
-    for a query sharing no term with any chunk. Fusing an empty ranking would be
-    harmless but it is worth saying explicitly: no lexical evidence is not a
-    reason to withhold the dense result.
+
+def search_document_chunks_multi_query(
+    *,
+    db: Session,
+    queries: Sequence[str],
+    provider: EmbeddingProvider,
+    top_k: int = 5,
+) -> list[RetrievedChunk]:
+    """Search with several queries at once, and fuse everything they find.
+
+    Each query is searched on its own and adds two rankings, dense and lexical.
+    All the rankings vote equally in one fusion, so an extra query can lift a
+    chunk but cannot blur another query, as joining them into one text would.
+
+    The texts are embedded in one request, so more queries do not mean more
+    waiting on the embedding service.
     """
 
-    query_embedding = provider.embed_text(query, input_type="query")
+    query_embeddings = provider.embed_texts(list(queries), input_type="query")
+    lexical_index = get_lexical_index(db)
     depth = top_k * FUSION_DEPTH_MULTIPLIER
 
-    dense_chunks = search_document_chunks_by_embedding(
-        db=db,
-        query_embedding=query_embedding,
-        top_k=depth,
-    )
-    dense_ranking = [chunk.chunk_id for chunk in dense_chunks]
+    dense_results: list[list[RetrievedChunk]] = []
+    lexical_rankings: list[list[int]] = []
 
-    lexical_ranking = get_lexical_index(db).rank_rows(query, depth)
+    for query, query_embedding in zip(queries, query_embeddings, strict=True):
+        dense_results.append(
+            search_document_chunks_by_embedding(
+                db=db,
+                query_embedding=query_embedding,
+                top_k=depth,
+            )
+        )
+        lexical_rankings.append(lexical_index.rank_rows(query, depth))
 
-    if not lexical_ranking:
-        return dense_chunks[:top_k]
+    # A lone query that shares no word with the corpus has nothing to fuse. Its
+    # dense chunks go back as they are, with their similarity scores.
+    if len(queries) == 1 and not lexical_rankings[0]:
+        return dense_results[0][:top_k]
 
-    fused = fuse_chunk_rankings([dense_ranking, lexical_ranking], top_k)
+    dense_rankings = [[chunk.chunk_id for chunk in chunks] for chunks in dense_results]
+    fused = fuse_chunk_rankings([*dense_rankings, *lexical_rankings], top_k)
 
     return load_chunks_by_ids(db=db, chunk_ids=fused)
 

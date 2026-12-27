@@ -30,9 +30,9 @@ from backend.app.models.thesis import (
     ThesisAssumption,
     ThesisImpact,
 )
-from backend.app.services.thesis_service import (
+from backend.app.services.theses.evidence_state import existing_impact_ids
+from backend.app.services.theses.judge import (
     build_assumption_context,
-    existing_impact_ids,
     map_signal_to_assumption,
 )
 from backend.scripts import map_thesis_impacts

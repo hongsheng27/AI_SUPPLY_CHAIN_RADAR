@@ -6,5 +6,5 @@ export default function GraphError(props: {
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
-  return <WorkspaceError {...props} label="Graph Explorer" />;
+  return <WorkspaceError {...props} label="The graph" />;
 }

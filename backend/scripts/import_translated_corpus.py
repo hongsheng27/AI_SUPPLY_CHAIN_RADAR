@@ -42,7 +42,7 @@ from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.thesis import ThesisImpact
 from backend.app.models.weekly_report import WeeklyReport
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
 from backend.scripts.align_labelled_segments import anchor_at, is_line_start

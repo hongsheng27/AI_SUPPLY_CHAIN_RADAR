@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.api.dependencies import (
     get_db,
     get_embedding_provider,
@@ -42,9 +43,8 @@ TEST_TABLES = [
 ]
 
 
-class EmptyExtractionProvider:
+class EmptyExtractionProvider(LLMProvider):
     model = "mock-empty"
-    last_usage = None
 
     def generate_tool_input(
         self,
@@ -81,7 +81,7 @@ def seed_sources(db: Session) -> None:
                 title="TSMC annual report",
                 source_type="financial_report",
                 url="https://example.com/tsmc-report",
-                published_at=None,
+                published_at="2026-03-01",
                 raw_text="TSMC will invest in advanced packaging capacity.",
             ),
         ]
@@ -197,6 +197,7 @@ def test_list_sources_returns_counts(
                 "title": "TSMC annual report",
                 "source_type": "financial_report",
                 "url": "https://example.com/tsmc-report",
+                "published_at": "2026-03-01",
                 "signal_count": 1,
                 "extraction_run_count": 1,
             },
@@ -205,6 +206,7 @@ def test_list_sources_returns_counts(
                 "title": "Local research note",
                 "source_type": "manual_note",
                 "url": None,
+                "published_at": None,
                 "signal_count": 0,
                 "extraction_run_count": 0,
             },

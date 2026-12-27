@@ -1,14 +1,14 @@
-"""Extract signals from the corpus, one segment at a time, resumably.
+"""Extract signals from the corpus, segment by segment, resumably.
 
     .venv/bin/python -m backend.scripts.extract_source_documents --status
     .venv/bin/python -m backend.scripts.extract_source_documents
     .venv/bin/python -m backend.scripts.extract_source_documents --document 16 --force
 
-Resumable because the run is long and interruptible: 370 segments over 20 documents
-takes about half an hour, and a dropped connection has already killed one attempt
-partway. A document that already has a successful run under this segmentation is
-skipped, so restarting costs nothing and never produces a second generation of the
-same document.
+Resumable because the run is long and interruptible: a dropped connection has
+already killed one attempt partway. A document that already has a successful run
+under this segmentation is skipped, so restarting costs nothing and never produces a
+second generation of the same document. A document without segments is segmented
+first.
 
 A run left at "running" by a killed process can be closed with --close-orphans.
 That is not automatic: "running" looks identical whether the process died or is
@@ -23,15 +23,16 @@ import time
 
 from sqlalchemy import func, select
 
+from backend.app.ai.providers.base import ProviderUnavailableError
 from backend.app.ai.providers.factory import build_llm_provider
 from backend.app.core.database import SessionLocal
 from backend.app.models.extracted_signal import ExtractedSignal
 from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.source_document import SourceDocument
-from backend.app.services.document_segmentation_service import (
+from backend.app.services.documents.document_segmentation_service import (
     DEFAULT_SEGMENTATION_VERSION,
 )
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     ExtractionRunFailedError,
     run_source_extraction,
 )
@@ -193,7 +194,7 @@ def main() -> None:
                     provider=provider,
                     segmentation_version=args.version,
                 )
-            except ExtractionRunFailedError as error:
+            except (ExtractionRunFailedError, ProviderUnavailableError) as error:
                 failures.append((document_id, str(error)))
                 print(f"[{position}/{len(pending)}] d{document_id}: FAILED {str(error)[:110]}")
                 continue

@@ -41,6 +41,7 @@ export type SourceListItem = {
     title: string;
     source_type: SourceType;
     url: string | null;
+    published_at: string | null;
     signal_count: number;
     extraction_run_count: number;
 };

@@ -33,7 +33,8 @@ size. The detailed records, in Chinese, are in
 - **Ask citations.** An exact id means the citation names a passage that was
   given to the model. It does not mean the passage backs the sentence. The
   excerpts are less exact: 118 of 199 matched their passage word for word, and
-  the rest were shortened or reworded, although the page shows them as quotes.
+  the rest were shortened or reworded. The page highlights an excerpt only when
+  the document has those exact words, and says so when it does not.
 - **Thesis candidates.** The reference answers come from the same model that
   judges in the product, so this measures retrieval against the system's own
   judge, not against the truth.
@@ -51,8 +52,28 @@ size. The detailed records, in Chinese, are in
 - **`retrieval_v2`.** New mapping runs rank the semantic channel first. That
   change was chosen after seeing row 5, so it was only checked for being no
   worse (42/108, 49/147, 28/57) and is not claimed as a gain.
+- **Which company a question is about.** On the 30 questions, Ask used to name a wrong
+  company in 6 and none in 6 more. It now does neither. In 7 questions it leaves out a
+  name that the graph does not have (Powertech, Gudeng, EMC, AIC).
+- **The company graph.** In Ask's search it makes no measurable difference: recall@5
+  is 0.668 with it and 0.664 without on the 30 questions (2 better, 1 worse), and
+  0.873 against 0.858 on 68 earlier questions over the Chinese documents (2 better,
+  none worse). [week-11.md](learning/week-11.md) lists every way of using it that was
+  tried. For a thesis it does find evidence: 31 of the 312 pairs that point either
+  way were found only by one step along the graph.
+- **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
+  added now are cut by a new one, `v2-en`. Tried on three of the 26, it put most cuts
+  in the same places: 18 or 19 of 20 in the two long ones, and 5 of 7 in the short one
+  (21 runs, one of them refused).
+- **Extracting a new document.** Up to eight segments are read at once. For one
+  document with 20 segments, 17 calls took 28.3 seconds, and their own times add up to
+  138.8. The whole extraction took 43 seconds and cost $0.02 (one run). The result is
+  not the same every time: six extractions of the sample article cut it into 5 or 10
+  segments and kept 6 to 11 signals.
 - **Evidence-search agent.** Over 9 runs ($0.071) it added 2 new pairs, both
-  support, while looking for weakening evidence. It is off by default.
+  support, while looking for weakening evidence. It is off by default. The runs were
+  made before week 11 corrected four links that its graph tool showed with a wrong
+  direction.
 - **Everything in one prompt.** Giving the model all signals at once (9 calls,
   $0.043) found more than `retrieval_v1` in 8 of 9 calls, but the answers moved
   between calls: 70, 50 and 59 of 108; 74, 81 and 136 of 147; 28, 15 and 42 of

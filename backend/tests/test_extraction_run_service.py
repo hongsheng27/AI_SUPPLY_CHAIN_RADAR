@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from backend.app.ai.providers.base import LLMProvider
 from backend.app.core.database import Base
 from backend.app.models.company import Company
 from backend.app.models.company_alias import CompanyAlias
@@ -10,7 +11,7 @@ from backend.app.models.extraction_run import ExtractionRun
 from backend.app.models.prompt_version import PromptVersion
 from backend.app.models.source_document import SourceDocument
 from backend.app.models.supply_chain_node import SupplyChainNode
-from backend.app.services.extraction_run_service import (
+from backend.app.services.signals.extraction_run_service import (
     ExtractionRunFailedError,
     build_source_metadata,
     get_latest_successful_run_ids_by_source,
@@ -138,7 +139,7 @@ def test_a_field_the_model_could_not_determine_is_stored_as_null() -> None:
     called unknown in the graph and on screen.
     """
 
-    from backend.app.services.extraction_run_service import stored_name
+    from backend.app.services.signals.extraction_run_service import stored_name
 
     assert stored_name("unknown") is None
     assert stored_name(" Unknown ") is None
@@ -148,9 +149,8 @@ def test_a_field_the_model_could_not_determine_is_stored_as_null() -> None:
     assert stored_name("Unknown Semiconductor") == "Unknown Semiconductor"
 
 
-class EmptyExtractionProvider:
+class EmptyExtractionProvider(LLMProvider):
     model = "mock-empty"
-    last_usage = None
 
     def generate_tool_input(
         self,

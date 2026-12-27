@@ -33,7 +33,7 @@ from backend.app.models.document_chunk_variant import DocumentChunkVariant
 from backend.app.models.source_document import SourceDocument
 from backend.app.rag.chunking import chunk_text
 from backend.app.rag.embeddings import build_embedding_provider
-from backend.app.services.source_index_service import (
+from backend.app.services.documents.source_index_service import (
     DEFAULT_CHUNK_OVERLAP,
     DEFAULT_CHUNK_SIZE,
 )

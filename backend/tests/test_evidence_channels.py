@@ -15,10 +15,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from backend.app.models import InvestmentThesis, PipelineRun
-from backend.app.services.agent_stage import AGENT_STRATEGY
-from backend.app.services.evidence_mapping_service import RUN_TYPE
-from backend.app.services.mapping_run_read_service import AGENT_PLAN, pair_channels
+from backend.app.services.theses.agent_stage import AGENT_STRATEGY
+from backend.app.services.theses.evidence_mapping_service import RUN_TYPE
+from backend.app.services.theses.mapping_run_read_service import pair_channels
+from backend.app.services.theses.run_ledger import StrategyPlan, write_ledger
 from backend.tests import test_evidence_mapping_agent as agent_world
+from backend.tests.ledger_builders import make_ledger, make_plan
 from backend.tests.test_evidence_mapping_agent import (
     AgentJudge,
     map_evidence,
@@ -49,10 +51,6 @@ def labels(client: TestClient, thesis_id: int) -> dict[int, dict[int, Any]]:
         }
         for assumption in response.json()["assumptions"]
     }
-
-
-def test_the_read_service_names_an_agents_plan_as_the_agent_stage_does() -> None:
-    assert AGENT_PLAN == AGENT_STRATEGY
 
 
 # --- found_by on the thesis page ---------------------------------------------------
@@ -105,15 +103,14 @@ def test_with_no_run_a_judgment_has_no_label(
 
 
 def add_run(
-    db: Session, thesis_id: int, status: str, assumptions: dict[str, Any]
+    db: Session,
+    thesis_id: int,
+    status: str,
+    assumptions: dict[int, dict[str, StrategyPlan]],
 ) -> None:
-    db.add(
-        PipelineRun(
-            run_type=RUN_TYPE,
-            status=status,
-            run_metadata={"thesis_id": thesis_id, "assumptions": assumptions},
-        )
-    )
+    run = PipelineRun(run_type=RUN_TYPE, status=status)
+    write_ledger(run, make_ledger(thesis_id=thesis_id, assumptions=assumptions))
+    db.add(run)
     db.commit()
 
 
@@ -128,9 +125,9 @@ def test_an_agents_plan_wins_and_otherwise_the_oldest_run_does(db: Session) -> N
         thesis.id,
         "failed",
         {
-            "7": {
-                RETRIEVAL: {"candidate_ids": [1, 2], "dropped": [9]},
-                AGENT_PLAN: {"candidate_ids": [5]},
+            7: {
+                RETRIEVAL: make_plan(candidate_ids=[1, 2], dropped=[9]),
+                AGENT_STRATEGY: make_plan(candidate_ids=[5]),
             }
         },
     )
@@ -139,24 +136,26 @@ def test_an_agents_plan_wins_and_otherwise_the_oldest_run_does(db: Session) -> N
         thesis.id,
         "success",
         {
-            "7": {
-                "retrieval_v2": {"candidate_ids": [1, 3, 5]},
-                AGENT_PLAN: {"candidate_ids": [2, 4]},
+            7: {
+                "retrieval_v2": make_plan(candidate_ids=[1, 3, 5]),
+                AGENT_STRATEGY: make_plan(candidate_ids=[2, 4]),
             },
-            "8": {RETRIEVAL: {"candidate_ids": [1]}},
+            8: {RETRIEVAL: make_plan(candidate_ids=[1])},
         },
     )
     # Another thesis's agent says nothing about this one.
-    add_run(db, other.id, "success", {"7": {AGENT_PLAN: {"candidate_ids": [1]}}})
+    add_run(
+        db, other.id, "success", {7: {AGENT_STRATEGY: make_plan(candidate_ids=[1])}}
+    )
 
     assert pair_channels(db, thesis.id) == {
         (7, 1): RETRIEVAL,
         # An agent nominated it in the newer run, after the older run planned it.
-        (7, 2): AGENT_PLAN,
+        (7, 2): AGENT_STRATEGY,
         (7, 3): "retrieval_v2",
-        (7, 4): AGENT_PLAN,
+        (7, 4): AGENT_STRATEGY,
         # An agent nominated it first; a later run's plan does not undo that.
-        (7, 5): AGENT_PLAN,
+        (7, 5): AGENT_STRATEGY,
         (8, 1): RETRIEVAL,
     }
 

@@ -4,7 +4,9 @@ from pathlib import Path
 
 from backend.app.core.database import SessionLocal
 from backend.app.schemas.source_document import SourceDocumentCreate
-from backend.app.services.source_document_service import get_or_create_source_document
+from backend.app.services.documents.source_document_service import (
+    get_or_create_source_document,
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE = (

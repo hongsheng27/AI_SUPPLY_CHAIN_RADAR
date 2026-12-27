@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.source_document import SourceDocument
-from backend.app.rag.embeddings import EmbeddingProvider
 
 
 @dataclass
@@ -20,83 +19,8 @@ class RetrievedChunk:
     score: float
 
 
-def dot_product(left: list[float], right: list[float]) -> float:
-    if len(left) != len(right):
-        raise ValueError("Embedding vectors must have the same length")
-
-    return sum(left_value * right_value for left_value, right_value in zip(left, right))
-
-
-def search_document_chunks_local(
-    *,
-    db: Session,
-    query: str,
-    provider: EmbeddingProvider,
-    top_k: int = 5,
-) -> list[RetrievedChunk]:
-    if top_k <= 0:
-        raise ValueError("top_k must be greater than 0")
-
-    query_embedding = provider.embed_text(query, input_type="query")
-
-    rows = db.execute(
-        select(DocumentChunk, SourceDocument)
-        .join(
-            SourceDocument,
-            SourceDocument.id == DocumentChunk.source_document_id,
-        )
-        .where(DocumentChunk.embedding.is_not(None))
-        .order_by(DocumentChunk.id)
-    ).all()
-
-    scored_chunks: list[RetrievedChunk] = []
-
-    for chunk, source_document in rows:
-        if chunk.embedding is None:
-            continue
-
-        score = dot_product(query_embedding, chunk.embedding)
-
-        scored_chunks.append(
-            RetrievedChunk(
-                chunk_id=chunk.id,
-                source_document_id=source_document.id,
-                source_title=source_document.title,
-                source_url=source_document.url,
-                published_at=source_document.published_at,
-                chunk_index=chunk.chunk_index,
-                content=chunk.content,
-                score=score,
-            )
-        )
-
-    return sorted(
-        scored_chunks,
-        key=lambda item: item.score,
-        reverse=True,
-    )[:top_k]
-
-
 def format_pgvector_literal(vector: list[float]) -> str:
     return "[" + ",".join(str(value) for value in vector) + "]"
-
-
-def search_document_chunks_pgvector(
-    *,
-    db: Session,
-    query: str,
-    provider: EmbeddingProvider,
-    top_k: int = 5,
-) -> list[RetrievedChunk]:
-    """Embed the query, then search. What the product calls."""
-
-    query_embedding = provider.embed_text(query, input_type="query")
-
-    return search_document_chunks_by_embedding(
-        db=db,
-        query_embedding=query_embedding,
-        top_k=top_k,
-    )
 
 
 def search_document_chunks_by_embedding(

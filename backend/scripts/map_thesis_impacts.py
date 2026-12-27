@@ -8,10 +8,8 @@ from backend.app.models.thesis import (
     InvestmentThesis,
     ThesisAssumption,
 )
-from backend.app.services.thesis_service import (
-    create_thesis_impact,
-    existing_impact_ids,
-)
+from backend.app.services.theses.evidence_state import existing_impact_ids
+from backend.app.services.theses.judge import create_thesis_impact
 from backend.scripts.seed_sample_thesis import THESIS_TITLE
 
 ASSUMPTION_DESCRIPTION = "TSMC continues expanding advanced packaging capacity."

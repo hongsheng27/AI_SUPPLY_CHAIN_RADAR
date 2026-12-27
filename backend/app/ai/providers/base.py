@@ -5,6 +5,16 @@ from typing import Any
 from backend.app.ai.providers.turns import AssistantTurn, Message
 
 
+class ProviderUnavailableError(RuntimeError):
+    """The model service gave no answer: no connection, or an error status
+    after the SDK's own retries.
+
+    Not for an answer that cannot be used. That is the caller's to judge, since
+    trying again or skipping one item may be enough, while every call after
+    this error would meet the same one.
+    """
+
+
 class LLMProvider(ABC):
     last_usage: dict[str, int] | None = None
 
