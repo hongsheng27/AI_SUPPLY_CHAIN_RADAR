@@ -12,6 +12,28 @@ reader draws the conclusion from the evidence.
 This is a portfolio project that runs on a fixed set of documents. It does not
 browse the web.
 
+## What it looks like
+
+![A thesis split into four assumptions, above a chart where each block is one signal, with one signal opened below it](docs/images/thesis-board.png)
+
+A thesis is split into assumptions. Each block on the chart is one signal from a
+document: blue is for the open assumption, red is against it. Opening a block shows
+the sentence in its document and the model's reason.
+
+![An article with five quotes highlighted, and beside them what the model took from each one](docs/images/document-signals.png)
+
+Each signal points at words that are really in the document. The first one here
+is for one assumption and against two others.
+
+![A question with its answer on the left and the highlighted source on the right](docs/images/ask-answer.png)
+
+Ask answers from the stored documents and shows where each claim comes from.
+
+These pictures come from a copy of the data with
+[the sample article](docs/samples/sample-article.md) added. The other documents are
+private, so only the sample article's text is shown. A two-minute walk through the
+app is in [docs/demo-script.md](docs/demo-script.md).
+
 ## How it works
 
 ```mermaid
@@ -80,8 +102,9 @@ docker compose down --volumes
 
 This setup uses mock models and starts with 87 companies, the supply-chain
 graph and one sample thesis. The articles are not in this repo. To see one go
-through, paste [the sample article](docs/samples/sample-article.md) into the
-Sources page, then press **Run extraction** and **Index for search**. The mock's
+through, open **Documents**, press **Add a document** and paste
+[the sample article](docs/samples/sample-article.md). Then press **Find signals** and
+**Make searchable for Ask**. The mock's
 signals are made up, so the page does not show them. **Ask always returns the same
 sample answer here, whatever you type, and its quotes come from no document.**
 
@@ -149,7 +172,7 @@ Real models cost money. Set these in `.env` and restart the backend:
 | `DEEPINFRA_THINKING_BUDGET` | `2048` is the setting the results used |
 | `THESIS_AGENT` | `on` turns the search agent on; the default is `off` |
 
-Add your own documents on the Sources page. With DeepInfra, extracting the sample
+Add your own documents on the **Documents** page. With DeepInfra, extracting the sample
 article takes 14 to 25 seconds and costs less than one cent.
 
 There are scripts for larger jobs, such as extracting many documents and working out
