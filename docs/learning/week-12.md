@@ -91,6 +91,64 @@ Pairs called support or weaken, 80 at most in each cell:
 An AI wrote the assumptions after reading parts of the documents, and they lean towards
 steps with few signals, where new links can do more. Even so, there was no gain.
 
+### 第二次嘗試：停在免費檢查 / A second try, stopped by a free check
+
+第一次的結果是「不清楚」，所以又問了一次：**如果證據在相鄰的環節，圖有沒有幫助？** 這次的假設都跨環節，例如「某個環節的訂單，是另一個環節帶動的」。開始評判之前先做一個免費檢查：相鄰環節要在 80 個名額裡拿到至少 15 個，而且不算語意最接近的 30 筆。16 個假設要有 8 個合格，才會往下做。
+
+The first test came out unclear, so a second one asked: **does the graph help when the
+evidence sits at a neighbouring step?** Its assumptions cross steps, such as orders at one
+step that follow from another. A free check, set in advance, came before any judging:
+neighbours had to get at least 15 of the 80 places, not counting the 30 signals closest in
+meaning. Eight of 16 assumptions had to pass for the test to go on.
+
+**只有 5 個合格，所以測試停了。** 沒有評判，沒有花錢，也沒有登記。使用者決定不補寫新的假設。這不是一個輸贏的結果，因為從來沒有量到輸贏。
+
+**Only 5 passed, so the test stopped.** Nothing was judged, spent or registered, and the
+user decided against writing more assumptions. It is neither a win nor a loss, because
+neither was measured.
+
+| | 假設放在哪個環節 / Step it is about | 原因在哪個環節 / Step of the cause | 環節自己的訊號 / Step's own signals | 相鄰環節得到的名額 / Places neighbours got | 合格 / Passes |
+| --- | --- | --- | --- | --- | --- |
+| 1 | HBM | AI 晶片需求 / AI Chip Demand | 15 | 35 | 是 / yes |
+| 2 | 記憶體 / Memory (DRAM/NAND/NOR) | HBM | 106 | 0 | 否 / no |
+| 3 | 先進封裝 / CoWoS/Advanced Packaging | 半導體與封裝設備 / Semiconductor & Advanced Packaging Equipment | 58 | 5 | 否 / no |
+| 4 | AI 伺服器廠 / AI Server ODM | 雲端資本支出 / CSP Capex | 22 | 33 | 是 / yes |
+| 5 | 被動元件 / Passive Components/MLCC | AI 伺服器廠 / AI Server ODM | 97 | 0 | 否 / no |
+| 6 | 廠務工程 / Semiconductor Facility Engineering/Cleanroom | 先進製程 / Advanced Node | 0 | 50 | 是 / yes |
+| 7 | 成熟製程 / Mature/Specialty Foundry | 先進製程 / Advanced Node | 13 | 39 | 是 / yes |
+| 8 | 光通訊 / Data Center Optical Interconnect | 雲端資本支出 / CSP Capex | 57 | 4 | 否 / no |
+| 9 | 電路板 / PCB/CCL | 濕製程設備 / PCB Wet Process Equipment | 55 | 0 | 否 / no |
+| 10 | 封裝測試 / Semiconductor Packaging & Testing (OSAT) | 先進封裝 / CoWoS/Advanced Packaging | 60 | 0 | 否 / no |
+| 11 | ABF 載板 / ABF Substrate | AI 晶片需求 / AI Chip Demand | 63 | 0 | 否 / no |
+| 12 | 半導體與封裝設備 / Semiconductor & Advanced Packaging Equipment | HBM | 75 | 0 | 否 / no |
+| 13 | 電源與散熱 / Power/Cooling | AI 伺服器廠 / AI Server ODM | 51 | 7 | 否 / no |
+| 14 | 功率半導體 / Power Semiconductors/Power IC | 成熟製程 / Mature/Specialty Foundry | 63 | 0 | 否 / no |
+| 15 | 雲端資本支出 / CSP Capex | 電源與散熱 / Power/Cooling | 18 | 37 | 是 / yes |
+| 16 | 先進製程 / Advanced Node | AI 晶片需求 / AI Chip Demand | 47 | 6 | 否 / no |
+
+- **為什麼這麼少。** 名額先給語意最接近的 30 筆，再給環節自己的訊號，最後才輪到相鄰環節。18 個環節裡有 11 個，自己就有 47 筆以上的訊號，名額常常先用完。所以在這些環節，限制在名額的數量，不在連線的數量。
+  Why so few: 30 places go to the signals closest in meaning, then come the step's own
+  signals, then the neighbours. Eleven of the 18 steps have 47 or more signals of their
+  own, which often fill the places first. On those steps the limit is the number of
+  places, not the number of links.
+- **為什麼不改順序。** 在第一次測試裡，圖換進來的訊號，環節自己的 173 筆有 99 筆有用（評判說支持或削弱），相鄰環節的 79 筆有 36 筆。讓相鄰環節排前面，整體上會用比較有用的去換比較沒用的。這是事後才數的，而且不是每個假設都一樣：有幾個假設是相鄰環節比較有用。
+  Why the order stays: of the signals the graph brought in during the first test, 99 of
+  the 173 from the step itself were useful (the judge called them support or weaken), and
+  36 of the 79 from neighbours. Putting neighbours first would, overall, trade more useful
+  signals for less useful ones. This was counted after the fact and is not the same for
+  every assumption: in some, the neighbours' signals were the more useful ones.
+- **對第一次測試的意義。** 8 個假設裡有 3 個（4、5、8），相鄰環節只拿到 7 個以下的名額。所以第一次測試對那些環節的連線說明不了什麼。登記的結果不變。
+  What it means for the first test: in three of its eight assumptions (4, 5 and 8)
+  neighbours got 7 places or fewer, so it says little about links on those steps. The
+  registered result does not change.
+- **限制。** 寫假設的 AI 看得到專案筆記，它說沒有用到，這點無法證明。使用者沒有檢查這 16 句，因為測試在那之前就停了。
+  Limits: the AI that wrote the assumptions could see the project notes. It says it did not
+  use them, which cannot be proved. The user did not review the 16 sentences, because the
+  test stopped before that.
+- **沒有做的事。** 每個假設多給一些名額，連線才有空間，但評判也要多花錢。這只是一個選項，不是計畫。
+  Not done: more places for each assumption would give links room, but costs more judging.
+  It is an option, not a plan.
+
 ## 還不能說什麼 / What this does not show
 
 - **不能說圖讓 Ask 變好。** 30 題太少，3 題的差別可能是運氣。

@@ -78,6 +78,19 @@ size. The detailed records, in Chinese, are in
   led on 6 of 8 assumptions but by 9%, short of the registered 10%, so that result is
   "unclear". The assumptions lean towards nodes with few signals and were written by an
   AI that had read parts of the documents. A blind check by a person is still to come.
+- **When the evidence sits at a neighbouring node: not measured.** A second thesis test,
+  raised after the first came out unclear, was to use assumptions that cross nodes. A
+  free check set in advance stopped it before any judging: with 41 links, only 5 of 16
+  assumptions gave neighbours at least 15 of the 80 places, and 8 were needed. Thirty
+  places go to the signals closest in meaning, then come the node's own signals, and 11
+  of the 18 nodes have 47 or more of those. On those nodes the limit is the number of
+  places, not of links. The order was left alone: of the signals the graph brought in
+  during the first test, the judge called 99 of 173 from the node itself support or
+  weaken, and 36 of 79 from neighbours (counted afterwards, and not the same for every
+  assumption). In three of the first test's eight assumptions neighbours got 7 places or
+  fewer, so it says little about links there; its registered result stands. The AI that
+  wrote the 16 sentences could see the project notes, and the user did not review them.
+  The counts for all 16 are in [week-12.md](learning/week-12.md).
 - **Finding the company a signal names.** 763 signals name one. With the ten companies
   of week 12, 682 of them find it in the graph, up from 625, measured on the same copy.
 - **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
