@@ -41,9 +41,9 @@ TEST_TABLES = [
 def test_graph_seed_is_schema_aligned_and_unique() -> None:
     validate_graph_seed()
 
-    assert len(COMPANIES) == 87
+    assert len(COMPANIES) == 97
     assert len(NODES) == 18
-    assert len(EXPOSURES) == 84
+    assert len(EXPOSURES) == 96
     assert len(RELATIONS) == 41
 
 

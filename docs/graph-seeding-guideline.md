@@ -8,10 +8,10 @@ a document does not change it.
 
 | Entry | Table | Count | What it says |
 | --- | --- | --- | --- |
-| Company | `Company` | 87 | One company. All but two have a ticker |
-| Other name | `CompanyAlias` | 78 | Another name for a company, and where that name comes from |
+| Company | `Company` | 97 | One company. All but two have a ticker |
+| Other name | `CompanyAlias` | 90 | Another name for a company, and where that name comes from |
 | Node | `SupplyChainNode` | 18 | One step of the supply chain, such as HBM |
-| Company link | `CompanyNodeExposure` | 84 | This company works in this step |
+| Company link | `CompanyNodeExposure` | 96 | This company works in this step |
 | Node link | `SupplyChainNodeRelation` | 41 | How one step depends on another |
 
 All of it comes from two files: `backend/scripts/seed_supply_chain_graph.py`, and
@@ -40,7 +40,7 @@ nearest wrong one.
 
 **A company link**, to the step where the company's own product belongs, not to the
 demand it benefits from. A maker of inspection machines for CoWoS belongs to
-Equipment, and the link from Equipment to CoWoS says the rest. All 84 use the type
+Equipment, and the link from Equipment to CoWoS says the rest. All 96 use the type
 `exposed_to`.
 
 **A node link**, when it holds beyond one company and one event, and a document or a
@@ -91,14 +91,16 @@ ABF Substrate downstream of CoWoS.
 
 ## What is missing
 
-- **The links are less well backed than the signals.** A source is on record for 113 of
-  the 125 links: a document for 101, and a public page for 12. The other 12 are makers
+- **The links are less well backed than the signals.** A source is on record for 125 of
+  the 137 links: a document for 113, and a public page for 12. The other 12 are makers
   of circuit boards and substrates from the first version. In the database itself
   almost no link names its document, and the pages say so.
 - **Nobody from the industry has checked the links.** AI models proposed and reviewed
   the 32 that came in week 12, and the project's owner approved them.
-- **Some companies stand alone.** 14 companies have no node. One step along the graph
+- **Some companies stand alone.** 12 companies have no node. One step along the graph
   finds nothing for those.
+- **Not every name is known.** 763 signals name a company, and 682 of them find it here.
+  Most of the other 81 are names that come up once to three times.
 - **One node never has a signal.** The extraction prompt does not list facility
   engineering, so its four links show on the pages and find no evidence.
 - **A link has no weight.** Every one counts the same, whether it stands for most of a

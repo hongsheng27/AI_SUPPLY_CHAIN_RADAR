@@ -100,7 +100,7 @@ Then open <http://127.0.0.1:3010>. To stop it and delete its data:
 docker compose down --volumes
 ```
 
-This setup uses mock models and starts with 87 companies, the supply-chain
+This setup uses mock models and starts with 97 companies, the supply-chain
 graph and one sample thesis. The articles are not in this repo. To see one go
 through, open **Documents**, press **Add a document** and paste
 [the sample article](docs/samples/sample-article.md). Then press **Find signals** and
@@ -186,7 +186,7 @@ start with a prompt whose text is not on record.
 
 - **Documents.** 26 documents, translated from Chinese. Results may not carry
   over to other text.
-- **Graph.** 87 companies, 18 nodes and 125 links, kept by hand. Most links do not
+- **Graph.** 97 companies, 18 nodes and 137 links, kept by hand. Most links do not
   name the document they came from, and the graph page says so.
 - **Quotes.** The check proves that a signal's quote is in the source, not that
   its summary follows from it. An Ask citation always names a passage that was

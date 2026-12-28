@@ -3,9 +3,9 @@
 ## Results (English system, 2026-12)
 
 These figures come from the current English system: 26 documents translated from
-Chinese, 1,052 extracted signals, 87 companies and 18 supply-chain nodes. The
-labelling guide below this section is in Chinese, and the figures quoted inside
-it come from the earlier Chinese-language system.
+Chinese, 1,052 extracted signals, 87 companies (97 since week 12) and 18
+supply-chain nodes. The labelling guide below this section is in Chinese, and the
+figures quoted inside it come from the earlier Chinese-language system.
 
 The sets are small, so results are given as counts or ranges with their sample
 size. The detailed records, in Chinese, are in
@@ -68,7 +68,10 @@ size. The detailed records, in Chinese, are in
   above, `retrieval_v2` holds 133 of the 312 pairs instead of 119, with the same 240
   judgments. All 14 are in one assumption (63/147, up from 49), and that result was
   known from a simulation before the links were chosen. So it shows that nothing got
-  worse, not that the links help. That needs assumptions written after the links.
+  worse, not that the links help. That needs assumptions written after the links. The
+  ten companies added the same week changed neither figure.
+- **Finding the company a signal names.** 763 signals name one. With the ten companies
+  of week 12, 682 of them find it in the graph, up from 625, measured on the same copy.
 - **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
   added now are cut by a new one, `v2-en`. Tried on three of the 26, it put most cuts
   in the same places: 18 or 19 of 20 in the two long ones, and 5 of 7 in the short one

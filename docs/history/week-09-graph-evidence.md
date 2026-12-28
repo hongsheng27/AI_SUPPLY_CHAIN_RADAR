@@ -39,7 +39,10 @@ This is a temporary human-readable evidence register for the Week 9 graph review
 | Source #22 | 英特爾(INTC)：財報電話會議摘要 | — | — |
 | Source #23 | 博通(AVGO)：財報電話會議摘要 | — | — |
 | Source #24 | 載板產業將在2026~2028年進入擴產循環 | — | — |
+| Source #26 | Computex 2026 Special Report 2 - AMD MI450 Helios Rack | — | — |
+| Source #27 | 台股產業週報 2026-6-7 | 2026-06-07 | — |
 | Source #28 | 台股產業週報 2026-6-14 | 2026-06-14 | — |
+| Source #29 | 台股產業週報 2026-6-21 | 2026-06-21 | — |
 | Source #30 | 台股產業週報 2026-6-28 | 2026-06-28 | — |
 | Source #31 | 台股產業週報 2026-7-5 | 2026-07-05 | — |
 
@@ -226,6 +229,32 @@ opened on 2026-12-28, by an AI reading tool:
 No signal is ever stored on Semiconductor Facility Engineering / Cleanroom, because the
 extraction prompt does not list that node. Its four links show on the pages and find
 no evidence.
+
+## Week 12: ten more companies
+
+Added after the links, by the same approval. Each is named by at least four signals and
+fits a node that was already there. Oracle and 營邦 were in the graph without a node.
+
+| Company | Canonical node | Representative source |
+|---|---|---|
+| Google | CSP Capex | Source #10 |
+| 家碩 | Semiconductor & Advanced Packaging Equipment | Source #28 |
+| 聯亞 | Data Center Optical Interconnect | Source #29 |
+| 環宇-KY | Data Center Optical Interconnect | Source #16 |
+| 捷敏-KY | Semiconductor Packaging & Testing (OSAT) | Source #15 |
+| 金居 | PCB / CCL | Source #27 |
+| 敘豐 | PCB Wet Process Equipment | Source #12 |
+| 和淞 | Semiconductor Facility Engineering / Cleanroom | Source #11 |
+| 華邦電 | Memory (DRAM / NAND / NOR) | Source #31 |
+| 博盛半導體 | Power Semiconductors / Power IC | Source #29 |
+| Oracle | CSP Capex | Source #10 |
+| 營邦 | AI Server ODM | Source #26 |
+
+Names and tickers of the nine Taiwan-listed companies come from the exchanges' company
+data (MOPS), read on 2026-12-28. Google's come from Alphabet's
+[Form 10-K for 2024](https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm).
+家碩 (Gudeng Equipment) and 家登 (Gudeng Precision) are two listed companies, so
+"Gudeng" alone finds neither.
 
 ## Deferred follow-up
 

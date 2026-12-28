@@ -150,8 +150,8 @@ chain, and which step feeds which.
 
 **Choice.** Ordinary tables next to everything else.
 
-**Turned down.** A graph database such as Neo4j. There are 87 companies, 18 nodes
-and 125 links, and every question asked of them is one step long, which is a join. A
+**Turned down.** A graph database such as Neo4j. There are 97 companies, 18 nodes
+and 137 links, and every question asked of them is one step long, which is a join. A
 second database would have to be kept in step with the first.
 
 **Cost.** Following links over several steps would need recursive SQL.
