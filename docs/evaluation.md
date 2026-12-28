@@ -70,6 +70,17 @@ size. The detailed records, in Chinese, are in
   known from a simulation before the links were chosen. So it shows that nothing got
   worse, not that the links help. The ten companies added the same week changed neither
   figure.
+- **The graph in Ask, last test: unclear.** On 33 new questions, each naming a company of
+  the graph and asking about its supply relations, recall@5 is 0.737 with 41 links, 0.674
+  with 9 and 0.720 without the graph. The questions, expected documents and pass rule were
+  [registered](learning/week-12-ask-registration.md) first, and each way ran once. Against
+  no graph, 41 links did better on 3 questions and worse on 1 (p = 0.63). Against 9 links,
+  they did better on 5 and worse on none (p = 0.063). The rule asked for a lead of 0.05
+  and p below 0.05, so neither passes and nothing is claimed. The 3 better questions each
+  name one company and the worse one names two. The questions were written to favour what
+  the graph is for. AI labelled the documents; the user checked 10 questions and corrected
+  3, and a second reading by the same standard removed 9 more labels. It measures finding
+  documents, not the quality of answers.
 - **Do the new links find more evidence? Not in this test.** Eight new assumptions and a
   pass rule were [registered](learning/week-12-registration.md) first. Each way of
   choosing gave the judge 80 signals for each assumption (929 different pairs, $0.27).

@@ -51,6 +51,46 @@ recall@5 是前 5 段裡找到了幾成該找到的文件。
 
 Recall@5 is the share of the expected documents found in the first five passages.
 
+## 用新問題測 Ask / The last test on Ask
+
+上面的 30 題不是為圖寫的。所以另外寫了 33 題，每題都點名一家有環節的公司，問它的供應關係。問題、標準答案、連線和通過標準都先[登記](week-12-ask-registration.md)，再把三種方法各跑一次。這是圖的最後一次 Ask 測試。
+
+The 30 questions above were not written for the graph. So 33 new ones were, each naming a
+company that has a step and asking about its supply relations. The questions, the expected
+documents, the links and the pass rule were [registered](week-12-ask-registration.md)
+first, and each of the three ways ran once. It is the last test of the graph on Ask.
+
+| | 不用圖 / No graph | 9 條連線 / 9 links | 41 條連線 / 41 links |
+| --- | --- | --- | --- |
+| 平均 recall@5，33 題 / Mean recall@5, 33 questions | 0.720 | 0.674 | 0.737 |
+| 點名一家公司，22 題 / One company named, 22 | 0.682 | 0.652 | 0.731 |
+| 點名兩家公司，11 題 / Two companies named, 11 | 0.795 | 0.720 | 0.750 |
+
+| 比較 / Comparison | 平均差 / Difference | 變好 / Better | 變差 / Worse | 不變 / Same | p | 結果 / Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 41 條比不用圖 / 41 links against no graph | +0.018 | 3 | 1 | 29 | 0.63 | 不清楚 / unclear |
+| 41 條比 9 條 / 41 links against 9 | +0.063 | 5 | 0 | 28 | 0.063 | 不清楚 / unclear |
+| 9 條比不用圖 / 9 links against no graph | −0.045 | 1 | 5 | 27 | 0.22 | 沒有登記規則 / no registered rule |
+
+- **圖有沒有幫 Ask 找到對的文件，這個測試看不出來。** 平均只高 0.018，登記的標準是 0.05。
+  The test does not show that the graph helps Ask find the right documents. The mean is
+  0.018 higher, and the registered bar was 0.05.
+- **41 條沒有輸給 9 條的題目，但也不算通過。** 5 題變好、0 題變差，p 是 0.063，標準是低於 0.05。
+  41 links lost no question to 9, but did not pass either: 5 better and none worse gives a
+  p value of 0.063, and the bar was below 0.05.
+- **幫到哪裡、害到哪裡。** 和不用圖比，變好的 3 題都只點名一家公司，變差的 1 題點名兩家。題數太少，不能當成規律。
+  Where it helped and hurt: against no graph, the 3 better questions each name one company
+  and the worse one names two. That is too few to call a pattern.
+- **「不清楚」不等於沒有作用。** 33 題裡只有 4 題有變化，而至少要 6 題全部變好才可能通過。這在登記時就寫明了。
+  "Unclear" does not mean no effect. Only 4 of the 33 questions changed, and a pass needs
+  at least 6, all better. The registration said so beforehand.
+- **限制。** 問題是照圖的用途寫的，所以對圖有利。標準答案是 AI 標的，使用者檢查了 10 題，改了 3 題；之後照同樣的標準重讀，又拿掉 9 組。換回修改前的答案，三個比較的題數和結果都一樣（事後才算的）。這裡只量找文件，不量回答的品質。
+  Limits: the questions were written to favour what the graph is for. AI made the answer
+  key; the user checked 10 questions and corrected 3, and a second reading by the same
+  standard removed 9 more labels. With the labels as they were before those corrections,
+  the counts and results of all three comparisons are the same (worked out afterwards).
+  This measures finding documents, not the quality of the answers.
+
 ## 用新論點測 / The test with new theses
 
 先[登記](week-12-registration.md)連線、8 個新假設和通過標準，再開始評判。每個假設用三種方法各選 80 筆訊號，由同一個評判各看一次。一共 929 筆不同的配對，花了 US$0.27，沒有失敗。
@@ -151,9 +191,9 @@ neither was measured.
 
 ## 還不能說什麼 / What this does not show
 
-- **不能說圖讓 Ask 變好。** 30 題太少，3 題的差別可能是運氣。
+- **不能說圖讓 Ask 變好。** 30 題太少，3 題的差別可能是運氣。專門為供應關係寫的 33 題，結果也是「不清楚」。
   That the graph makes Ask better. Thirty questions are too few; three of them could be
-  luck.
+  luck. The 33 questions written for supply relations came out unclear as well.
 - **不能說新連線會找到更多證據。** 舊論點多出的 14 筆全部在同一個假設裡，而且選連線之前就模擬過這個結果。換成新論點，就沒有多找到（上一節）。
   That the new links find more evidence. All 14 extra pairs for the old thesis are in one
   assumption, and this result had been simulated before the links were chosen. With new
