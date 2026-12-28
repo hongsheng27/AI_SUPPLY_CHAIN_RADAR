@@ -71,6 +71,8 @@ Results go to `outputs/`, which is not in git. What they showed is in
 | --- | --- | --- | --- |
 | `retrieval_eval_set`, `retrieval_eval_set_en` | The questions themselves; not run | – | Nothing |
 | `run_retrieval_eval` | Recall of one way of searching | vectors | Nothing |
+| `ask_links_eval_set` | The questions of `compare_ask_links`; not run | – | Nothing |
+| `compare_ask_links` | Whether the graph's links help Ask find the right documents, on 33 questions about supply relations. Needs a copy of the database, and runs once | vectors | Nothing |
 | `build_baseline_variant`, `build_chunk_variant` | Store other ways of cutting the documents, to compare with | vectors | Variants only |
 | `build_stopwords` | Makes the list of Chinese stop words | – | A file in `rag/data/` |
 
