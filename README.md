@@ -79,7 +79,7 @@ results are shown as counts with their size.
 | Embedding 1,052 signals | 92.3 s, then 2.2 s once the vectors are stored |
 | Evidence found for a thesis | 39/108, 40/147 and 22/57 of the pairs an exhaustive run by the same model marked support or weaken |
 | Judge against a human | Agrees on 9/20 support and 3/14 weaken (54 pairs, one labeller) |
-| The company graph | No measurable difference in Ask: recall@5 is 0.668 with it and 0.664 without (30 questions). For a thesis, 31 of 312 pairs were found only by one step along the graph |
+| The company graph | No clear difference in Ask. On 33 questions written about supply relations, recall@5 is 0.737 with it and 0.720 without (3 better, 1 worse: unclear). On 30 earlier ones it is 0.702 and 0.664 (4 better, none worse). For a thesis, 31 of 312 pairs were found only by one step along the graph, measured with 9 of today's 41 links between nodes. The other 32 found nothing extra in a test on eight new assumptions: 353 pairs of 640 against 354 |
 
 The weak points are the evidence search, which misses more than half of the pairs,
 and the judge, which gives a direction too easily. Read its labels as leads to
@@ -100,7 +100,7 @@ Then open <http://127.0.0.1:3010>. To stop it and delete its data:
 docker compose down --volumes
 ```
 
-This setup uses mock models and starts with 87 companies, the supply-chain
+This setup uses mock models and starts with 97 companies, the supply-chain
 graph and one sample thesis. The articles are not in this repo. To see one go
 through, open **Documents**, press **Add a document** and paste
 [the sample article](docs/samples/sample-article.md). Then press **Find signals** and
@@ -186,7 +186,7 @@ start with a prompt whose text is not on record.
 
 - **Documents.** 26 documents, translated from Chinese. Results may not carry
   over to other text.
-- **Graph.** 87 companies, 18 nodes and 93 links, kept by hand. Most links do not
+- **Graph.** 97 companies, 18 nodes and 137 links, kept by hand. Most links do not
   name the document they came from, and the graph page says so.
 - **Quotes.** The check proves that a signal's quote is in the source, not that
   its summary follows from it. An Ask citation always names a passage that was

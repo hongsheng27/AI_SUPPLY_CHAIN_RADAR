@@ -71,6 +71,8 @@ Results go to `outputs/`, which is not in git. What they showed is in
 | --- | --- | --- | --- |
 | `retrieval_eval_set`, `retrieval_eval_set_en` | The questions themselves; not run | – | Nothing |
 | `run_retrieval_eval` | Recall of one way of searching | vectors | Nothing |
+| `ask_links_eval_set` | The questions of `compare_ask_links`; not run | – | Nothing |
+| `compare_ask_links` | Whether the graph's links help Ask find the right documents, on 33 questions about supply relations. Needs a copy of the database, and runs once | vectors | Nothing |
 | `build_baseline_variant`, `build_chunk_variant` | Store other ways of cutting the documents, to compare with | vectors | Variants only |
 | `build_stopwords` | Makes the list of Chinese stop words | – | A file in `rag/data/` |
 
@@ -82,6 +84,7 @@ Results go to `outputs/`, which is not in git. What they showed is in
 | `compare_retrieval_v1` | How many of the pairs that matter the candidate rules find | vectors | Stored vectors only |
 | `long_context_baseline` | The same, for a model that is shown all signals at once | model | Nothing |
 | `compare_agent_v1` | What the search agent adds | model, vectors | Nothing |
+| `compare_graph_links` | Whether week 12's links find more evidence for eight new assumptions. Needs a copy of the database without those links, and stops at a cost limit | model, vectors | Nothing |
 | `judge_sample` | Draws pairs for a person to label without seeing the judge's answer, and scores them | – | Nothing |
 
 ## Kept as a record

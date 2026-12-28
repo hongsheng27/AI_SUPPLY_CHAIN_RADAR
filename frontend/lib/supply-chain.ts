@@ -94,7 +94,8 @@ export function layoutSteps(steps: Step[], links: StepLink[]) {
       ids.forEach((id, index) =>
         places.set(id, {
           column: at,
-          row: top + (height - ids.length) / 2 + index,
+          // Whole rows, so the space between two rows is free in every column.
+          row: top + Math.floor((height - ids.length) / 2) + index,
         }),
       );
     }

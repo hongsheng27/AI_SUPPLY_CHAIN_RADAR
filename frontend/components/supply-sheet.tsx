@@ -12,21 +12,26 @@ import {
   type StepPlace,
 } from "@/lib/supply-chain";
 
-const CARD = { width: 232, height: 76 };
-const ROW = 108;
+const CARD = { width: 148, height: 112 };
+const ROW = 132;
 const EDGE = 16;
+// The least room between two columns. A narrower window scrolls sideways.
+const GAP = 40;
 
 export type SheetCompany = { id: number; name: string; signals: number };
 
 function StepCard({
   step,
   active,
+  faded = false,
   onChoose,
   className = "",
   style,
 }: {
   step: Step;
   active: boolean;
+  // Not linked to the chosen step.
+  faded?: boolean;
   onChoose: (id: number) => void;
   className?: string;
   style?: CSSProperties;
@@ -36,8 +41,12 @@ function StepCard({
       type="button"
       aria-pressed={active}
       onClick={() => onChoose(step.id)}
-      className={`rounded border border-ink px-3 py-2 text-left leading-tight ${
-        active ? "bg-ink text-white" : "bg-white hover:bg-[#e3eaf1]"
+      className={`rounded border px-3 py-2 text-left leading-tight ${
+        active
+          ? "border-ink bg-ink text-white"
+          : faded
+            ? "border-[#b9c2cb] bg-white text-muted hover:bg-[#e3eaf1]"
+            : "border-ink bg-white hover:bg-[#e3eaf1]"
       } ${className}`}
       style={style}
     >
@@ -84,7 +93,7 @@ function StepLinks({
                   Stated in a document
                 </Link>
               ) : (
-                "Entered by hand, no document behind it"
+                "Entered by hand, source not shown here"
               )}
             </p>
           </li>
@@ -99,56 +108,87 @@ const acrossSheet = (share: number) =>
   `(100% - ${CARD.width + EDGE * 2}px) * ${share}`;
 const middleOf = ({ row }: StepPlace) => EDGE + row * ROW + ROW / 2;
 
-// The line between two linked steps, which turns halfway where their rows
-// differ. The arrow points at the customer; a broken line has none.
+// A turn of a line: so far across the sheet, a few pixels from there, and down.
+type Turn = { share: number; px: number; y: number };
+
+// The line between two linked steps. It turns only between columns and crosses
+// other columns only between rows, so it never runs behind a card. The arrow
+// points at the customer; a broken line has none.
 function Connector({
   from,
   to,
   columns,
   directed,
-  active,
 }: {
   from: StepPlace;
   to: StepPlace;
   columns: number;
   directed: boolean;
-  active: boolean;
 }) {
   const [left, right] = from.column <= to.column ? [from, to] : [to, from];
   const share = (place: StepPlace) => place.column / Math.max(1, columns - 1);
   const [start, end] = [middleOf(left), middleOf(right)];
-  const top = Math.min(start, end);
+  // Two related steps can share a column: their line leaves and returns on the
+  // right. A customer always stands to the right of its supplier.
+  const sameColumn = left.column === right.column;
+  const edge = { share: share(left), px: EDGE + CARD.width };
+  const lane = { ...edge, px: edge.px + GAP / 2 };
+  const goal = {
+    share: share(right),
+    px: EDGE + (sameColumn ? CARD.width : 0),
+  };
+  const lastLane = { ...goal, px: goal.px - GAP / 2 };
+  const between = EDGE + (right.row + (right.row < left.row ? 1 : 0)) * ROW;
+
+  const turns: Turn[] =
+    right.column - left.column > 1
+      ? [
+          { ...edge, y: start },
+          { ...lane, y: start },
+          { ...lane, y: between },
+          { ...lastLane, y: between },
+          { ...lastLane, y: end },
+          { ...goal, y: end },
+        ]
+      : [
+          { ...edge, y: start },
+          { ...lane, y: start },
+          { ...lane, y: end },
+          { ...goal, y: end },
+        ];
 
   return (
-    <div
-      aria-hidden
-      className={`pointer-events-none absolute ${active ? "text-ink" : "text-[#8d959e]"}`}
-      style={{
-        top,
-        height: Math.abs(start - end),
-        left: `calc(${EDGE + CARD.width}px + ${acrossSheet(share(left))})`,
-        width: `calc(${acrossSheet(share(right) - share(left))} - ${CARD.width}px)`,
-      }}
-    >
-      <svg
-        viewBox={`0 0 100 ${Math.max(1, Math.abs(start - end))}`}
-        preserveAspectRatio="none"
-        className="absolute left-0 top-0 h-full min-h-px overflow-visible"
-        style={{ width: directed ? "calc(100% - 9px)" : "100%" }}
-      >
-        <path
-          d={`M0 ${start - top}H50V${end - top}H100`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={active ? 2.5 : 1.5}
-          strokeDasharray={directed ? undefined : "5 5"}
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
+    <div aria-hidden className="pointer-events-none text-ink">
+      {turns.slice(1).map((turn, index) => {
+        const before = turns[index];
+        // The way back to a step in the same column runs to the left.
+        const [a, b] =
+          sameColumn && turn.px < before.px ? [turn, before] : [before, turn];
+        const flat = a.y === b.y;
+        return (
+          <span
+            key={index}
+            className={`absolute border-current ${directed ? "border-solid" : "border-dashed"}`}
+            style={{
+              left: `calc(${a.px - 1}px + ${acrossSheet(a.share)})`,
+              top: Math.min(a.y, b.y) - 1,
+              ...(flat
+                ? {
+                    borderTopWidth: 2,
+                    width: `calc(${b.px - a.px + 2}px + ${acrossSheet(b.share - a.share)})`,
+                  }
+                : { borderLeftWidth: 2, height: Math.abs(a.y - b.y) + 2 }),
+            }}
+          />
+        );
+      })}
       {directed ? (
         <span
-          className="absolute right-0 -mt-1.5 border-y-[6px] border-l-[10px] border-y-transparent border-l-current"
-          style={{ top: end - top }}
+          className="absolute -ml-2.5 -mt-1.5 border-y-[6px] border-l-[10px] border-y-transparent border-l-current"
+          style={{
+            left: `calc(${goal.px}px + ${acrossSheet(goal.share)})`,
+            top: end,
+          }}
         />
       ) : null}
     </div>
@@ -187,29 +227,28 @@ export function SupplySheet({
     (link) => !link.directed && [link.from, link.to].includes(chosenId),
   );
   const here = companies[chosenId] ?? [];
+  // All the lines at once cross each other too often to follow, so only those of
+  // the chosen step are drawn.
+  const drawn = [...suppliers, ...customers, ...related];
+  const linkedToChosen = new Set(drawn.flatMap(({ from, to }) => [from, to]));
 
   return (
     <>
       <section aria-label="The supply chain" className="sheet border-y border-ink">
         <div className="wrap overflow-x-auto py-3">
-          <div className="relative -mx-4 min-w-[54rem]" style={{ height }}>
-            {[false, true].flatMap((active) =>
-              // Those of the chosen step last, on top of the others.
-              links
-                .filter(
-                  ({ from, to }) => [from, to].includes(chosenId) === active,
-                )
-                .map((link) => (
-                  <Connector
-                    key={`${link.from}-${link.to}`}
-                    from={places.get(link.from)!}
-                    to={places.get(link.to)!}
-                    columns={columns}
-                    directed={link.directed}
-                    active={active}
-                  />
-                )),
-            )}
+          <div
+            className="relative -mx-4"
+            style={{ height, minWidth: columns * (CARD.width + GAP) }}
+          >
+            {drawn.map((link) => (
+              <Connector
+                key={`${link.from}-${link.to}`}
+                from={places.get(link.from)!}
+                to={places.get(link.to)!}
+                columns={columns}
+                directed={link.directed}
+              />
+            ))}
             {steps.map((step) => {
               const place = places.get(step.id);
               if (!place) return null;
@@ -219,6 +258,7 @@ export function SupplySheet({
                   key={step.id}
                   step={step}
                   active={step.id === chosenId}
+                  faded={!linkedToChosen.has(step.id)}
                   onChoose={choose}
                   className="absolute"
                   style={{

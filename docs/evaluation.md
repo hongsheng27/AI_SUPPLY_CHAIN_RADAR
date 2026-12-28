@@ -3,9 +3,9 @@
 ## Results (English system, 2026-12)
 
 These figures come from the current English system: 26 documents translated from
-Chinese, 1,052 extracted signals, 87 companies and 18 supply-chain nodes. The
-labelling guide below this section is in Chinese, and the figures quoted inside
-it come from the earlier Chinese-language system.
+Chinese, 1,052 extracted signals, 87 companies (97 since week 12) and 18
+supply-chain nodes. The labelling guide below this section is in Chinese, and the
+figures quoted inside it come from the earlier Chinese-language system.
 
 The sets are small, so results are given as counts or ranges with their sample
 size. The detailed records, in Chinese, are in
@@ -60,7 +60,52 @@ size. The detailed records, in Chinese, are in
   0.873 against 0.858 on 68 earlier questions over the Chinese documents (2 better,
   none worse). [week-11.md](learning/week-11.md) lists every way of using it that was
   tried. For a thesis it does find evidence: 31 of the 312 pairs that point either
-  way were found only by one step along the graph.
+  way were found only by one step along the graph. All of this was measured with 9
+  links between nodes.
+- **More links in the graph.** Week 12 went from 9 links between nodes to 41, measured
+  on a copy of the database. In Ask, recall@5 on the same 30 questions is 0.702 (4 better
+  than without the graph, none worse), still too few to tell from chance. For the thesis
+  above, `retrieval_v2` holds 133 of the 312 pairs instead of 119, with the same 240
+  judgments. All 14 are in one assumption (63/147, up from 49), and that result was
+  known from a simulation before the links were chosen. So it shows that nothing got
+  worse, not that the links help. The ten companies added the same week changed neither
+  figure.
+- **The graph in Ask, last test: unclear.** On 33 new questions, each naming a company of
+  the graph and asking about its supply relations, recall@5 is 0.737 with 41 links, 0.674
+  with 9 and 0.720 without the graph. The questions, expected documents and pass rule were
+  [registered](learning/week-12-ask-registration.md) first, and each way ran once. Against
+  no graph, 41 links did better on 3 questions and worse on 1 (p = 0.63). Against 9 links,
+  they did better on 5 and worse on none (p = 0.063). The rule asked for a lead of 0.05
+  and p below 0.05, so neither passes and nothing is claimed. The 3 better questions each
+  name one company and the worse one names two. The questions were written to favour what
+  the graph is for. AI labelled the documents; the user checked 10 questions and corrected
+  3, and a second reading by the same standard removed 9 more labels. It measures finding
+  documents, not the quality of answers.
+- **Do the new links find more evidence? Not in this test.** Eight new assumptions and a
+  pass rule were [registered](learning/week-12-registration.md) first. Each way of
+  choosing gave the judge 80 signals for each assumption (929 different pairs, $0.27).
+  Of the 640, it called 353 support or weaken with 41 links, 354 with 9 links and 324
+  by meaning alone. Against 9 links the new ones lost, by one pair. Against meaning they
+  led on 6 of 8 assumptions but by 9%, short of the registered 10%, so that result is
+  "unclear". The assumptions lean towards nodes with few signals and were written by an
+  AI that had read parts of the documents. No person has checked the judge's answers in
+  this test. A blind check was planned, and the user decided to skip it: the result was
+  not a win, and labels could not turn it into one.
+- **When the evidence sits at a neighbouring node: not measured.** A second thesis test,
+  raised after the first came out unclear, was to use assumptions that cross nodes. A
+  free check set in advance stopped it before any judging: with 41 links, only 5 of 16
+  assumptions gave neighbours at least 15 of the 80 places, and 8 were needed. Thirty
+  places go to the signals closest in meaning, then come the node's own signals, and 11
+  of the 18 nodes have 47 or more of those. On those nodes the limit is the number of
+  places, not of links. The order was left alone: of the signals the graph brought in
+  during the first test, the judge called 99 of 173 from the node itself support or
+  weaken, and 36 of 79 from neighbours (counted afterwards, and not the same for every
+  assumption). In three of the first test's eight assumptions neighbours got 7 places or
+  fewer, so it says little about links there; its registered result stands. The AI that
+  wrote the 16 sentences could see the project notes, and the user did not review them.
+  The counts for all 16 are in [week-12.md](learning/week-12.md).
+- **Finding the company a signal names.** 763 signals name one. With the ten companies
+  of week 12, 682 of them find it in the graph, up from 625, measured on the same copy.
 - **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
   added now are cut by a new one, `v2-en`. Tried on three of the 26, it put most cuts
   in the same places: 18 or 19 of 20 in the two long ones, and 5 of 7 in the short one

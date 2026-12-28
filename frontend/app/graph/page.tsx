@@ -60,8 +60,8 @@ export default async function GraphPage() {
     <>
       <PageHead title="Who supplies whom">
         <p className="text-lg text-muted">
-          Suppliers on the left, customers on the right. A broken line only says
-          that two steps are related.
+          Suppliers on the left, customers on the right. Choose a step to see its
+          links. A broken line only says that two steps are related.
         </p>
       </PageHead>
       {steps.length ? (
@@ -76,8 +76,8 @@ export default async function GraphPage() {
       )}
       <p className="wrap pb-8 text-sm text-muted">
         {graph.stats.unsourced_edge_count} of {graph.edges.length} links,
-        including the ones between companies and steps, were entered by hand and
-        have no document behind them.
+        including the ones between companies and steps, were entered by hand.
+        Their sources are not shown here.
       </p>
     </>
   );

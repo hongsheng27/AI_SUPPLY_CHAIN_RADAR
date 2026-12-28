@@ -33,7 +33,7 @@ Five rules shape the code:
 | Passage | 2,000 characters of a document, overlapping the next by 250. Search returns passages | `DocumentChunk` | 205 |
 | Signal | One fact about a company or a node, with its quote | `ExtractedSignal` | 1,052 |
 | Node | A step of the supply chain, such as HBM | `SupplyChainNode` | 18 |
-| Graph | 87 companies and the nodes, with the links between them | `CompanyNodeExposure`, `SupplyChainNodeRelation` | 84 company links, 9 node links |
+| Graph | 97 companies and the nodes, with the links between them | `CompanyNodeExposure`, `SupplyChainNodeRelation` | 96 company links, 41 node links |
 | Thesis | An investment story and its assumptions | `InvestmentThesis`, `ThesisAssumption` | |
 | Judgment | Whether one signal supports or weakens one assumption | `ThesisImpact` | |
 | Evidence state | What an assumption's judgments add up to | `AssumptionEvidenceState` | |
@@ -350,7 +350,7 @@ menu.
 - **A judgment does not point at its run.** The run's record lists the pairs it
   chose, so the link can be worked out, but it is not a column.
 - **Links in the graph are followed one step only.** They were written by hand, and
-  the pages say which ones have no source document
+  the pages say which ones do not show their source
   ([how the graph is kept](graph-seeding-guideline.md)).
 - **No live data.** Ask answers from the stored documents and says what is
   missing.

@@ -69,14 +69,14 @@ Take the question "Is TSMC expanding advanced packaging?"
 1. **Recognise the companies.** Every company it names, by name, English name, ticker
    or alias, as a whole word. Here: TSMC.
 2. **Look around in the graph.** TSMC works in two nodes, Advanced Node and CoWoS /
-   Advanced Packaging. Four nodes are linked to those: AI Chip Demand, ABF Substrate,
-   packaging equipment, and packaging and testing.
-3. **Search twice.** Once with the question as it is, and once with those six names
+   Advanced Packaging. Six nodes are linked to those: AI Chip Demand, HBM, ABF
+   Substrate, packaging equipment, packaging and testing, and facility engineering.
+3. **Search twice.** Once with the question as it is, and once with those eight names
    added. A question about two companies is searched up to three times: companies on
    the same nodes share one search, and a company on no node adds none.
 4. **Merge all the lists** in one fusion, by the rule above. The plain question always
    keeps its own votes. The extra votes can still move a passage out of the first five,
-   as they did in one of the 30 questions below.
+   as they did in one of the 30 questions below with the graph of week 11.
 
 The five passages are marked S1 to S5 and given to the model with the graph's facts.
 Competitors are among those facts, but they are not searched for: that would look for
@@ -96,10 +96,13 @@ documents.
 | --- | --- | --- |
 | Vectors only, without titles | 0.643 | 87% |
 | With titles and keywords (the product) | 0.664 | 90% |
-| The same, with the graph | 0.668 | 90% |
+| The same, with the graph of week 11 (9 links between nodes) | 0.668 | 90% |
+| The same, with today's graph (41) | 0.702 | 90% |
 
 One question is worth 3.3 points, so none of these differences can be told from
-chance. On 30 questions over the earlier Chinese documents, titles and keywords went
+chance. On 33 later questions, written about supply relations, recall@5 is 0.720
+without the graph and 0.737 with 41 links (3 better, 1 worse), which is unclear too.
+On 30 questions over the earlier Chinese documents, titles and keywords went
 from 0.67 to 0.77. Every way of using the graph that was tried is listed in
 [week-11.md](learning/week-11.md).
 

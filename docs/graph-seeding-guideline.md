@@ -8,11 +8,11 @@ a document does not change it.
 
 | Entry | Table | Count | What it says |
 | --- | --- | --- | --- |
-| Company | `Company` | 87 | One company. All but two have a ticker |
-| Other name | `CompanyAlias` | 78 | Another name for a company, and where that name comes from |
+| Company | `Company` | 97 | One company. All but two have a ticker |
+| Other name | `CompanyAlias` | 90 | Another name for a company, and where that name comes from |
 | Node | `SupplyChainNode` | 18 | One step of the supply chain, such as HBM |
-| Company link | `CompanyNodeExposure` | 84 | This company works in this step |
-| Node link | `SupplyChainNodeRelation` | 9 | How one step depends on another |
+| Company link | `CompanyNodeExposure` | 96 | This company works in this step |
+| Node link | `SupplyChainNodeRelation` | 41 | How one step depends on another |
 
 All of it comes from two files: `backend/scripts/seed_supply_chain_graph.py`, and
 `backend/scripts/seed_company_aliases.py` for the other names.
@@ -40,10 +40,13 @@ nearest wrong one.
 
 **A company link**, to the step where the company's own product belongs, not to the
 demand it benefits from. A maker of inspection machines for CoWoS belongs to
-Equipment, and the link from Equipment to CoWoS says the rest. All 84 use the type
+Equipment, and the link from Equipment to CoWoS says the rest. All 96 use the type
 `exposed_to`.
 
-**A node link**, when it holds beyond one company and one event.
+**A node link**, when it holds beyond one company and one event, and a document or a
+public page states it. The pages on record name a real purchase, or a step of the work.
+Two nodes get one link at most, and nobody may supply themselves by a detour: the graph
+page puts every customer to the right of its suppliers.
 
 ## Which end is the supplier
 
@@ -61,13 +64,13 @@ ABF Substrate downstream of CoWoS.
 
 ## Adding something
 
-1. Find it in a document, and note the document and the exact words. Check who the
-   company is.
+1. Find it in a document, and note the document and the exact words. A public page will
+   do for a node link that no document states. Check who the company is.
 2. Add the row to the list in the right file, and the document to
    [the record of sources](history/week-09-graph-evidence.md).
 3. Run the tests. They check that no name appears twice, that both ends of a link
-   exist, that its type is known, and that an alias matches its listing. They also
-   know the counts above, so update those.
+   exist, that its type is known, that supply links never run in a circle, and that an
+   alias matches its listing. They also know the counts above, so update those.
 4. Have a person approve the rows. A link changes what every page shows and which
    evidence a thesis finds. An AI assistant may propose rows, but does not store them.
 5. Store them. Both commands add what is missing and can be run again:
@@ -88,12 +91,17 @@ ABF Substrate downstream of CoWoS.
 
 ## What is missing
 
-- **The links are less well backed than the signals.** A document is on record for 81
-  of the 93 links. The other 12 are makers of circuit boards and substrates from the
-  first version. In the database itself almost no link names its document, and the
-  pages say so.
-- **Some companies and nodes stand alone.** 14 companies have no node, and 5 nodes
-  have no link to another node. One step along the graph finds nothing for those.
-- **One link is known to be missing**: wet-process equipment also goes to makers of
-  ABF substrates. It was left out until the week 10 measurements were done, so that
-  they all describe the same graph.
+- **The links are less well backed than the signals.** A source is on record for 125 of
+  the 137 links: a document for 113, and a public page for 12. The other 12 are makers
+  of circuit boards and substrates from the first version. In the database itself
+  almost no link names its document, and the pages say so.
+- **Nobody from the industry has checked the links.** AI models proposed and reviewed
+  the 32 that came in week 12, and the project's owner approved them.
+- **Some companies stand alone.** 12 companies have no node. One step along the graph
+  finds nothing for those.
+- **Not every name is known.** 763 signals name a company, and 682 of them find it here.
+  Most of the other 81 are names that come up once to three times.
+- **One node never has a signal.** The extraction prompt does not list facility
+  engineering, so its four links show on the pages and find no evidence.
+- **A link has no weight.** Every one counts the same, whether it stands for most of a
+  market or for one known order.

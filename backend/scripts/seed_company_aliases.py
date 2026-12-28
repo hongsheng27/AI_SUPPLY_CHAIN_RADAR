@@ -237,6 +237,32 @@ ALIASES = (
             "without the Co., Ltd."
         ),
     ),
+    # The names week 12's companies have in the signals, where the listing rule does
+    # not reach. MOPS gives 環宇-KY its holding company's name, GCS Holdings.
+    Alias(
+        alias="Global Communication Semiconductors",
+        company="環宇-KY",
+        source="company_site",
+        note=(
+            "gcsincorp.com, the site MOPS lists for 4991, names the company Global "
+            "Communication Semiconductors, LLC (GCS)."
+        ),
+    ),
+    Alias(
+        alias="Global Communication Semiconductors-KY",
+        company="環宇-KY",
+        source="company_site",
+        note="The entry above, with the -KY of its Chinese listing.",
+    ),
+    Alias(
+        alias="GEM Services-KY",
+        company="捷敏-KY",
+        source="listed_name",
+        note=(
+            "MOPS 6525 lists 捷敏-KY as GEM Services, Inc; the English names it with "
+            "the -KY of its Chinese listing."
+        ),
+    ),
 )
 
 
@@ -251,9 +277,10 @@ class Listed(NamedTuple):
 
 
 # The English names the translated corpus uses, with the listing that vouches for
-# each. Taiwan rows are MOPS company basic data (公司基本資料), read 2026-12-12;
-# the others are the exchange's listed English name. One row per company, each
-# kept on one line so the table reads as a table.
+# each. Taiwan rows are MOPS company basic data (公司基本資料), read 2026-12-12, and
+# 2026-12-28 for the nine that came in week 12; the others are the exchange's listed
+# English name. One row per company, each kept on one line so the table reads as a
+# table.
 #
 # Not here on purpose: AIC. The passive-components seminar also uses AIC for a
 # Chinese capacitor maker, so the translation writes 營邦 as AIC Inc., its full
@@ -264,6 +291,7 @@ LISTED_ENGLISH = (
     Listed("華通", "MOPS 2313", "COMPEQ", "COMPEQ MANUFACTURING COMPANY LIMITED", ("Compeq",)),
     Listed("國巨", "MOPS 2327", "YAGEO", "YAGEO CORPORATION", ("Yageo",)),
     Listed("旺宏", "MOPS 2337", "Macronix", "MACRONIX INTERNATIONAL CO., LTD.", ("Macronix",)),
+    Listed("華邦電", "MOPS 2344", "WEC", "Winbond Electronics Corporation", ("Winbond",)),
     Listed("智邦", "MOPS 2345", "ACCTON", "Accton Technology Corp.", ("Accton",)),
     Listed("順德", "MOPS 2351", "SDI", "SDI CORPORATION", ("SDI",)),
     Listed("瑞昱", "MOPS 2379", "RT", "Realtek Semiconductor Corporation", ("Realtek",)),
@@ -277,8 +305,10 @@ LISTED_ENGLISH = (
     Listed("奇鋐", "MOPS 3017", "AVC", "Asia Vital Components Co., Ltd.", ("AVC",)),
     Listed("禾伸堂", "MOPS 3026", "HOLY STONE", "HOLY STONE ENTERPRISE CO.,LTD.", ("Holy Stone",)),
     Listed("欣興", "MOPS 3037", "UNIMICRON", "Unimicron Technology Corp.", ("Unimicron",)),
+    Listed("聯亞", "MOPS 3081", "LandMark", "LandMark Optoelectronics Corporation", ("LandMark Optoelectronics",)),
     Listed("穩懋", "MOPS 3105", "WIN", "WIN SEMICONDUCTORS CORP.", ("WIN Semiconductors",)),
     Listed("景碩", "MOPS 3189", "KINSUS", "KINSUS INTERCONNECT TECHNOLOGY CORP.", ("Kinsus",)),
+    Listed("敘豐", "MOPS 3485", "EF", "ECLAT FOREVER MACHINERY CO.,LTD.", ("Eclat Forever Machinery",)),
     Listed("嘉澤", "MOPS 3533", "LOTES", "LOTES CO., LTD", ("Lotes",)),
     Listed("牧德", "MOPS 3563", "MACHVISION", "MACHVISION,INC", ("Machvision",)),
     Listed("貿聯-KY", "MOPS 3665", "BHI (BizLink)", "BizLink Holding Inc.", ("BizLink",)),
@@ -287,21 +317,27 @@ LISTED_ENGLISH = (
     Listed("新應材", "MOPS 4749", "aemc", "Advanced Echem Materials Company Limited", ("Advanced Echem Materials",)),
     Listed("新盛力", "MOPS 4931", "STL", "STL Technology Co., Ltd.", ("STL Technology", "STL")),
     Listed("臻鼎-KY", "MOPS 4958", "ZDT", "Zhen Ding Technology Holding Limited", ("Zhen Ding",)),
+    Listed("環宇-KY", "MOPS 4991", "GCS", "GCS Holdings, Inc.", ("GCS",)),
     Listed("台半", "MOPS 5425", "TSC", "TAIWAN SEMICONDUCTOR CO., LTD.", ("Taiwan Semiconductor",)),
     Listed("亞翔", "MOPS 6139", "L & K", "L & K ENGINEERING CO., LTD.", ("L&K Engineering",)),
     Listed("力成", "MOPS 6239", "PTI", "Powertech Technology Inc.", ("Powertech Technology",)),
     Listed("矽格", "MOPS 6257", "SIGURD", "SIGURD MICROELECTRONICS CORP.", ("Sigurd Microelectronics", "Sigurd")),
     Listed("鈺邦", "MOPS 6449", "APAQ", "APAQ TECHNOLOGY CO.,LTD.", ("APAQ",)),
+    Listed("捷敏-KY", "MOPS 6525", "GEM", "GEM Services, Inc", ("GEM Services",)),
     Listed("愛普", "MOPS 6531", "AP Memory", "AP Memory Technology Corporation", ("AP Memory",)),
     Listed("惠特", "MOPS 6706", "FitTech", "FITTECH CO.,LTD", ("FitTech",)),
     Listed("嘉基科技", "MOPS 6715", "Lintes", "Lintes Technology Co., Ltd.", ("Lintes Technology",)),
     Listed("力智", "MOPS 6719", "uPI", "uPI  Semiconductor Corp.", ("uPI Semiconductor", "uPI")),
+    Listed("和淞", "MOPS 6826", "TPC", "TAIWAN PURITIC CORP.", ("Taiwan Puritic",)),
     Listed("天虹", "MOPS 6937", "Skytech", "Skytech Inc.", ("Skytech",)),
+    Listed("家碩", "MOPS 6953", "GDE", "Gudeng Equipment Co., LTD.", ("Gudeng Equipment",)),
+    Listed("博盛半導體", "MOPS 7712", "POTENS", "POTENS SEMICONDUCTOR CORP.", ("Potens Semiconductor",)),
     Listed("政美應用", "MOPS 7853", "CMIt", "CHENG MEI INSTRUMENT TECHNOLOGY CO., LTD.", ("CMIt",)),
     Listed("尖點", "MOPS 8021", "Topoint", "Topoint Technology Co., Ltd.", ("Topoint",)),
     Listed("鈦昇", "MOPS 8027", "E&R", "E&R ENGINEERING CORPORATION", ("E&R Engineering",)),
     Listed("金山電", "MOPS 8042", "CHINSAN", "TAIWAN CHINSAN ELECTRONIC INDUSTRIAL CO., LTD", ("Chinsan",)),
     Listed("富鼎", "MOPS 8261", "APEC", "Advanced Power Electronics Co., Ltd.", ("Advanced Power Electronics",)),
+    Listed("金居", "MOPS 8358", "CO-TECH", "CO-TECH DEVELOPMENT CORP.", ("Co-Tech Development",)),
     Listed("滬電", "SZSE 002463", "WUS", "WUS Printed Circuit (Kunshan) Co., Ltd.", ("WUS",)),
     Listed("勝宏", "SZSE 300476", "", "Victory Giant Technology (HuiZhou) Co., Ltd.", ("Victory Giant",)),
     Listed("鴻騰精密", "HKEX 6088", "FIT HON TENG", "FIT Hon Teng Limited", ("FIT Hon Teng",)),

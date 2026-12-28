@@ -12,6 +12,10 @@ from backend.app.models import (
     SupplyChainNode,
     SupplyChainNodeRelation,
 )
+from backend.app.services.graph.company_context import (
+    FROM_SUPPLIES_TO,
+    TO_SUPPLIES_FROM,
+)
 from backend.app.services.graph.edge_warnings import NO_SOURCE_NOTE
 from backend.app.services.graph.graph_visualization_service import (
     get_graph_visualization,
@@ -37,10 +41,40 @@ TEST_TABLES = [
 def test_graph_seed_is_schema_aligned_and_unique() -> None:
     validate_graph_seed()
 
-    assert len(COMPANIES) == 87
+    assert len(COMPANIES) == 97
     assert len(NODES) == 18
-    assert len(EXPOSURES) == 84
-    assert len(RELATIONS) == 9
+    assert len(EXPOSURES) == 96
+    assert len(RELATIONS) == 41
+
+
+def test_every_node_has_a_link_and_no_two_nodes_have_two() -> None:
+    # A second link the other way round would tell the reader two things at once.
+    pairs = [frozenset(relation[:2]) for relation in RELATIONS]
+
+    assert len(set(pairs)) == len(pairs)
+    assert all(len(pair) == 2 for pair in pairs)
+    assert set().union(*pairs) == {node["name"] for node in NODES}
+
+
+def test_no_node_supplies_itself_through_others() -> None:
+    # The graph page puts every customer to the right of its suppliers. A circle of
+    # supply links has no such order.
+    customers: dict[str, set[str]] = {node["name"]: set() for node in NODES}
+    for from_name, to_name, relation_type in RELATIONS:
+        if relation_type in FROM_SUPPLIES_TO:
+            customers[from_name].add(to_name)
+        elif relation_type in TO_SUPPLIES_FROM:
+            customers[to_name].add(from_name)
+
+    # Take away the nodes that supply nobody, again and again, until none is left.
+    while customers:
+        last = {name for name, buyers in customers.items() if not buyers}
+        assert last, f"These nodes supply each other in a circle: {sorted(customers)}"
+        customers = {
+            name: buyers - last
+            for name, buyers in customers.items()
+            if name not in last
+        }
 
 
 def test_canonical_graph_seed_is_idempotent_without_source_documents() -> None:
