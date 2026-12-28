@@ -63,7 +63,8 @@ leads back to a sentence that is really there.
 - **Not that the judge is accurate.** A human reader agreed with 12 of the 34 labels
   that pointed either way. Call each one a lead to check.
 - **Not that the graph improves Ask.** It made no measurable difference there. It
-  helps a thesis: 31 of 312 pairs were found only through it.
+  helps a thesis: 31 of 312 pairs were found only through it, when it had 9 links
+  between nodes instead of 41.
 - **Not that a word-for-word quote proves the summary.** It proves that the sentence
   exists.
 - **Not a buy or sell signal.** The project gives no investment advice.

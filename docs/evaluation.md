@@ -60,7 +60,15 @@ size. The detailed records, in Chinese, are in
   0.873 against 0.858 on 68 earlier questions over the Chinese documents (2 better,
   none worse). [week-11.md](learning/week-11.md) lists every way of using it that was
   tried. For a thesis it does find evidence: 31 of the 312 pairs that point either
-  way were found only by one step along the graph.
+  way were found only by one step along the graph. All of this was measured with 9
+  links between nodes.
+- **More links in the graph.** Week 12 went from 9 links between nodes to 41, measured
+  on a copy of the database. In Ask, recall@5 on the same 30 questions is 0.702 (4 better
+  than without the graph, none worse), still too few to tell from chance. For the thesis
+  above, `retrieval_v2` holds 133 of the 312 pairs instead of 119, with the same 240
+  judgments. All 14 are in one assumption (63/147, up from 49), and that result was
+  known from a simulation before the links were chosen. So it shows that nothing got
+  worse, not that the links help. That needs assumptions written after the links.
 - **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
   added now are cut by a new one, `v2-en`. Tried on three of the 26, it put most cuts
   in the same places: 18 or 19 of 20 in the two long ones, and 5 of 7 in the short one

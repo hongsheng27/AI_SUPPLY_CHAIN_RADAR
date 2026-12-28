@@ -1078,28 +1078,111 @@ EXPOSURES = [
 ]
 
 # From, to, type. The type says which end is the supplier, not the arrow:
-# supplier_to and upstream_of mean that `from` supplies `to`, depends_on that `to`
-# supplies `from`, and related_to that neither does.
+# supplier_to and upstream_of mean that `from` supplies `to`, depends_on and
+# customer_of that `to` supplies `from`, and related_to that neither does.
+# The source of each is in docs/history/week-09-graph-evidence.md.
 RELATIONS = [
+    # What cloud companies buy.
+    ("CSP Capex", "AI Server ODM", "customer_of"),
+    ("CSP Capex", "AI Chip Demand", "customer_of"),
+    ("CSP Capex", "Data Center Optical Interconnect", "customer_of"),
+    ("CSP Capex", "Memory (DRAM / NAND / NOR)", "customer_of"),
+    # What goes into a server.
+    ("AI Server ODM", "AI Chip Demand", "depends_on"),
+    ("PCB / CCL", "AI Server ODM", "supplier_to"),
+    ("Power / Cooling", "AI Server ODM", "supplier_to"),
+    ("Memory (DRAM / NAND / NOR)", "AI Server ODM", "supplier_to"),
+    ("Passive Components / MLCC", "AI Server ODM", "supplier_to"),
+    ("Power Semiconductors / Power IC", "AI Server ODM", "supplier_to"),
+    # What goes into a server's power system.
+    ("Passive Components / MLCC", "Power / Cooling", "supplier_to"),
+    ("Power Semiconductors / Power IC", "Power / Cooling", "supplier_to"),
+    # What an AI chip needs.
     ("AI Chip Demand", "Advanced Node", "depends_on"),
-    ("AI Chip Demand", "HBM", "related_to"),
+    ("AI Chip Demand", "HBM", "depends_on"),
+    ("AI Chip Demand", "CoWoS / Advanced Packaging", "depends_on"),
+    ("AI Chip Demand", "Semiconductor Packaging & Testing (OSAT)", "depends_on"),
+    # What advanced packaging needs.
+    ("Advanced Node", "CoWoS / Advanced Packaging", "upstream_of"),
+    ("HBM", "CoWoS / Advanced Packaging", "supplier_to"),
     ("CoWoS / Advanced Packaging", "ABF Substrate", "depends_on"),
-    ("PCB Wet Process Equipment", "PCB / CCL", "upstream_of"),
+    (
+        "Semiconductor Packaging & Testing (OSAT)",
+        "CoWoS / Advanced Packaging",
+        "related_to",
+    ),
+    # Around the packaging and test companies.
+    ("ABF Substrate", "Semiconductor Packaging & Testing (OSAT)", "supplier_to"),
+    (
+        "Mature / Specialty Foundry",
+        "Semiconductor Packaging & Testing (OSAT)",
+        "upstream_of",
+    ),
+    (
+        "Semiconductor Packaging & Testing (OSAT)",
+        "Memory (DRAM / NAND / NOR)",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor Packaging & Testing (OSAT)",
+        "Power Semiconductors / Power IC",
+        "supplier_to",
+    ),
+    # What foundries make, and the memory that HBM competes with.
+    ("Mature / Specialty Foundry", "Power Semiconductors / Power IC", "supplier_to"),
+    ("Mature / Specialty Foundry", "Data Center Optical Interconnect", "supplier_to"),
+    ("HBM", "Memory (DRAM / NAND / NOR)", "related_to"),
+    # Who buys equipment.
+    ("Semiconductor & Advanced Packaging Equipment", "Advanced Node", "supplier_to"),
     (
         "Semiconductor & Advanced Packaging Equipment",
         "CoWoS / Advanced Packaging",
         "supplier_to",
     ),
     (
-        "Semiconductor Packaging & Testing (OSAT)",
-        "CoWoS / Advanced Packaging",
-        "related_to",
+        "Semiconductor & Advanced Packaging Equipment",
+        "Memory (DRAM / NAND / NOR)",
+        "supplier_to",
     ),
-    ("Passive Components / MLCC", "Power / Cooling", "supplier_to"),
-    ("Power Semiconductors / Power IC", "Power / Cooling", "supplier_to"),
+    ("Semiconductor & Advanced Packaging Equipment", "HBM", "supplier_to"),
     (
+        "Semiconductor & Advanced Packaging Equipment",
+        "Semiconductor Packaging & Testing (OSAT)",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor & Advanced Packaging Equipment",
         "Mature / Specialty Foundry",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor & Advanced Packaging Equipment",
+        "Data Center Optical Interconnect",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor & Advanced Packaging Equipment",
         "Power Semiconductors / Power IC",
+        "supplier_to",
+    ),
+    ("PCB Wet Process Equipment", "PCB / CCL", "upstream_of"),
+    ("PCB Wet Process Equipment", "ABF Substrate", "upstream_of"),
+    # Whose plants facility engineering builds. No signal is ever on that node (its name is
+    # not in the extraction prompt), so these four show on the pages and find no evidence.
+    ("Semiconductor Facility Engineering / Cleanroom", "Advanced Node", "supplier_to"),
+    (
+        "Semiconductor Facility Engineering / Cleanroom",
+        "CoWoS / Advanced Packaging",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor Facility Engineering / Cleanroom",
+        "Memory (DRAM / NAND / NOR)",
+        "supplier_to",
+    ),
+    (
+        "Semiconductor Facility Engineering / Cleanroom",
+        "Mature / Specialty Foundry",
         "supplier_to",
     ),
 ]

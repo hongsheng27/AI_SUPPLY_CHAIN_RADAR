@@ -39,6 +39,9 @@ This is a temporary human-readable evidence register for the Week 9 graph review
 | Source #22 | 英特爾(INTC)：財報電話會議摘要 | — | — |
 | Source #23 | 博通(AVGO)：財報電話會議摘要 | — | — |
 | Source #24 | 載板產業將在2026~2028年進入擴產循環 | — | — |
+| Source #28 | 台股產業週報 2026-6-14 | 2026-06-14 | — |
+| Source #30 | 台股產業週報 2026-6-28 | 2026-06-28 | — |
+| Source #31 | 台股產業週報 2026-7-5 | 2026-07-05 | — |
 
 The local numeric ID is included only as a convenience for the current database.
 The title, published date, and source URL are the portable identity. Any future
@@ -142,7 +145,7 @@ facility contractors, so it is not a one-company category.
 | From node | Relation | To node | Representative source |
 |---|---|---|---|
 | AI Chip Demand | `depends_on` | Advanced Node | Source #8 |
-| AI Chip Demand | `related_to` | HBM | Source #9 |
+| AI Chip Demand | `related_to` (`depends_on` since week 12) | HBM | Source #9 |
 | CoWoS / Advanced Packaging | `depends_on` | ABF Substrate | Source #8 |
 | PCB Wet Process Equipment | `upstream_of` | PCB / CCL | Source #8 |
 | Semiconductor & Advanced Packaging Equipment | `supplier_to` | CoWoS / Advanced Packaging | Source #9 |
@@ -150,6 +153,79 @@ facility contractors, so it is not a one-company category.
 | Passive Components / MLCC | `supplier_to` | Power / Cooling | Source #9 |
 | Power Semiconductors / Power IC | `supplier_to` | Power / Cooling | Source #9 |
 | Mature / Specialty Foundry | `supplier_to` | Power Semiconductors / Power IC | Source #9 |
+
+## Week 12: more links between the nodes
+
+After week 9 the graph had 9 links between nodes, and 5 of the 18 nodes had none. On
+2026-12-28 the project's owner approved 32 more, and a new type for one old link. That
+makes 41, and every node has at least one. AI models proposed and reviewed the list;
+no one from the industry has checked it.
+
+Each link says who supplies whom in general. A named purchase or a stated step of the
+work stands behind it, but not every company in the two nodes does business with
+every other.
+
+| From node | Relation | To node | Source |
+|---|---|---|---|
+| CSP Capex | `customer_of` | AI Server ODM | Source #8 |
+| CSP Capex | `customer_of` | AI Chip Demand | Source #10 |
+| CSP Capex | `customer_of` | Data Center Optical Interconnect | Page A |
+| CSP Capex | `customer_of` | Memory (DRAM / NAND / NOR) | Page B |
+| AI Server ODM | `depends_on` | AI Chip Demand | Source #13 |
+| PCB / CCL | `supplier_to` | AI Server ODM | Source #31 |
+| Power / Cooling | `supplier_to` | AI Server ODM | Source #13 |
+| Memory (DRAM / NAND / NOR) | `supplier_to` | AI Server ODM | Source #9 |
+| Passive Components / MLCC | `supplier_to` | AI Server ODM | Source #28 |
+| Power Semiconductors / Power IC | `supplier_to` | AI Server ODM | Source #31 |
+| AI Chip Demand | `depends_on` | CoWoS / Advanced Packaging | Source #12 |
+| AI Chip Demand | `depends_on` | Semiconductor Packaging & Testing (OSAT) | Source #30 |
+| Advanced Node | `upstream_of` | CoWoS / Advanced Packaging | Page C |
+| HBM | `supplier_to` | CoWoS / Advanced Packaging | Source #12 |
+| ABF Substrate | `supplier_to` | Semiconductor Packaging & Testing (OSAT) | Page D |
+| Mature / Specialty Foundry | `upstream_of` | Semiconductor Packaging & Testing (OSAT) | Page E |
+| Semiconductor Packaging & Testing (OSAT) | `supplier_to` | Memory (DRAM / NAND / NOR) | Page F |
+| Semiconductor Packaging & Testing (OSAT) | `supplier_to` | Power Semiconductors / Power IC | Source #31 |
+| Mature / Specialty Foundry | `supplier_to` | Data Center Optical Interconnect | Page G |
+| HBM | `related_to` | Memory (DRAM / NAND / NOR) | Source #9 |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Advanced Node | Source #20 |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Memory (DRAM / NAND / NOR) | Source #20 |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | HBM | Page H |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Semiconductor Packaging & Testing (OSAT) | Source #9 |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Mature / Specialty Foundry | Page I |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Data Center Optical Interconnect | Page J |
+| Semiconductor & Advanced Packaging Equipment | `supplier_to` | Power Semiconductors / Power IC | Page K |
+| PCB Wet Process Equipment | `upstream_of` | ABF Substrate | Source #12 |
+| Semiconductor Facility Engineering / Cleanroom | `supplier_to` | Advanced Node | Source #11 |
+| Semiconductor Facility Engineering / Cleanroom | `supplier_to` | CoWoS / Advanced Packaging | Source #9 |
+| Semiconductor Facility Engineering / Cleanroom | `supplier_to` | Memory (DRAM / NAND / NOR) | Source #11 |
+| Semiconductor Facility Engineering / Cleanroom | `supplier_to` | Mature / Specialty Foundry | Page L |
+
+**The changed link.** AI Chip Demand and HBM were `related_to`, which says nothing about
+who supplies whom. It is now `depends_on`: HBM sits in the same package as the
+processor (page M).
+
+Where no document in the corpus states a link, a public page does. The pages were
+opened on 2026-12-28, by an AI reading tool:
+
+| Page | What it is used for | What it is | Address |
+|---|---|---|---|
+| A | CSP Capex buys optical links | Lightwave, Lumentum's CEO on datacom growth, 2025-09-04 | https://lightwaveonline.com/home/article/55314305/lumentums-ceo-says-cloud-is-driving-datacom-growth |
+| B | CSP Capex buys memory | TrendForce, Samsung's long-term agreements, 2026-07-30. The customer list is passed on from the Korean press | https://www.trendforce.com/news/2026/07/30/news-samsung-targets-60-70-capacity-under-ltas-five-key-customers-reportedly-include-aws-microsoft-google/ |
+| C | Advanced Node feeds CoWoS | TrendForce, how CoWoS is made, 2023-08-08 | https://www.trendforce.com/news/2023/08/08/an-in-depth-explanation-of-advanced-packaging-technology-cowos/ |
+| D | ABF Substrate goes to OSAT | ASE Technology, Form 20-F for 2019. It says IC substrates, not ABF by name, and makes about a tenth of them itself | https://www.sec.gov/Archives/edgar/data/1122411/000095010320006422/dp121474_20f.htm |
+| E | Mature foundry feeds OSAT | Semiconductor Engineering, foundries and OSATs, 2026-10-22. It describes the usual order of work, not one order | https://semiengineering.com/foundries-and-osats-increasingly-overlap/ |
+| F | OSAT serves memory makers | TrendForce, memory packaging prices, 2026-01-12 | https://www.trendforce.com/news/2026/01/12/news-memory-osat-prices-reportedly-jump-30-led-by-powertech-microns-key-supplier/ |
+| G | Mature foundry makes optical chips | TrendForce, foundries for silicon photonics, 2026-07-30 | https://www.trendforce.com/news/2026/07/30/news-mass-production-and-capacity-expansion-accelerate-reshaping-the-foundry-landscape-in-silicon-photonics/ |
+| H | Equipment goes to HBM | TrendForce, SK hynix orders bonders from Hanmi, 2026-06-09 | https://www.trendforce.com/news/2026/06/09/news-sk-hynix-reportedly-places-44-2bn-won-tc-bonder-order-with-hanmi-accelerating-hbm4-ramp-up/ |
+| I | Equipment goes to mature foundry | UMC, Form 6-K, equipment bought from Tokyo Electron, 2026-05-22 | https://www.sec.gov/Archives/edgar/data/1033767/000119312526235406/umc-ex99.htm |
+| J | Equipment goes to optical makers | TrendForce, Lumentum orders from Aixtron, 2026-05-29 | https://www.trendforce.com/news/2026/05/29/news-aixtron-received-multiple-orders-from-lumentum-due-to-ai-optical-communication-boom/ |
+| K | Equipment goes to power chip makers | Aixtron and Nexperia, press release, 2024-07-16 | https://finanzwire.com/article/aixtron-se-etr-aixa-nexperia-partners-with-aixtron-for-200mm-sic-and-gan-power-jQ06mb5p7YV |
+| L | Facility engineering builds for mature foundry | UMC, Form 6-K, facilities bought from L&K Engineering, 2026-11-27 | https://www.sec.gov/Archives/edgar/data/1033767/000119312526487665/umc-ex99.htm |
+| M | AI chips need HBM | TrendForce, SK Group and TSMC, 2026-06-04 | https://www.trendforce.com/news/2026/06/04/news-sk-group-chair-chey-tae-won-meets-tsmc-chairman-c-c-wei-after-two-years-hbm-and-advanced-packaging-in-focus/ |
+
+No signal is ever stored on Semiconductor Facility Engineering / Cleanroom, because the
+extraction prompt does not list that node. Its four links show on the pages and find
+no evidence.
 
 ## Deferred follow-up
 
