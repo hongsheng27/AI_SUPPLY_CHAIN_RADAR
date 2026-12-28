@@ -82,6 +82,7 @@ Results go to `outputs/`, which is not in git. What they showed is in
 | `compare_retrieval_v1` | How many of the pairs that matter the candidate rules find | vectors | Stored vectors only |
 | `long_context_baseline` | The same, for a model that is shown all signals at once | model | Nothing |
 | `compare_agent_v1` | What the search agent adds | model, vectors | Nothing |
+| `compare_graph_links` | Whether week 12's links find more evidence for eight new assumptions. Needs a copy of the database without those links, and stops at a cost limit | model, vectors | Nothing |
 | `judge_sample` | Draws pairs for a person to label without seeing the judge's answer, and scores them | – | Nothing |
 
 ## Kept as a record
