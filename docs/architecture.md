@@ -350,7 +350,7 @@ menu.
 - **A judgment does not point at its run.** The run's record lists the pairs it
   chose, so the link can be worked out, but it is not a column.
 - **Links in the graph are followed one step only.** They were written by hand, and
-  the pages say which ones have no source document
+  the pages say which ones do not show their source
   ([how the graph is kept](graph-seeding-guideline.md)).
 - **No live data.** Ask answers from the stored documents and says what is
   missing.

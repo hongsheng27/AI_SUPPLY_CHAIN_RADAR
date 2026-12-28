@@ -93,7 +93,7 @@ function StepLinks({
                   Stated in a document
                 </Link>
               ) : (
-                "Entered by hand, no document behind it"
+                "Entered by hand, source not shown here"
               )}
             </p>
           </li>
