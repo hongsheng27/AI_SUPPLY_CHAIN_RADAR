@@ -88,7 +88,9 @@ size. The detailed records, in Chinese, are in
   by meaning alone. Against 9 links the new ones lost, by one pair. Against meaning they
   led on 6 of 8 assumptions but by 9%, short of the registered 10%, so that result is
   "unclear". The assumptions lean towards nodes with few signals and were written by an
-  AI that had read parts of the documents. A blind check by a person is still to come.
+  AI that had read parts of the documents. No person has checked the judge's answers in
+  this test. A blind check was planned, and the user decided to skip it: the result was
+  not a win, and labels could not turn it into one.
 - **When the evidence sits at a neighbouring node: not measured.** A second thesis test,
   raised after the first came out unclear, was to use assumptions that cross nodes. A
   free check set in advance stopped it before any judging: with 41 links, only 5 of 16

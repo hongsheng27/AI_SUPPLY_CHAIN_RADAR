@@ -79,7 +79,7 @@ results are shown as counts with their size.
 | Embedding 1,052 signals | 92.3 s, then 2.2 s once the vectors are stored |
 | Evidence found for a thesis | 39/108, 40/147 and 22/57 of the pairs an exhaustive run by the same model marked support or weaken |
 | Judge against a human | Agrees on 9/20 support and 3/14 weaken (54 pairs, one labeller) |
-| The company graph | No clear difference in Ask: recall@5 is 0.702 with it and 0.664 without (30 questions, 4 better and none worse). For a thesis, 31 of 312 pairs were found only by one step along the graph, measured with 9 of today's 41 links between nodes. The other 32 found nothing extra in a test on eight new assumptions: 353 pairs of 640 against 354 |
+| The company graph | No clear difference in Ask. On 33 questions written about supply relations, recall@5 is 0.737 with it and 0.720 without (3 better, 1 worse: unclear). On 30 earlier ones it is 0.702 and 0.664 (4 better, none worse). For a thesis, 31 of 312 pairs were found only by one step along the graph, measured with 9 of today's 41 links between nodes. The other 32 found nothing extra in a test on eight new assumptions: 353 pairs of 640 against 354 |
 
 The weak points are the evidence search, which misses more than half of the pairs,
 and the judge, which gives a direction too easily. Read its labels as leads to

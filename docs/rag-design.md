@@ -100,7 +100,9 @@ documents.
 | The same, with today's graph (41) | 0.702 | 90% |
 
 One question is worth 3.3 points, so none of these differences can be told from
-chance. On 30 questions over the earlier Chinese documents, titles and keywords went
+chance. On 33 later questions, written about supply relations, recall@5 is 0.720
+without the graph and 0.737 with 41 links (3 better, 1 worse), which is unclear too.
+On 30 questions over the earlier Chinese documents, titles and keywords went
 from 0.67 to 0.77. Every way of using the graph that was tried is listed in
 [week-11.md](learning/week-11.md).
 

@@ -190,11 +190,13 @@ Postgres extension or a search server.
 **Problem.** The graph was meant to help everywhere. The one earlier test could not
 tell, because Ask recognised a company in only 5 of its 34 questions.
 
-**What it showed.** In Ask it makes no difference that 30 questions can prove: 0.664
-without it, 0.668 with 9 links between nodes and 0.702 with today's 41. For theses it
-does: of 312 pairs that point one way or the other, 31 were found only by going one
-step along the graph, and that was with the 9 links. More links did not find more: on
-eight new assumptions, 41 links found 353 pairs and 9 links found 354.
+**What it showed.** In Ask it makes no clear difference. On 30 questions recall@5 is
+0.664 without it, 0.668 with 9 links between nodes and 0.702 with today's 41. On 33 more,
+written about supply relations, it is 0.720, 0.674 and 0.737. There, 41 links did better
+than no graph on 3 questions and worse on 1, so the result is unclear. For theses it does
+make a difference: of 312 pairs that point one way or the other, 31 were found only by
+going one step along the graph, and that was with the 9 links. More links did not find
+more: on eight new assumptions, 41 links found 353 pairs and 9 links found 354.
 
 **Choice.** Ask always searches the plain question by itself. For each company it
 adds one search with the names of its nodes, which can add votes but not replace

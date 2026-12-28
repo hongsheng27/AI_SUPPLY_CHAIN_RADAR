@@ -122,9 +122,10 @@ Pairs called support or weaken, 80 at most in each cell:
 - **41 條比只看語意：不清楚。** 8 個假設贏 6 個，拿掉最好的一個也還領先，但只多 9%，沒到登記的 10%。
   41 links against meaning only: unclear. Ahead on 6 of 8, and still ahead without the best
   one, but by 9%, short of the registered 10%.
-- **盲標還沒做。** 40 列等使用者標，在那之前沒有任何結果算確認。標完也不會把「不清楚」變成「通過」，只會說明領先的那 29 筆可不可信。
-  The blind labels are not in yet, and nothing is confirmed before that. They cannot turn
-  "unclear" into "passed". They show how far the lead of 29 pairs can be trusted.
+- **沒有人檢查過評判的答案。** 原本要請使用者盲標 40 列，使用者決定不做，因為這個結果不是贏，標完也不會變成贏。所以領先的那 29 筆可不可信，並不知道。
+  No person has checked the judge's answers in this test. The user was to label 40 rows
+  blind and decided to skip it: the result was not a win, and labels could not turn it
+  into one. So how far the lead of 29 pairs can be trusted is not known.
 
 假設是 AI 讀過部分文件之後寫的，而且偏向訊號少的環節，那裡新連線比較容易有作用。即使這樣，也沒有多找到。
 
