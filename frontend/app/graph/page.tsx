@@ -60,8 +60,8 @@ export default async function GraphPage() {
     <>
       <PageHead title="Who supplies whom">
         <p className="text-lg text-muted">
-          Suppliers on the left, customers on the right. A broken line only says
-          that two steps are related.
+          Suppliers on the left, customers on the right. Choose a step to see its
+          links. A broken line only says that two steps are related.
         </p>
       </PageHead>
       {steps.length ? (
