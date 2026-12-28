@@ -68,8 +68,16 @@ size. The detailed records, in Chinese, are in
   above, `retrieval_v2` holds 133 of the 312 pairs instead of 119, with the same 240
   judgments. All 14 are in one assumption (63/147, up from 49), and that result was
   known from a simulation before the links were chosen. So it shows that nothing got
-  worse, not that the links help. That needs assumptions written after the links. The
-  ten companies added the same week changed neither figure.
+  worse, not that the links help. The ten companies added the same week changed neither
+  figure.
+- **Do the new links find more evidence? Not in this test.** Eight new assumptions and a
+  pass rule were [registered](learning/week-12-registration.md) first. Each way of
+  choosing gave the judge 80 signals for each assumption (929 different pairs, $0.27).
+  Of the 640, it called 353 support or weaken with 41 links, 354 with 9 links and 324
+  by meaning alone. Against 9 links the new ones lost, by one pair. Against meaning they
+  led on 6 of 8 assumptions but by 9%, short of the registered 10%, so that result is
+  "unclear". The assumptions lean towards nodes with few signals and were written by an
+  AI that had read parts of the documents. A blind check by a person is still to come.
 - **Finding the company a signal names.** 763 signals name one. With the ten companies
   of week 12, 682 of them find it in the graph, up from 625, measured on the same copy.
 - **Cutting a document.** The 26 documents were cut by an earlier prompt, and documents
